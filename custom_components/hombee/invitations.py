@@ -146,16 +146,14 @@ class HombeeInvitations:
                     raise InvitationError("The invited HA user is unavailable.")
                 item["userId"] = user.id
 
-            # Preserve existing person names and tracking configuration.
-            collections = self.hass.data[person.DOMAIN][:2]
-            if not any(
-                entry.get(person.ATTR_USER_ID) == user.id
-                for collection in collections
-                for entry in collection.async_items()
-            ):
+            try:
                 await person.async_create_person(
                     self.hass, item["name"], user_id=user.id
                 )
+            except ValueError as error:
+                # HA rejects links already present in its YAML or storage collection.
+                if error.args != ("User already taken",):
+                    raise
 
             refresh = user.refresh_tokens.get(item.get("refreshTokenId"))
             long_lived = user.refresh_tokens.get(item.get("longLivedTokenId"))
