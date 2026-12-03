@@ -87,7 +87,10 @@ class LiveTurn:
         self.audio = asyncio.Queue()
         self.size = 0
         self.closed = False
+        self.completed = False
         self.started_playback = False
+        self.tool_tasks = {}
+        self.tool_lock = asyncio.Lock()
         self.pipeline_task = asyncio.current_task()
         self.pipeline_task.add_done_callback(self.pipeline_ended)
         self.timer = asyncio.get_running_loop().call_later(95, self.expire)
@@ -104,14 +107,20 @@ class LiveTurn:
         if self.closed:
             return
         self.closed = True
+        if not self.completed:
+            self.chat.resume_until = 0
+            self.chat.key = str(uuid4())
         self.timer.cancel()
         self.pipeline_task.remove_done_callback(self.pipeline_ended)
         self.turn.live = None
         self.client.audio_replies.pop(self.marker, None)
         self.client.active_voice.discard(self)
+        self.cancel_tools(self.tool_tasks.copy())
         self.audio.put_nowait(None)
-        await self.socket.close()
-        await self.client.finish(self.turn)
+        try:
+            await self.socket.close()
+        finally:
+            await self.client.finish(self.turn)
 
     async def message(self):
         frame = await self.socket.receive()
@@ -183,46 +192,88 @@ class LiveTurn:
         self.pipeline_task.remove_done_callback(self.pipeline_ended)
         item = self.first
         seen = set()
-        while True:
-            if item is None:
-                item = await self.message()
-            if isinstance(item, bytes):
-                self.size += len(item)
-                if self.size > 4320000:
-                    raise HomeAssistantError("Voice output exceeded its limit.")
-                self.audio.put_nowait(item)
-                if self.marker not in self.client.audio_replies:
-                    self.client.audio_replies[self.marker] = self
+        async with asyncio.TaskGroup() as group:
+            try:
+                while True:
+                    if item is None:
+                        item = await self.message()
+                    if isinstance(item, bytes):
+                        self.record_audio(item)
+                    elif "call" in item:
+                        self.start_tool(group, seen, item["call"], on_tool)
+                    elif "cancelTools" in item:
+                        self.cancel_tools(item["cancelTools"])
+                    elif item.get("interrupted"):
+                        self.discard_unplayed_audio()
+                    elif "transcription" in item:
+                        self.record_transcript(item["transcription"])
+                    elif "spoken" in item:
+                        self.spoken += item["spoken"]
+                        if self.size:
+                            on_text(item["spoken"])
+                    elif item.get("done"):
+                        if self.tool_tasks:
+                            raise HomeAssistantError(
+                                "Voice ended with outstanding tool calls."
+                            )
+                        self.audio.put_nowait(None)
+                        self.completed = True
+                        self.chat.resume_until = (
+                            0 if item.get("ended") else monotonic() + 85
+                        )
+                        await self.client.finish(self.turn)
+                        return self.chat.resumed
+                    item = None
+            finally:
+                self.cancel_tools(self.tool_tasks.copy())
 
-                    async def reference():
-                        yield self.marker
+    def start_tool(self, group, seen, call, on_tool):
+        call_id = call["id"]
+        if call_id in seen:
+            return
+        if len(seen) >= 40 or not self.client.can_execute_tools():
+            raise HomeAssistantError("Invalid or expired voice tool request.")
+        seen.add(call_id)
+        self.tool_tasks[call_id] = group.create_task(self.run_tool(call, on_tool))
 
-                    self.output.start(reference())
-            elif "call" in item:
-                call = item["call"]
-                if (
-                    call["id"] in seen
-                    or len(seen) >= 40
-                    or not self.client.can_execute_tools()
-                ):
-                    raise HomeAssistantError("Invalid or expired voice tool request.")
-                seen.add(call["id"])
-                result = await on_tool(call)
-                if len(json.dumps(result)) > 22000:
-                    result = {"error": "Tool result exceeds the voice context limit."}
-                await self.socket.send_json({"id": call["id"], "response": result})
-            elif "transcription" in item:
-                self.record_transcript(item["transcription"])
-            elif "spoken" in item:
-                self.spoken += item["spoken"]
-                if self.size:
-                    on_text(item["spoken"])
-            elif item.get("done"):
-                self.audio.put_nowait(None)
-                self.chat.resume_until = 0 if item.get("ended") else monotonic() + 85
-                await self.client.finish(self.turn)
-                return self.chat.resumed
-            item = None
+    async def run_tool(self, call, on_tool):
+        call_id = call["id"]
+        if call["name"] == "home_context":
+            result = await self.execute_tool(call, on_tool)
+        else:
+            async with self.tool_lock:
+                result = await self.execute_tool(call, on_tool)
+        if not self.closed and self.tool_tasks.pop(call_id, None) is not None:
+            if len(json.dumps(result)) > 22000:
+                result = {"error": "Tool result exceeds the voice context limit."}
+            await self.socket.send_json({"id": call_id, "response": result})
+
+    async def execute_tool(self, call, on_tool):
+        if self.closed or not self.client.can_execute_tools():
+            raise HomeAssistantError("Invalid or expired voice tool request.")
+        return await on_tool(call)
+
+    def cancel_tools(self, ids):
+        for call_id in ids:
+            if (task := self.tool_tasks.pop(call_id, None)) is not None:
+                task.cancel()
+
+    def discard_unplayed_audio(self):
+        while not self.closed and not self.audio.empty():
+            self.audio.get_nowait()
+
+    def record_audio(self, data):
+        self.size += len(data)
+        if self.size > 4320000:
+            raise HomeAssistantError("Voice output exceeded its limit.")
+        self.audio.put_nowait(data)
+        if self.marker not in self.client.audio_replies:
+            self.client.audio_replies[self.marker] = self
+
+            async def reference():
+                yield self.marker
+
+            self.output.start(reference())
 
 
 async def start_live(client, session, language, stream, *, target, output):

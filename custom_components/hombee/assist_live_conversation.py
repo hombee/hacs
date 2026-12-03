@@ -111,7 +111,7 @@ async def live_conversation(client, live, user_input, chat_log, *, tools, contex
             follow_up = await live.reply(tool, spoken_delta)
     except BaseException as error:
         await live.close()
-        if isinstance(error, (ClientError, TimeoutError)):
+        if isinstance(error, (ClientError, TimeoutError, ExceptionGroup)):
             raise HomeAssistantError("Hombee Voice lost its connection.") from error
         raise
     if (
