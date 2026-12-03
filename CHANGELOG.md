@@ -1,3 +1,9 @@
+## [2.9.1](https://github.com/hombee/hacs/compare/v2.9.0...v2.9.1) (2026-12-03)
+
+### Bug Fixes
+
+* preserve person links during invitation acceptance ([52ce074](https://github.com/hombee/hacs/commit/52ce0746edd32442a8f97a2c323560d77f9ed397))
+
 ## [2.9.0](https://github.com/hombee/hacs/compare/v2.8.1...v2.9.0) (2026-11-20)
 
 ### Features
