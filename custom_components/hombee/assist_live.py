@@ -237,21 +237,21 @@ class LiveTurn:
         self.tool_tasks[call_id] = group.create_task(self.run_tool(call, on_tool))
 
     async def run_tool(self, call, on_tool):
-        call_id = call["id"]
         if call["name"] == "home_context":
-            result = await self.execute_tool(call, on_tool)
+            await self.execute_tool(call, on_tool)
         else:
             async with self.tool_lock:
-                result = await self.execute_tool(call, on_tool)
-        if not self.closed and self.tool_tasks.pop(call_id, None) is not None:
-            if len(json.dumps(result)) > 22000:
-                result = {"error": "Tool result exceeds the voice context limit."}
-            await self.socket.send_json({"id": call_id, "response": result})
+                await self.execute_tool(call, on_tool)
 
     async def execute_tool(self, call, on_tool):
         if self.closed or not self.client.can_execute_tools():
             raise HomeAssistantError("Invalid or expired voice tool request.")
-        return await on_tool(call)
+        call_id = call["id"]
+        result = await on_tool(call)
+        if not self.closed and self.tool_tasks.pop(call_id, None) is not None:
+            if len(json.dumps(result)) > 22000:
+                result = {"error": "Tool result exceeds the voice context limit."}
+            await self.socket.send_json({"id": call_id, "response": result})
 
     def cancel_tools(self, ids):
         for call_id in ids:
