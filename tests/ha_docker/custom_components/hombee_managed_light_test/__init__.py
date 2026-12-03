@@ -12,6 +12,7 @@ from homeassistant.const import ATTR_ENTITY_ID, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
 
 from custom_components.hombee.const import DOMAIN as HOMBEE_DOMAIN
 from custom_components.hombee.managed_lighting import (
@@ -68,10 +69,11 @@ async def _async_assert_contract(hass: HomeAssistant) -> None:
     source_entry = registry.async_get(PUBLIC_ENTITY_ID)
     assert source_entry is not None
     area = ar.async_get(hass).async_get_or_create("Contract kitchen")
+    label = lr.async_get(hass).async_create("Contract lighting")
     registry.async_update_entity(
         PUBLIC_ENTITY_ID,
         area_id=area.id,
-        labels={"contract-lighting"},
+        labels={label.label_id},
     )
 
     result = await hass.config_entries.flow.async_init(
@@ -91,7 +93,7 @@ async def _async_assert_contract(hass: HomeAssistant) -> None:
     assert logical_entry.platform == HOMBEE_DOMAIN
     assert logical_entry.area_id == area.id
     assert logical_entry.device_id == source_entry.device_id
-    assert logical_entry.labels == {"contract-lighting"}
+    assert logical_entry.labels == {label.label_id}
 
     physical_entry = next(
         entry for entry in registry.entities.values() if entry.id == source_entry.id
