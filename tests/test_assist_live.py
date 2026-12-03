@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -45,6 +45,8 @@ class VoiceSocket:
                     }
                 }
             )
+            if not self.direct:
+                self.frames.put_nowait(b"\x08\x01" * 1600)
 
     async def send_json(self, frame):
         if frame["id"] == "context":
@@ -247,6 +249,37 @@ async def assert_reply(hass, events):
     assert wav.startswith(b"RIFF") and b"\x10\x01" * 100 in wav
 
 
+@contextmanager
+def observe_live_playback():
+    context_pending = asyncio.Event()
+    interim_playback = asyncio.Event()
+    playback = LiveTurn.playback
+    execute_tool = LiveTurn.execute_tool
+
+    async def delayed_context(live, call, on_tool):
+        if call["name"] == "home_context":
+            context_pending.set()
+            await interim_playback.wait()
+            assert not live.completed
+        await execute_tool(live, call, on_tool)
+
+    async def observed_playback(live):
+        async for part in playback(live):
+            if part.startswith(b"\x08\x01"):
+                await context_pending.wait()
+                interim_playback.set()
+            if part.startswith(b"\x10\x01"):
+                # Consume native samples before the gateway completes its response.
+                live.socket.frames.put_nowait({"done": True, "ended": False})
+            yield part
+
+    with (
+        patch.object(LiveTurn, "execute_tool", delayed_context),
+        patch.object(LiveTurn, "playback", observed_playback),
+    ):
+        yield interim_playback
+
+
 async def test_satellite_streams_audio_and_reuses_session(hass, aioclient_mock):
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -281,15 +314,6 @@ async def test_satellite_streams_audio_and_reuses_session(hass, aioclient_mock):
         connections.append((headers, socket))
         return socket
 
-    playback = LiveTurn.playback
-
-    async def observed_playback(live):
-        async for part in playback(live):
-            if part.startswith(b"\x10\x01"):
-                # Consume native samples before the gateway completes its response.
-                live.socket.frames.put_nowait({"done": True, "ended": False})
-            yield part
-
     async def run(chat_id, audio):
         events = []
 
@@ -320,7 +344,7 @@ async def test_satellite_streams_audio_and_reuses_session(hass, aioclient_mock):
 
     with (
         patch("aiohttp.ClientSession.ws_connect", new=connect),
-        patch.object(LiveTurn, "playback", observed_playback),
+        observe_live_playback() as interim_playback,
     ):
         first = await run(None, microphone())
         assert "error" not in first, first
@@ -334,6 +358,7 @@ async def test_satellite_streams_audio_and_reuses_session(hass, aioclient_mock):
         idle = await run(chat_id, silent())
         assert idle["error"]["code"] == "stt-no-text-recognized"
     assert len(actions) == len(connections) == 2
+    assert interim_playback.is_set()
     (first_headers, _), (second_headers, _) = connections
     assert (
         first_headers["X-Hombee-Live-Session"]
