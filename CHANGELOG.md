@@ -1,3 +1,9 @@
+## [2.9.2](https://github.com/hombee/hacs/compare/v2.9.1...v2.9.2) (2026-12-04)
+
+### Bug Fixes
+
+* **assist:** handle asynchronous Live tools ([d33f0ef](https://github.com/hombee/hacs/commit/d33f0ef085c943e90ed8020977b816d56587825a))
+
 ## [2.9.1](https://github.com/hombee/hacs/compare/v2.9.0...v2.9.1) (2026-12-03)
 
 ### Bug Fixes
