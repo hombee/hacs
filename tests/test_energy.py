@@ -121,6 +121,82 @@ async def request(client, kind, **kwargs):
     return await client.receive_json()
 
 
+async def test_solaredge_preflight_and_guarded_configuration(
+    hass, energy, hass_ws_client, hass_read_only_access_token
+):
+    reader = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    admin = await hass_ws_client(hass)
+    candidate = {
+        "instanceId": energy.instance_id,
+        "binding": energy.test_binding,
+    }
+    denied = await request(reader, "validate_solaredge", **candidate)
+    assert denied["error"]["code"] == "unauthorized"
+    invalid = await request(
+        admin, "validate_solaredge", **{**candidate, "instanceId": "wrong"}
+    )
+    assert invalid["error"]["code"] == "invalid_energy_configuration"
+    reply = await request(admin, "validate_solaredge", **candidate)
+    assert reply["result"]["quality"] == "fresh"
+    assert reply["result"]["fields"] == [
+        "batteryPower",
+        "batterySoc",
+        "gridPower",
+        "gridState",
+        "loadPower",
+    ]
+    assert not energy.publishers
+
+    msg = message(
+        energy,
+        verifySolarEdgeBindingId=energy.test_binding["bindingId"],
+        publisher=PUBLISHER(
+            {
+                "url": "https://hombee.app",
+                "token": "e" * 72,
+                "generation": "g",
+                "bindingRevision": 1,
+            }
+        ),
+    )
+    meter = discover(hass)[0].meters[0]
+    hass.states.async_set(meter.points["ac_power"], "unavailable")
+    assert (await request(admin, "validate_solaredge", **candidate))["result"][
+        "quality"
+    ] == "unavailable"
+    denied = await request(admin, "configure", **msg)
+    assert denied["error"]["code"] == "invalid_energy_configuration"
+    assert not energy.snapshot("account-a")["configured"]
+    assert not energy.publishers
+
+    hass.states.async_set(meter.points["ac_power"], "0", {"unit_of_measurement": "W"})
+    accepted = (await request(admin, "configure", **msg))["result"]
+    assert accepted["configured"]
+    assert "publisher" not in accepted
+
+
+async def test_solaredge_solar_power_requires_verified_pv_only_topology(hass, energy):
+    source = discover(hass)[0]
+    binding = deepcopy(energy.test_binding)
+    binding.pop("gridMeterId")
+    binding["batteryIds"] = []
+    assert "solarPower" not in observation(hass, binding, [source])["telemetry"]
+
+    binding["policy"]["inverterAcIsSolarOnly"] = True
+    contradicted = observation(hass, binding, [source])
+    assert contradicted["quality"] == "unavailable"
+    assert "solarPower" not in contradicted["telemetry"]
+
+    source.batteries = []
+    verified = observation(hass, binding, [source])
+    assert verified["quality"] == "fresh"
+    assert verified["telemetry"]["solarPower"] == 2000
+    hass.states.async_set(
+        source.inverter.points["ac_power"], "-10", {"unit_of_measurement": "W"}
+    )
+    assert observation(hass, binding, [source])["telemetry"]["solarPower"] == 0
+
+
 async def test_admin_protocol_identity_redaction_and_gateway(
     hass, energy, hass_ws_client, hass_read_only_access_token
 ):

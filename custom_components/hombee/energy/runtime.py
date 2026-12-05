@@ -28,6 +28,7 @@ from .delivery import EnergyDelivery
 from .discovery import discover
 from .models import BINDING, PUBLISHER
 from .policy import PolicyEngine
+from .validation import require_solaredge_telemetry, require_telemetry_only_removal
 
 
 class PublisherRuntime:
@@ -196,14 +197,14 @@ class PublisherRuntime:
                 binding["policy"]["enabled"]
                 or reason == "binding_authorization_required"
             ):
-                diagnostics.append(f'{binding["bindingId"]}:{reason}')
+                diagnostics.append(f"{binding['bindingId']}:{reason}")
         diagnostics.extend(
             f"{key}:{value}" for key, value in self.policy.diagnostics.items()
         )
         bindings = deepcopy(self.data["bindings"])
         for binding in bindings:
             for rule in binding["policy"]["rules"]:
-                entity = self.resolve_action(f'{binding["bindingId"]}:{rule["id"]}')
+                entity = self.resolve_action(f"{binding['bindingId']}:{rule['id']}")
                 if entity:
                     rule["action"]["entityId"] = entity
         return {
@@ -280,7 +281,7 @@ class PublisherRuntime:
                         "A load switch may be controlled by only one energy rule"
                     )
                 target_ids.add(entity.id)
-                actions[f'{binding_id}:{rule["id"]}'] = entity.id
+                actions[f"{binding_id}:{rule['id']}"] = entity.id
         return bindings, actions
 
     async def update(self, msg, operation):
@@ -306,13 +307,20 @@ class PublisherRuntime:
             if msg["expectedRevision"] != self.data["revision"]:
                 raise vol.Invalid("Energy settings changed. Refresh and try again")
             if operation == "unconfigure":
-                bindings = [
-                    item
-                    for item in self.data["bindings"]
-                    if item["bindingId"] != msg["bindingId"]
-                ]
-                if len(bindings) == len(self.data["bindings"]):
+                binding = next(
+                    (
+                        item
+                        for item in self.data["bindings"]
+                        if item["bindingId"] == msg["bindingId"]
+                    ),
+                    None,
+                )
+                if binding is None:
                     raise vol.Invalid("Energy binding does not exist")
+                require_telemetry_only_removal(msg, binding)
+                bindings = [
+                    item for item in self.data["bindings"] if item is not binding
+                ]
                 remaining = {item["bindingId"] for item in bindings}
                 actions = {
                     key: value
@@ -321,6 +329,9 @@ class PublisherRuntime:
                 }
             else:
                 bindings, actions = self.validate(msg["bindings"])
+                require_solaredge_telemetry(
+                    self.hass, {**msg, "bindings": bindings}, self.data["bindings"]
+                )
             updated = {
                 **self.data,
                 "bindings": bindings,
@@ -403,6 +414,7 @@ class EnergyRuntime:
             if publisher is None:
                 if operation != "configure":
                     raise vol.Invalid("Publisher is not configured")
+                require_solaredge_telemetry(self.hass, msg, [])
                 publisher = PublisherRuntime(self.hass, self, publisher_id)
                 # Persist the index before its scope so restart cannot lose an ACK.
                 await self.store.async_save([*self.publishers, publisher_id])

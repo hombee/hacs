@@ -4,8 +4,9 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 
 from ..const import DOMAIN
-from .models import KEY, PUBLISHER
+from .models import BINDING, KEY, PUBLISHER
 from .runtime import EnergyRuntime
+from .validation import validate_solaredge_binding
 
 
 async def async_setup_energy(hass):
@@ -13,7 +14,7 @@ async def async_setup_energy(hass):
     runtime = EnergyRuntime(hass)
     await runtime.load()
     hass.data.setdefault(DOMAIN, {})["energy"] = runtime
-    for command in (status, configure, save, unconfigure):
+    for command in (status, validate, configure, save, unconfigure):
         websocket_api.async_register_command(hass, command)
 
 
@@ -36,6 +37,30 @@ COMMON = {
     vol.Required("operationId"): KEY,
     vol.Required("expectedRevision"): vol.All(int, vol.Range(min=0)),
 }
+VALIDATION_BINDING = {vol.Optional("verifySolarEdgeBindingId"): KEY}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "hombee/energy/validate_solaredge",
+        vol.Required("instanceId"): KEY,
+        vol.Required("binding"): BINDING,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def validate(hass, connection, msg):
+    """Read locally reported measurements without persisting a configuration."""
+    try:
+        if msg["instanceId"] != hass.data[DOMAIN]["energy"].instance_id:
+            raise vol.Invalid("Home Assistant identity changed")
+        result = validate_solaredge_binding(hass, msg["binding"])
+    except vol.Invalid:
+        connection.send_error(
+            msg["id"], "invalid_energy_configuration", "Invalid SolarEdge binding"
+        )
+        return
+    connection.send_result(msg["id"], result)
 
 
 async def _update(hass, connection, msg, operation):
@@ -50,6 +75,7 @@ async def _update(hass, connection, msg, operation):
 @websocket_api.websocket_command(
     {
         **COMMON,
+        **VALIDATION_BINDING,
         vol.Required("type"): "hombee/energy/configure",
         vol.Required("bindings"): list,
         vol.Required("publisher"): PUBLISHER,
@@ -65,6 +91,7 @@ async def configure(hass, connection, msg):
 @websocket_api.websocket_command(
     {
         **COMMON,
+        **VALIDATION_BINDING,
         vol.Required("type"): "hombee/energy/save",
         vol.Required("bindings"): list,
     }
@@ -81,6 +108,7 @@ async def save(hass, connection, msg):
         **COMMON,
         vol.Required("type"): "hombee/energy/unconfigure",
         vol.Required("bindingId"): KEY,
+        vol.Optional("solarEdgeTelemetryOnly"): bool,
     }
 )
 @websocket_api.require_admin

@@ -1,8 +1,7 @@
 """Normalize official entity states with their actual report times.
 
-No last_changed freshness, energy-counter estimates, update_entity calls, or
-assumed zeroes. Inverter AC/DC is never relabelled as pure PV: hybrid conversion
-and battery coupling make that inference invalid without a proven topology.
+No last_changed freshness, energy-counter estimates, or update_entity calls.
+Only an explicitly verified PV-only inverter can contribute AC solar power.
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ def read(hass, entity_id, now, max_age, binary=False):
         return Sample(None, reported, "unavailable")
     unit = state.attributes.get("unit_of_measurement")
     scale = {"W": 1, "kW": 1000, "%": 1}.get(unit)
-    if scale is None or not math.isfinite(value):
+    if scale is None or not math.isfinite(value * scale):
         return Sample(None, reported, "unavailable")
     return Sample(value * scale, reported, "fresh")
 
@@ -77,6 +76,8 @@ def observation(hass, binding, sources, now=None):  # noqa: PLR0912, PLR0915
         inverter_values.append(point(source.inverter, "ac_power"))
         if "on_grid" in source.inverter.points:
             grid_values.append(point(source.inverter, "on_grid", binary=True))
+    if policy.get("inverterAcIsSolarOnly"):
+        add_verified_solar_power(selected, inverter_values, telemetry, samples)
     if len(selected) != len(binding["sourceIds"]):
         samples.append(Sample(None, None, "unavailable"))
     if (
@@ -164,3 +165,11 @@ def observation(hass, binding, sources, now=None):  # noqa: PLR0912, PLR0915
         "gridState": grid_state,
         "telemetry": telemetry,
     }
+
+
+def add_verified_solar_power(sources, values, telemetry, samples):
+    """Recognize AC generation only for the explicitly confirmed topology."""
+    if any(source.batteries for source in sources):
+        samples.append(Sample(None, None, "unavailable"))
+    elif values and all(value is not None for value in values):
+        telemetry["solarPower"] = sum(max(0, value) for value in values)

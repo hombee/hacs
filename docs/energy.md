@@ -33,13 +33,16 @@ supports negative inverter AC power during grid charging. Negative derived load
 is treated as invalid rather than clamped to zero. Check meter placement and
 direction during commissioning with a known import/export condition.
 
-Inverter AC or DC power is **not pure PV production**. The current adapter does
-not publish `solarPower` without independent evidence of the PV topology. Solar production remains available through cloud history; the coherent live
-local frame leaves PV unknown. It does not estimate PV from
-battery power or energy counters. Native inverter AC is used only for the
-supported coherent load calculation, which assumes the selected official
-inverters contain the site's DC-coupled battery conversion; external AC-coupled
-battery systems need a separately proven measurement topology.
+The adapter leaves live PV unknown by default. An operator can set
+`inverterAcIsSolarOnly` after confirming that every selected inverter is
+dedicated to PV and has no DC-coupled battery. The adapter then uses positive
+AC generation for `solarPower`. Detection of any attached battery or storage
+sensor makes the local group unavailable and falls back to cloud measurements.
+An empty battery list in HA alone cannot establish the topology. Cloud solar
+history and panel data retain their existing source. The adapter does not
+estimate PV from battery power or energy counters. The load calculation assumes
+the selected inverters contain the site's DC-coupled conversion. External
+AC-coupled battery systems need a separately proven measurement topology.
 
 Battery capabilities are detected independently. HA's model 713
 `storage_state_of_charge` can provide SoC without battery power. A real reported
@@ -112,13 +115,22 @@ from Hombee's installed manifest. The HA instance ID comes from HA's
 | Command | Result or mutation |
 | --- | --- |
 | `hombee/energy/status` | Without `publisherId`: discovery only, revision 0, configured false, empty bindings. With it: only that publisher's current bindings/revision and health diagnostics. |
+| `hombee/energy/validate_solaredge` | Read-only preflight for `instanceId` and a candidate `binding`. Returns `quality`, `observedAtMs`, and normalized `fields` without creating a publisher or sampling the inverter directly. |
 | `hombee/energy/configure` | Atomically replace `bindings` and install `publisher: {url, token, generation, bindingRevision}`. `url` must be `https://hombee.app`, token length 64–128, binding revision equals the resulting scoped revision. |
 | `hombee/energy/save` | Atomically replace that publisher's complete binding list and policies; preserve grant generation and increment binding revision. |
 | `hombee/energy/unconfigure` | Remove one `bindingId`; preserve other groups. Final removal deletes its token and clears pending observations. |
 
+For MCP telemetry changes, `configure` and `save` accept the exact
+`verifySolarEdgeBindingId`. The write revalidates that group's observations
+and requires fresh, coherent numeric telemetry before persisting. The guard
+rejects publishers with load rules. `unconfigure` accepts
+`solarEdgeTelemetryOnly` to restrict removal to a read-only SolarEdge binding.
+Neither command exposes the official integration's controls or removes its
+config entry.
+
 Binding shape is `{bindingId, site: {provider, id}, sourceIds, gridMeterId?,
 batteryIds, policy}`. Policy shape is `{enabled, maxObservationAgeSeconds,
-maxSkewSeconds, rules}`. A condition is `{field, minimum?, maximum?, hysteresis}`;
+maxSkewSeconds, rules, inverterAcIsSolarOnly?}`. A condition is `{field, minimum?, maximum?, hysteresis}`;
 at least one bound is required. A rule is `{id, enabled, conditions,
 dwellSeconds, action: {entityId, service}, manualOverrideUntilMs?}`.
 
@@ -138,6 +150,12 @@ backend commands to operate HA. The checked-in `energy_configure.json` and
 
 ## Release coordination
 
-Release the matching backend first, then this HACS integration, then the app.
-Older installations keep cloud energy behavior until local pairing is explicitly
-configured. This repository change does not deploy or publish any release.
+The observation endpoint must already be deployed. Install the HACS release
+with the validation command before using the backend's new MCP operations on a
+home. The official SolarEdge Modbus integration must be set up in Home Assistant
+and reporting fresh numeric data. Existing HA entries can be reused. If an
+entry is missing, configure it from HA with the installer-confirmed LAN address,
+TCP port and unit ID. Confirm the physical inverter serial, grid meter position
+and direction, and the battery topology before pairing the Energy site.
+
+Older installations continue to use their current source until pairing.

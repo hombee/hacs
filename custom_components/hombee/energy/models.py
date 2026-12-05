@@ -65,6 +65,7 @@ RULE = vol.Schema(
 POLICY = vol.Schema(
     {
         vol.Optional("enabled", default=False): bool,
+        vol.Optional("inverterAcIsSolarOnly"): bool,
         vol.Optional("maxObservationAgeSeconds", default=30): vol.All(
             int, vol.Range(min=1, max=300)
         ),
