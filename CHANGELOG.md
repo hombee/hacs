@@ -1,3 +1,9 @@
+## [2.9.3](https://github.com/hombee/hacs/compare/v2.9.2...v2.9.3) (2026-12-05)
+
+### Bug Fixes
+
+* **assist:** preserve confirmed action outcomes through silent replies ([58253e7](https://github.com/hombee/hacs/commit/58253e7d654596ddeaa08e9c8e14fa734e897bcc))
+
 ## [2.9.2](https://github.com/hombee/hacs/compare/v2.9.1...v2.9.2) (2026-12-04)
 
 ### Bug Fixes
