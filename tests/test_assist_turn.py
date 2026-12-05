@@ -15,7 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.chat_session import ChatSession
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.hombee.assist_notices import failure_notice
+from custom_components.hombee.assist_notices import failure_notice, unavailable_notice
 from custom_components.hombee.const import DOMAIN
 from custom_components.hombee.tts import HombeeTextToSpeech
 
@@ -220,7 +220,7 @@ async def test_native_pipeline_reserves_before_local_action_and_passes_turn_to_t
     paths = [call[1].path.rsplit("/", 1)[-1] for call in aioclient_mock.mock_calls]
     assert len(actions) == (1 if budget_available else 0)
     if budget_available:
-        assert notices == ([] if speech_available else [(satellite, "uncertain_en")])
+        _assert_playback_outcome(entry, speech_available, notices)
     else:
         assert notices == [(satellite, "allowance_en")]
     if budget_available:
@@ -242,6 +242,13 @@ async def test_native_pipeline_reserves_before_local_action_and_passes_turn_to_t
             "supportId",
         }
         assert any(event.type == pipeline.PipelineEventType.ERROR for event in events)
+
+
+def _assert_playback_outcome(entry, speech_available, notices):
+    assert notices == []
+    if not speech_available:
+        assert entry.runtime_data.diagnostic["stage"] == "speech"
+        assert entry.runtime_data.diagnostic["code"] == "speech_unavailable"
 
 
 @pytest.mark.parametrize("local_playback", [False, True])
@@ -292,7 +299,7 @@ async def test_budget_denial_has_spoken_notice_without_more_requests(
             "finish",
         ]
         return
-    assert result.response.speech["plain"]["speech"] == failure_notice("pl")
+    assert result.response.speech["plain"]["speech"] == unavailable_notice("pl")
     provider = HombeeTextToSpeech(entry)
     provider.hass = hass
     before = aioclient_mock.call_count

@@ -6,14 +6,17 @@ import asyncio
 import json
 import struct
 from collections import deque
+from contextlib import suppress
 from dataclasses import dataclass
 from time import monotonic
 from uuid import uuid4
 
-from aiohttp import ClientError, WSMsgType
+from aiohttp import ClientConnectionError, ClientError, WSMsgType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from pymicro_vad import MicroVad
+
+from .assist_client import ActionOutcome
 
 # Unknown lengths let HA transcode or play this WAV as PCM arrives.
 _WAV = struct.pack(
@@ -118,7 +121,8 @@ class LiveTurn:
         self.cancel_tools(self.tool_tasks.copy())
         self.audio.put_nowait(None)
         try:
-            await self.socket.close()
+            with suppress(ClientError, OSError):
+                await self.socket.close()
         finally:
             await self.client.finish(self.turn)
 
@@ -130,7 +134,7 @@ class LiveTurn:
             data = json.loads(frame.data)
             if isinstance(data, dict):
                 return data
-        raise HomeAssistantError("The Hombee voice stream ended early.")
+        raise ClientConnectionError("The Hombee voice stream ended early.")
 
     def record_transcript(self, transcription):
         self.transcript += transcription.get("text", "")
@@ -234,6 +238,8 @@ class LiveTurn:
         if len(seen) >= 40 or not self.client.can_execute_tools():
             raise HomeAssistantError("Invalid or expired voice tool request.")
         seen.add(call_id)
+        if call["name"] in {"home_command", "call_home_tool", "hombee_request"}:
+            self.turn.actions[call_id] = ActionOutcome.NOT_DISPATCHED
         self.tool_tasks[call_id] = group.create_task(self.run_tool(call, on_tool))
 
     async def run_tool(self, call, on_tool):

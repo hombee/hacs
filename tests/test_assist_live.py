@@ -101,7 +101,7 @@ def tool_turn(socket):
     async def finish(turn):
         turn.closed = True
 
-    turn = SimpleNamespace(id="test-turn", closed=False)
+    turn = SimpleNamespace(id="test-turn", closed=False, actions={})
     client = SimpleNamespace(
         can_execute_tools=lambda: not turn.closed,
         finish=finish,

@@ -19,6 +19,16 @@ def failure_notice(language: str) -> str:
     return FAILURE_NOTICES["pl" if language.startswith("pl") else "en"]
 
 
+def unavailable_notice(language: str) -> str:
+    """Describe a failed turn with no action dispatched."""
+    if language.startswith("pl"):
+        return (
+            "Hombee Voice nie wysłał polecenia. "
+            "Sprawdź konfigurację Pro w aplikacji Hombee."
+        )
+    return "Hombee Voice did not send a command. Check Pro configuration in Hombee."
+
+
 def limit_notice(language: str, completed: int, failed: int, pending: int) -> str:
     """Summarize recorded results when a defensive turn guard stops new actions."""
     if language.startswith("pl"):

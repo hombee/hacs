@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import suppress
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from enum import StrEnum
 from time import monotonic, time
 from typing import Any
 from uuid import uuid4
@@ -16,6 +18,16 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .assist_device_notices import DeviceNotices, NoticeTarget, VoiceNotice
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class ActionOutcome(StrEnum):
+    """Evidence Home Assistant has for a potentially mutating tool call."""
+
+    NOT_DISPATCHED = "not_dispatched"
+    UNKNOWN = "unknown"
+    CONFIRMED = "confirmed"
 
 
 class AssistRequestError(HomeAssistantError):
@@ -32,6 +44,8 @@ class AssistRequestError(HomeAssistantError):
 @dataclass
 class _Turn:
     id: str
+    started: float = field(default_factory=monotonic)
+    actions: dict[str, ActionOutcome] = field(default_factory=dict)
     expires_at: float = 0
     failed: bool = False
     conversation_started: bool = False
@@ -99,6 +113,51 @@ class HombeeAssistClient:
             and not current.closed
             and not current.failed
             and current.expires_at > time()
+        )
+
+    @property
+    def actions(self) -> dict[str, ActionOutcome]:
+        """Retain tool outcomes through turn cleanup and playback."""
+        turn = _TURN.get()
+        return turn.actions if turn else {}
+
+    def log_voice_outcome(
+        self, code: str, stage: str, *, failed: bool, record_diagnostic: bool = True
+    ) -> None:
+        """Log phase and counts without recording any voice or tool content."""
+        turn = _TURN.get()
+        if turn is None:
+            return
+        outcomes = list(turn.actions.values())
+        log = _LOGGER.warning if failed else _LOGGER.info
+        log(
+            "Hombee Voice turn: turn_id=%s phase=%s code=%s confirmed=%d "
+            "unknown=%d not_dispatched=%d",
+            turn.id,
+            stage,
+            code,
+            outcomes.count(ActionOutcome.CONFIRMED),
+            outcomes.count(ActionOutcome.UNKNOWN),
+            outcomes.count(ActionOutcome.NOT_DISPATCHED),
+        )
+        if failed and record_diagnostic:
+            self._record_diagnostic(code, stage, turn.started, turn.id)
+
+    def _record_diagnostic(self, code, stage, started, support_id) -> None:
+        self.diagnostic = {
+            "code": code,
+            "stage": stage,
+            "durationMs": round((monotonic() - started) * 1000),
+            "occurredAt": datetime.now(UTC).isoformat(),
+            "supportId": support_id,
+        }
+        persistent_notification.async_create(
+            self.hass,
+            f"Open Pro configuration in Hombee for usage, subscription status "
+            f"and connection repair. Code: {code}. "
+            f"Support reference: {support_id}.",
+            title="Hombee Voice needs attention",
+            notification_id="hombee_voice",
         )
 
     async def _begin(self, *, force=False, notice_target=None) -> _Turn:
@@ -212,19 +271,5 @@ class HombeeAssistClient:
                 return result
         except (ClientError, TimeoutError, ValueError, HomeAssistantError) as error:
             if diagnose:
-                self.diagnostic = {
-                    "code": code,
-                    "stage": stage,
-                    "durationMs": round((monotonic() - started) * 1000),
-                    "occurredAt": datetime.now(UTC).isoformat(),
-                    "supportId": support_id,
-                }
-                persistent_notification.async_create(
-                    self.hass,
-                    f"Open Pro configuration in Hombee for usage, subscription status "
-                    f"and connection repair. Code: {code}. "
-                    f"Support reference: {support_id}.",
-                    title="Hombee Voice needs attention",
-                    notification_id="hombee_voice",
-                )
+                self._record_diagnostic(code, stage, started, support_id)
             raise AssistRequestError(code, stage) from error
