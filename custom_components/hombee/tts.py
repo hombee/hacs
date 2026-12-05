@@ -9,6 +9,7 @@ from homeassistant.components.tts.entity import TTSAudioResponse
 from homeassistant.exceptions import HomeAssistantError
 
 from .assist import ASSIST_LANGUAGES, HombeeAssistEntity
+from .assist_client import ActionOutcome, AssistRequestError
 from .assist_device_notices import VoiceNotice
 from .assist_notices import async_notice_audio
 
@@ -59,6 +60,13 @@ class HombeeTextToSpeech(TextToSpeechEntity, HombeeAssistEntity):
                 {"text": message, "language": language},
             )
             return "wav", base64.b64decode(result["audio"], validate=True)
-        except HomeAssistantError, KeyError, TypeError, ValueError:
-            self.client.play_notice(VoiceNotice.UNCERTAIN)
+        except (HomeAssistantError, KeyError, TypeError, ValueError) as error:
+            self.client.log_voice_outcome(
+                "voice_speech_failed",
+                "speech",
+                failed=True,
+                record_diagnostic=not isinstance(error, AssistRequestError),
+            )
+            if ActionOutcome.UNKNOWN in self.client.actions.values():
+                self.client.play_notice(VoiceNotice.UNCERTAIN)
             raise

@@ -13,11 +13,11 @@ from probatio import to_openapi
 
 from . import assist_history
 from .assist import HombeeAssistEntity
-from .assist_client import AssistRequestError
+from .assist_client import ActionOutcome, AssistRequestError
 from .assist_conversation import decode_response
 from .assist_device_notices import VoiceNotice, before_action_notice
 from .assist_live_conversation import live_conversation
-from .assist_notices import failure_notice, limit_notice
+from .assist_notices import failure_notice, limit_notice, unavailable_notice
 from .const import DOMAIN
 
 PARALLEL_UPDATES = 0
@@ -105,6 +105,7 @@ class HombeeConversation(conversation.ConversationEntity, HombeeAssistEntity):
                 user_input.extra_system_prompt,
             )
             api = chat_log.llm_api
+            native_tools = {tool.name: tool for tool in api.tools} if api else {}
             tools = (
                 []
                 if api is None
@@ -122,17 +123,6 @@ class HombeeConversation(conversation.ConversationEntity, HombeeAssistEntity):
                     for tool in api.tools
                 ]
             )
-            names = {tool["function"]["name"] for tool in tools}
-            seen_ids = {
-                call.id
-                for item in chat_log.content
-                if isinstance(item, conversation.AssistantContent)
-                for call in item.tool_calls or []
-            }
-            seen_continuations = set()
-            continuation = None
-            completed = 0
-            failed = 0
             device = (
                 dr.async_get(self.hass).async_get(user_input.device_id)
                 if user_input.device_id
@@ -154,77 +144,134 @@ class HombeeConversation(conversation.ConversationEntity, HombeeAssistEntity):
                     tools=tools,
                     context=context,
                 )
-            for iteration in range(20):
-                payload = {
-                    "messages": _messages(chat_log),
-                    "tools": tools,
-                    "context": context,
-                }
-                if continuation is not None:
-                    payload["continuation"] = continuation
-                result = await self.client.request("conversation", payload)
-                history, content, continuation = decode_response(
-                    result, user_input.agent_id, names, seen_ids, seen_continuations
-                )
-                for item in history:
-                    chat_log.async_add_assistant_content_without_tools(item)
-                done, errors = _result_counts(history)
-                completed += done
-                failed += errors
-                pending = len(content.tool_calls or [])
-                if pending and (
-                    completed + failed + pending > 40
-                    or iteration == 19
-                    or not self.client.can_execute_tools()
-                ):
-                    chat_log.async_add_assistant_content_without_tools(
-                        conversation.AssistantContent(
-                            agent_id=user_input.agent_id,
-                            content=limit_notice(
-                                user_input.language, completed, failed, pending
-                            ),
-                        )
-                    )
-                    return conversation.async_get_result_from_chat_log(
-                        user_input, chat_log
-                    )
-                seen_ids.update(
-                    call.id
-                    for item in [*history, content]
-                    if isinstance(item, conversation.AssistantContent)
-                    for call in item.tool_calls or []
-                )
-                if continuation is not None:
-                    seen_continuations.add(continuation)
-                results = [
-                    item async for item in chat_log.async_add_assistant_content(content)
-                ]
-                done, errors = _result_counts(results)
-                completed += done
-                failed += errors
-                if not content.tool_calls:
-                    return conversation.async_get_result_from_chat_log(
-                        user_input, chat_log
-                    )
+            return await self._async_reply(
+                user_input, chat_log, tools, context, native_tools
+            )
         except conversation.ConverseError as error:
             await self.client.finish()
             return error.as_conversation_result()
         except (HomeAssistantError, ValueError, KeyError, TypeError) as error:
             await self.client.finish()
-            notice = failure_notice(user_input.language)
-            chat_log.async_add_assistant_content_without_tools(
-                conversation.AssistantContent(
-                    agent_id=user_input.agent_id, content=notice
-                )
-            )
             response = intent.IntentResponse(language=user_input.language)
-            local_notice = VoiceNotice.UNCERTAIN
-            if isinstance(error, AssistRequestError) and error.stage == "turn":
-                local_notice = before_action_notice(error.code)
-            response.async_set_error(
-                intent.IntentResponseErrorCode.UNKNOWN,
-                "" if self.client.play_notice(local_notice, target) else notice,
-            )
+            outcomes = set(self.client.actions.values())
+            if outcomes == {ActionOutcome.CONFIRMED}:
+                chat_log.async_add_assistant_content_without_tools(
+                    conversation.AssistantContent(
+                        agent_id=user_input.agent_id, content=""
+                    )
+                )
+                response.async_set_speech("")
+            else:
+                notice = self._failure_notice(
+                    user_input, chat_log, error, outcomes, target
+                )
+                response.async_set_error(intent.IntentResponseErrorCode.UNKNOWN, notice)
+            if isinstance(error, AssistRequestError) and error.code in (
+                "voice_live_timeout",
+                "voice_live_disconnected",
+                "voice_live_protocol_error",
+                "voice_tool_outcome_unknown",
+                "voice_actions_not_dispatched",
+            ):
+                self.client.log_voice_outcome(error.code, error.stage, failed=True)
+            elif not isinstance(error, AssistRequestError):
+                self.client.log_voice_outcome(
+                    "voice_conversation_failed", "conversation", failed=True
+                )
             return conversation.ConversationResult(
                 response=response, conversation_id=chat_log.conversation_id
             )
+
+    async def _async_reply(self, user_input, chat_log, tools, context, native_tools):
+        names = {tool["function"]["name"] for tool in tools}
+        seen_ids = {
+            call.id
+            for item in chat_log.content
+            if isinstance(item, conversation.AssistantContent)
+            for call in item.tool_calls or []
+        }
+        seen_continuations = set()
+        continuation = None
+        completed = 0
+        failed = 0
+        actions = self.client.actions
+        for iteration in range(20):
+            payload = {
+                "messages": _messages(chat_log),
+                "tools": tools,
+                "context": context,
+            }
+            if continuation is not None:
+                payload["continuation"] = continuation
+            pending_id = f"conversation:{iteration}"
+            actions[pending_id] = ActionOutcome.UNKNOWN
+            result = await self.client.request("conversation", payload)
+            if isinstance(result, dict) and result.get("messages") == []:
+                actions.pop(pending_id)
+            history, content, continuation = decode_response(
+                result, user_input.agent_id, names, seen_ids, seen_continuations
+            )
+            assist_history.record_cloud_outcomes(actions, pending_id, history)
+            for item in history:
+                chat_log.async_add_assistant_content_without_tools(item)
+            done, errors = _result_counts(history)
+            completed += done
+            failed += errors
+            pending = len(content.tool_calls or [])
+            if pending and (
+                completed + failed + pending > 40
+                or iteration == 19
+                or not self.client.can_execute_tools()
+            ):
+                chat_log.async_add_assistant_content_without_tools(
+                    conversation.AssistantContent(
+                        agent_id=user_input.agent_id,
+                        content=limit_notice(
+                            user_input.language, completed, failed, pending
+                        ),
+                    )
+                )
+                return conversation.async_get_result_from_chat_log(user_input, chat_log)
+            seen_ids.update(
+                call.id
+                for item in [*history, content]
+                if isinstance(item, conversation.AssistantContent)
+                for call in item.tool_calls or []
+            )
+            if continuation is not None:
+                seen_continuations.add(continuation)
+            for call in content.tool_calls or []:
+                if assist_history.may_mutate(native_tools[call.tool_name]):
+                    actions[call.id] = ActionOutcome.UNKNOWN
+            results = []
+            async for item in chat_log.async_add_assistant_content(content):
+                results.append(item)
+                if isinstance(item, conversation.ToolResultContent):
+                    assist_history.record_native_outcome(
+                        actions,
+                        item.tool_call_id,
+                        assist_history.TOOL_RESULTS.data(item),
+                        error=assist_history.TOOL_RESULTS.error(item),
+                    )
+            done, errors = _result_counts(results)
+            completed += done
+            failed += errors
+            if not content.tool_calls:
+                return conversation.async_get_result_from_chat_log(user_input, chat_log)
+        raise HomeAssistantError("Voice tool call limit reached.")
+
+    def _failure_notice(self, user_input, chat_log, error, outcomes, target):
+        if ActionOutcome.UNKNOWN in outcomes:
+            local_notice = VoiceNotice.UNCERTAIN
+            notice = failure_notice(user_input.language)
+        elif ActionOutcome.CONFIRMED in outcomes:
+            # Some calls finished but other queued calls never ran.
+            return ""
+        else:
+            code = error.code if isinstance(error, AssistRequestError) else ""
+            local_notice = before_action_notice(code)
+            notice = unavailable_notice(user_input.language)
+        chat_log.async_add_assistant_content_without_tools(
+            conversation.AssistantContent(agent_id=user_input.agent_id, content=notice)
+        )
+        return "" if self.client.play_notice(local_notice, target) else notice

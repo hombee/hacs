@@ -19,7 +19,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.hombee import assist_history
 from custom_components.hombee.assist_conversation import decode_response
-from custom_components.hombee.assist_notices import failure_notice, limit_notice
+from custom_components.hombee.assist_notices import (
+    failure_notice,
+    limit_notice,
+    unavailable_notice,
+)
 from custom_components.hombee.const import DOMAIN
 from custom_components.hombee.conversation import _messages
 
@@ -122,9 +126,14 @@ async def voice(hass):
         "conversation", DOMAIN, "hombee_assist_conversation"
     )
     with (
-        patch.object(entry.runtime_data, "begin_conversation", new=AsyncMock()),
-        patch.object(entry.runtime_data, "can_execute_tools", return_value=True),
-        patch.object(entry.runtime_data, "finish", new=AsyncMock()) as finish,
+        patch.object(
+            entry.runtime_data,
+            "_send",
+            new=AsyncMock(return_value={"expiresAt": 4070908800000}),
+        ),
+        patch.object(
+            entry.runtime_data, "finish", wraps=entry.runtime_data.finish
+        ) as finish,
     ):
         yield entry.runtime_data, agent_id, actions, finish
 
@@ -247,7 +256,12 @@ async def test_malformed_response_never_executes_partial_native_batch(
         )
     assert actions == []
     finish.assert_awaited_once()
-    assert result.response.speech["plain"]["speech"] == failure_notice("en")
+    expected = (
+        failure_notice("en")
+        if malformation in {"unpaired_cloud", "local_as_cloud"}
+        else unavailable_notice("en")
+    )
+    assert result.response.speech["plain"]["speech"] == expected
 
 
 @pytest.mark.parametrize("replay", ["call_id", "continuation", "backend_failure"])
@@ -256,13 +270,14 @@ async def test_continuation_failure_does_not_repeat_completed_native_action(
 ):
     client, agent_id, actions, finish = voice
     count = 0
+    expected = failure_notice("pl") if replay == "backend_failure" else ""
 
     async def gateway(_stage, payload):
         nonlocal count
         count += 1
         if count == 3:
             assert "continuation" not in payload
-            assert payload["messages"][-2]["content"] == failure_notice("pl")
+            assert payload["messages"][-2]["content"] == expected
             return _response(content="Check the completed action before retrying.")
         if count == 2 and replay == "backend_failure":
             raise HomeAssistantError("Cloud operation failed")
@@ -293,7 +308,7 @@ async def test_continuation_failure_does_not_repeat_completed_native_action(
     assert len(actions) == 1
     assert count == 3
     finish.assert_awaited_once()
-    assert result.response.speech["plain"]["speech"] == failure_notice("pl")
+    assert result.response.speech["plain"]["speech"] == expected
 
 
 async def test_more_than_five_native_continuations_keep_one_cloud_execution(
