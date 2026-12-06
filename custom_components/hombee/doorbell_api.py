@@ -9,6 +9,7 @@ from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
+from .alert_rule_api import RULE_COMMANDS
 from .const import DOMAIN
 from .doorbell_models import KEY, visible
 from .doorbell_runtime import DoorbellRuntime
@@ -24,7 +25,14 @@ async def async_setup_doorbells(hass):
     runtime = DoorbellRuntime(hass)
     await runtime.load()
     hass.data.setdefault(DOMAIN, {})["doorbells"] = runtime
-    for command in (status, configure, save, authorize_alert, alert_capabilities):
+    for command in (
+        status,
+        configure,
+        save,
+        authorize_alert,
+        alert_capabilities,
+        *RULE_COMMANDS,
+    ):
         websocket_api.async_register_command(hass, command)
 
     async def report(call):

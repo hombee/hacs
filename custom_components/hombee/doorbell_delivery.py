@@ -15,6 +15,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .alert_rule_runtime import RULE_KIND
 from .home_alerts import ALERT_KINDS, ALERT_LIFETIME_SECONDS, is_current_alert
 
 MAX_IMAGE_BYTES = 256_000
@@ -83,6 +84,10 @@ class DoorbellDelivery:
                             self.hass, self.runtime.instance_id, event
                         )
                     )
+                    or (
+                        event.get("kind") == RULE_KIND
+                        and not self.runtime.alert_rules.is_current(event)
+                    )
                 ):
                     continue
                 if job["nextAttempt"] > now:
@@ -115,7 +120,7 @@ class DoorbellDelivery:
                     await self.store.async_save(self.jobs)
                 try:
                     url = (
-                        f'{pairing["gatewayUrl"]}/api/doorbells/instances/'
+                        f"{pairing['gatewayUrl']}/api/doorbells/instances/"
                         f"{self.runtime.instance_id}/events"
                     )
                     status = await self._send(session, url, pairing["token"], event)

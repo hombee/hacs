@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import instance_id
 from homeassistant.helpers.storage import Store
 
+from .alert_rule_runtime import AlertRuleRuntime
 from .doorbell_delivery import DoorbellDelivery
 from .doorbell_models import (
     DOORBELL,
@@ -36,11 +37,13 @@ class DoorbellRuntime:
         self.instance_id = ""
         self.lock = asyncio.Lock()
         self.delivery = DoorbellDelivery(hass, self)
+        self.alert_rules = AlertRuleRuntime(hass, self)
 
     async def load(self):
         self.instance_id = await instance_id.async_get(self.hass)
         self.data = await self.store.async_load() or self.data
         await self.delivery.load()
+        await self.alert_rules.load()
         unsubscribe = self.hass.bus.async_listen(
             EVENT_STATE_CHANGED, self.state_changed
         )
@@ -49,6 +52,7 @@ class DoorbellRuntime:
         def stop(_event):
             unsubscribe()
             self.delivery.stop()
+            self.alert_rules.stop()
 
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop)
 
