@@ -56,9 +56,9 @@ async def doorbells(hass):
     return runtime
 
 
-async def request(client, kind, **data):
+async def request(client, command, **data):
     await client.send_json(
-        {"id": next(IDS), "type": f"hombee/doorbells/{kind}", **data}
+        {"id": next(IDS), "type": f"hombee/doorbells/{command}", **data}
     )
     return await client.receive_json()
 
@@ -153,3 +153,154 @@ async def test_camera_failure_retries_after_restart(
     await restored.delivery.drain()
     assert restored.delivery.jobs == []
     assert aioclient_mock.mock_calls[-1][2]["eventId"] == event["eventId"]
+
+
+async def test_alerts_from_fresh_capable_transitions(
+    hass,
+    doorbells,
+    aioclient_mock,
+    hass_ws_client,
+    *,
+    hass_read_only_user,
+    hass_read_only_access_token,
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(url, status=202)
+    moisture = {"device_class": "moisture"}
+    hass.states.async_set("binary_sensor.already_wet", "on", moisture)
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    hass.states.async_set(
+        "binary_sensor.restored", "off", {**moisture, "restored": True}
+    )
+    hass.states.async_set("binary_sensor.door", "off", {"device_class": "door"})
+    hass.states.async_set("alarm_control_panel.home", "pending")
+    await hass.async_block_till_done()
+    assert not aioclient_mock.mock_calls
+
+    hass.states.async_set("binary_sensor.kitchen", "on", moisture)
+    await hass.async_block_till_done()
+    hass.states.async_set("alarm_control_panel.home", "triggered")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.door", "on", {"device_class": "door"})
+    hass.states.async_set("binary_sensor.already_wet", "unavailable", moisture)
+    hass.states.async_set("binary_sensor.already_wet", "on", moisture)
+    hass.states.async_set("binary_sensor.restored", "on", moisture)
+    hass.states.async_set("binary_sensor.kitchen", "on", {**moisture, "noise": 2})
+    await hass.async_block_till_done()
+
+    alerts = [call[2] for call in aioclient_mock.mock_calls]
+    assert [alert["kind"] for alert in alerts] == ["waterLeak", "alarmTriggered"]
+    assert all(alert["version"] == 2 for alert in alerts)
+    assert len({alert["eventId"] for alert in alerts}) == 2
+
+    client = await hass_ws_client(hass)
+    leak = alerts[0]
+    query = {key: leak[key] for key in ("kind", "eventId", "entityId")}
+    active = await request(client, "authorize_alert", **query)
+    assert active["result"] == {
+        "instanceId": doorbells.instance_id,
+        "authorized": True,
+        "active": True,
+    }
+    forged = await request(
+        client, "authorize_alert", **{**query, "eventId": str(uuid4())}
+    )
+    assert not forged["result"]["active"]
+
+    reader = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    permissions = type(hass_read_only_user.permissions)
+    check = permissions.check_entity
+
+    def check_without_kitchen(self, entity_id, key):
+        return entity_id != "binary_sensor.kitchen" and check(self, entity_id, key)
+
+    with patch.object(permissions, "check_entity", check_without_kitchen):
+        denied = await request(reader, "authorize_alert", **query)
+    assert not denied["result"]["authorized"]
+    assert not denied["result"]["active"]
+
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    resolved = await request(client, "authorize_alert", **query)
+    assert resolved["result"]["authorized"]
+    assert not resolved["result"]["active"]
+
+
+async def test_strong_ring_falls_back_to_legacy_gateway(
+    hass, doorbells, aioclient_mock
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(url, status=400)
+    hass.states.async_set("binary_sensor.gate", "on")
+    await hass.async_block_till_done()
+    first, second = [call[2] for call in aioclient_mock.mock_calls]
+    assert first["kind"] == "doorbell"
+    assert first["version"] == 2
+    assert second["version"] == 1
+    assert "kind" not in second
+    assert first["eventId"] == second["eventId"]
+    assert first["occurredAt"] == second["occurredAt"]
+
+
+async def test_resolved_alert_does_not_replay_after_outage(
+    hass, doorbells, aioclient_mock, freezer
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(url, status=503)
+    moisture = {"device_class": "moisture"}
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    hass.states.async_set("binary_sensor.kitchen", "on", moisture)
+    await hass.async_block_till_done()
+    assert len(doorbells.delivery.jobs) == 1
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    freezer.tick(5)
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(url, status=202)
+    await doorbells.delivery.drain()
+    assert not aioclient_mock.mock_calls
+    assert not doorbells.delivery.jobs
+
+
+async def test_overlap_keeps_history_and_checks_current_state_on_reconnect(
+    hass, doorbells, aioclient_mock, hass_ws_client, freezer
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    # The gateway receives events independently of the phone's connection.
+    aioclient_mock.post(url, status=202)
+    moisture = {"device_class": "moisture"}
+    hass.states.async_set("alarm_control_panel.home", "armed_away")
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.gate", "on")
+    await hass.async_block_till_done()
+    hass.states.async_set("alarm_control_panel.home", "triggered")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.kitchen", "on", moisture)
+    await hass.async_block_till_done()
+    received = {call[2]["kind"]: call[2] for call in aioclient_mock.mock_calls}
+    assert set(received) == {"doorbell", "alarmTriggered", "waterLeak"}
+
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    freezer.tick(61)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    for kind, active in (("alarmTriggered", True), ("waterLeak", False)):
+        event = received[kind]
+        result = (
+            await request(
+                client,
+                "authorize_alert",
+                kind=kind,
+                entityId=event["entityId"],
+                eventId=event["eventId"],
+            )
+        )["result"]
+        assert result["authorized"] and result["active"] is active
+    assert (
+        datetime.now(UTC) - datetime.fromisoformat(received["doorbell"]["occurredAt"])
+    ).total_seconds() > 60
+    # Reconnect and repeated identical states cannot start a new delivery.
+    assert len(aioclient_mock.mock_calls) == 3

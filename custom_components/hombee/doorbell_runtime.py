@@ -23,6 +23,7 @@ from .doorbell_models import (
     resolve_entities,
     visible,
 )
+from .home_alerts import alert_event, live_transition
 
 
 class DoorbellRuntime:
@@ -116,6 +117,12 @@ class DoorbellRuntime:
             or new.state in ("unknown", "unavailable")
         ):
             return
+        if self.data.get("pairing") and (
+            alert := alert_event(self.instance_id, old, new)
+        ):
+            self.hass.async_create_task(
+                self.delivery.enqueue(alert, None), "hombee-home-alert"
+            )
         for doorbell in self.doorbells():
             source = doorbell["source"]
             if not doorbell["enabled"] or source["entityId"] != new.entity_id:
@@ -143,10 +150,17 @@ class DoorbellRuntime:
             if matched:
                 source_id = new.attributes.get("event_id") or event.context.id
                 self.hass.async_create_task(
-                    self.ring(doorbell["id"], str(source_id)), "hombee-doorbell-ring"
+                    self.ring(
+                        doorbell["id"],
+                        str(source_id),
+                        occurred_at=(
+                            event.time_fired if live_transition(old, new) else None
+                        ),
+                    ),
+                    "hombee-doorbell-ring",
                 )
 
-    async def ring(self, doorbell_id, source_id):
+    async def ring(self, doorbell_id, source_id, *, occurred_at=None):
         doorbell = next(
             (
                 item
@@ -160,13 +174,13 @@ class DoorbellRuntime:
         event_id = str(
             uuid5(NAMESPACE_URL, f"{self.instance_id}:{doorbell_id}:{source_id}")
         )
-        await self.delivery.enqueue(
-            {
-                "version": 1,
-                "eventId": event_id,
-                "doorbellId": doorbell_id,
-                "occurredAt": datetime.now(UTC).isoformat(),
-                "image": None,
-            },
-            next(iter(doorbell["cameras"]), None),
-        )
+        event = {
+            "version": 1,
+            "eventId": event_id,
+            "doorbellId": doorbell_id,
+            "occurredAt": (occurred_at or datetime.now(UTC)).isoformat(),
+            "image": None,
+        }
+        if occurred_at is not None:
+            event.update(version=2, kind="doorbell")
+        await self.delivery.enqueue(event, next(iter(doorbell["cameras"]), None))
