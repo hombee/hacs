@@ -118,7 +118,7 @@ class DoorbellDelivery:
                         f'{pairing["gatewayUrl"]}/api/doorbells/instances/'
                         f"{self.runtime.instance_id}/events"
                     )
-                    status = await self._publish(session, url, pairing["token"], event)
+                    status = await self._send(session, url, pairing["token"], event)
                     if status in (200, 202, 204):
                         self.diagnostic = None
                         continue
@@ -130,14 +130,6 @@ class DoorbellDelivery:
                 remaining.append(job)
             self.jobs = remaining
             await self.store.async_save(self.jobs)
-
-    async def _publish(self, session, url, token, event):
-        status = await self._send(session, url, token, event)
-        if status == 400 and event.get("kind") == "doorbell":
-            # A gateway with the v1 schema rejects v2 before storing it.
-            legacy = {key: value for key, value in event.items() if key != "kind"}
-            return await self._send(session, url, token, {**legacy, "version": 1})
-        return status
 
     async def _send(self, session, url, token, event):
         async with session.post(

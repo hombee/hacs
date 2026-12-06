@@ -226,21 +226,17 @@ async def test_alerts_from_fresh_capable_transitions(
     assert not resolved["result"]["active"]
 
 
-async def test_strong_ring_falls_back_to_legacy_gateway(
-    hass, doorbells, aioclient_mock
-):
+async def test_v2_ring_rejection_is_terminal(hass, doorbells, aioclient_mock):
     await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
     url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
     aioclient_mock.post(url, status=400)
     hass.states.async_set("binary_sensor.gate", "on")
     await hass.async_block_till_done()
-    first, second = [call[2] for call in aioclient_mock.mock_calls]
-    assert first["kind"] == "doorbell"
-    assert first["version"] == 2
-    assert second["version"] == 1
-    assert "kind" not in second
-    assert first["eventId"] == second["eventId"]
-    assert first["occurredAt"] == second["occurredAt"]
+    (request_body,) = [call[2] for call in aioclient_mock.mock_calls]
+    assert request_body["kind"] == "doorbell"
+    assert request_body["version"] == 2
+    assert doorbells.delivery.diagnostic == "Delivery returned 400"
+    assert doorbells.delivery.jobs == []
 
 
 async def test_resolved_alert_does_not_replay_after_outage(
