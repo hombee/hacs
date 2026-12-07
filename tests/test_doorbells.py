@@ -9,7 +9,9 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.hombee.alert_rule_runtime import AlertRuleRuntime
 from custom_components.hombee.doorbell_api import async_setup_doorbells
 from custom_components.hombee.doorbell_runtime import DoorbellRuntime
 
@@ -56,9 +58,9 @@ async def doorbells(hass):
     return runtime
 
 
-async def request(client, kind, **data):
+async def request(client, command, **data):
     await client.send_json(
-        {"id": next(IDS), "type": f"hombee/doorbells/{kind}", **data}
+        {"id": next(IDS), "type": f"hombee/doorbells/{command}", **data}
     )
     return await client.receive_json()
 
@@ -153,3 +155,410 @@ async def test_camera_failure_retries_after_restart(
     await restored.delivery.drain()
     assert restored.delivery.jobs == []
     assert aioclient_mock.mock_calls[-1][2]["eventId"] == event["eventId"]
+
+
+async def test_alerts_from_fresh_capable_transitions(
+    hass,
+    doorbells,
+    aioclient_mock,
+    hass_ws_client,
+    *,
+    hass_read_only_user,
+    hass_read_only_access_token,
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(url, status=202)
+    moisture = {"device_class": "moisture"}
+    hass.states.async_set("binary_sensor.already_wet", "on", moisture)
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    hass.states.async_set(
+        "binary_sensor.restored", "off", {**moisture, "restored": True}
+    )
+    hass.states.async_set("binary_sensor.door", "off", {"device_class": "door"})
+    hass.states.async_set("alarm_control_panel.home", "pending")
+    await hass.async_block_till_done()
+    assert not aioclient_mock.mock_calls
+
+    hass.states.async_set("binary_sensor.kitchen", "on", moisture)
+    await hass.async_block_till_done()
+    hass.states.async_set("alarm_control_panel.home", "triggered")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.door", "on", {"device_class": "door"})
+    hass.states.async_set("binary_sensor.already_wet", "unavailable", moisture)
+    hass.states.async_set("binary_sensor.already_wet", "on", moisture)
+    hass.states.async_set("binary_sensor.restored", "on", moisture)
+    hass.states.async_set("binary_sensor.kitchen", "on", {**moisture, "noise": 2})
+    await hass.async_block_till_done()
+
+    alerts = [call[2] for call in aioclient_mock.mock_calls]
+    assert [alert["kind"] for alert in alerts] == ["waterLeak", "alarmTriggered"]
+    assert all(alert["version"] == 2 for alert in alerts)
+    assert len({alert["eventId"] for alert in alerts}) == 2
+
+    client = await hass_ws_client(hass)
+    leak = alerts[0]
+    query = {key: leak[key] for key in ("kind", "eventId", "entityId")}
+    active = await request(client, "authorize_alert", **query)
+    assert active["result"] == {
+        "instanceId": doorbells.instance_id,
+        "authorized": True,
+        "active": True,
+    }
+    forged = await request(
+        client, "authorize_alert", **{**query, "eventId": str(uuid4())}
+    )
+    assert not forged["result"]["active"]
+
+    reader = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    permissions = type(hass_read_only_user.permissions)
+    check = permissions.check_entity
+
+    def check_without_kitchen(self, entity_id, key):
+        return entity_id != "binary_sensor.kitchen" and check(self, entity_id, key)
+
+    with patch.object(permissions, "check_entity", check_without_kitchen):
+        denied = await request(reader, "authorize_alert", **query)
+    assert not denied["result"]["authorized"]
+    assert not denied["result"]["active"]
+
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    resolved = await request(client, "authorize_alert", **query)
+    assert resolved["result"]["authorized"]
+    assert not resolved["result"]["active"]
+
+
+async def test_v2_ring_rejection_is_terminal(hass, doorbells, aioclient_mock):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(url, status=400)
+    hass.states.async_set("binary_sensor.gate", "on")
+    await hass.async_block_till_done()
+    (request_body,) = [call[2] for call in aioclient_mock.mock_calls]
+    assert request_body["kind"] == "doorbell"
+    assert request_body["version"] == 2
+    assert doorbells.delivery.diagnostic == "Delivery returned 400"
+    assert doorbells.delivery.jobs == []
+
+
+async def test_resolved_alert_does_not_replay_after_outage(
+    hass, doorbells, aioclient_mock, freezer
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(url, status=503)
+    moisture = {"device_class": "moisture"}
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    hass.states.async_set("binary_sensor.kitchen", "on", moisture)
+    await hass.async_block_till_done()
+    assert len(doorbells.delivery.jobs) == 1
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    freezer.tick(5)
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(url, status=202)
+    await doorbells.delivery.drain()
+    assert not aioclient_mock.mock_calls
+    assert not doorbells.delivery.jobs
+
+
+async def test_overlap_keeps_history_and_checks_current_state_on_reconnect(
+    hass, doorbells, aioclient_mock, hass_ws_client, freezer
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    # The gateway receives events independently of the phone's connection.
+    aioclient_mock.post(url, status=202)
+    moisture = {"device_class": "moisture"}
+    hass.states.async_set("alarm_control_panel.home", "armed_away")
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.gate", "on")
+    await hass.async_block_till_done()
+    hass.states.async_set("alarm_control_panel.home", "triggered")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.kitchen", "on", moisture)
+    await hass.async_block_till_done()
+    received = {call[2]["kind"]: call[2] for call in aioclient_mock.mock_calls}
+    assert set(received) == {"doorbell", "alarmTriggered", "waterLeak"}
+
+    hass.states.async_set("binary_sensor.kitchen", "off", moisture)
+    freezer.tick(61)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    for kind, active in (("alarmTriggered", True), ("waterLeak", False)):
+        event = received[kind]
+        result = (
+            await request(
+                client,
+                "authorize_alert",
+                kind=kind,
+                entityId=event["entityId"],
+                eventId=event["eventId"],
+            )
+        )["result"]
+        assert result["authorized"] and result["active"] is active
+    assert (
+        datetime.now(UTC) - datetime.fromisoformat(received["doorbell"]["occurredAt"])
+    ).total_seconds() > 60
+    # Reconnect and repeated identical states cannot start a new delivery.
+    assert len(aioclient_mock.mock_calls) == 3
+
+
+async def test_personal_temperature_rule_needs_new_crossing_after_restart(
+    hass, hass_ws_client, doorbells, freezer, aioclient_mock
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    path = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(path, status=202)
+    definition = {
+        "ruleId": str(uuid4()),
+        "revision": 1,
+        "entityId": "sensor.boiler_temperature",
+        "condition": {
+            "kind": "numeric",
+            "direction": "below",
+            "threshold": 5,
+            "unit": "°C",
+            "sustainedSeconds": 600,
+        },
+    }
+
+    async def measure(value):
+        hass.states.async_set(
+            definition["entityId"], value, {"unit_of_measurement": "°F"}
+        )
+        await hass.async_block_till_done()
+
+    async def tick(seconds):
+        freezer.tick(seconds)
+        async_fire_time_changed(hass, datetime.now(UTC))
+        await hass.async_block_till_done()
+
+    async def renew():
+        client = await hass_ws_client(hass)
+        assert (
+            await request(
+                client,
+                "apply_rule",
+                instanceId=doorbells.instance_id,
+                definition=definition,
+            )
+        )["success"]
+        await client.close()
+
+    await measure("45")
+    await renew()
+    # 41 °F equals 5 °C and is included at the threshold.
+    await measure("41")
+    await tick(5 * 60)
+    await renew()
+    await tick(3 * 60)
+    doorbells.alert_rules.stop()
+    previous = doorbells.alert_rules
+    doorbells.alert_rules = AlertRuleRuntime(hass, doorbells)
+    doorbells.alert_rules.store = previous.store
+    await doorbells.alert_rules.load()
+    await tick(2 * 60)
+    assert not aioclient_mock.mock_calls
+    await measure("unavailable")
+    await measure("40")
+    for _ in range(2):
+        await renew()
+        await tick(5 * 60)
+    assert not aioclient_mock.mock_calls
+    await measure("44")
+    await measure("41")
+    await tick(5 * 60)
+    await renew()
+    await tick(4 * 60)
+    assert not aioclient_mock.mock_calls
+    await tick(60)
+    assert [call[2]["kind"] for call in aioclient_mock.mock_calls] == ["personalRule"]
+
+
+async def test_rule_validation_revision_and_disable(hass, hass_ws_client, doorbells):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    client = await hass_ws_client(hass)
+    instance = {"instanceId": doorbells.instance_id}
+    definition = {
+        "ruleId": str(uuid4()),
+        "revision": 1,
+        "entityId": "sensor.boiler_temperature",
+        "condition": {
+            "kind": "numeric",
+            "direction": "below",
+            "threshold": 5,
+            "unit": "kW",
+        },
+    }
+    hass.states.async_set(definition["entityId"], "6", {"unit_of_measurement": "°C"})
+    invalid = await request(client, "validate_rule", definition=definition, **instance)
+    assert invalid["error"]["code"] == "invalid_alert_rule"
+    definition["condition"] = {"kind": "state", "toState": "5"}
+    assert (await request(client, "apply_rule", definition=definition, **instance))[
+        "success"
+    ]
+    assert len(doorbells.alert_rules.observations) == 1
+    assert (
+        await request(
+            client, "remove_rule", ruleId=definition["ruleId"], revision=2, **instance
+        )
+    )["success"]
+    assert not doorbells.alert_rules.observations
+
+
+async def test_personal_rule_user_scope_revocation_and_resolved_retry(
+    *,
+    hass,
+    hass_ws_client,
+    hass_read_only_access_token,
+    hass_read_only_user,
+    doorbells,
+    freezer,
+    aioclient_mock,
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(url, status=503)
+    reader = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    other_user = await hass_ws_client(hass)
+    instance = {"instanceId": doorbells.instance_id}
+    entity = "input_boolean.boiler_running"
+    hass.states.async_set(entity, "off")
+    definition = {
+        "ruleId": str(uuid4()),
+        "revision": 1,
+        "entityId": entity,
+        "condition": {"kind": "state", "fromState": "off", "toState": "on"},
+    }
+
+    assert (await request(reader, "apply_rule", definition=definition, **instance))[
+        "success"
+    ]
+    hass.states.async_set(entity, "on")
+    await hass.async_block_till_done()
+    [event] = [call[2] for call in aioclient_mock.mock_calls]
+    auth = {
+        **instance,
+        **{
+            field: event[field]
+            for field in ("ruleId", "revision", "eventId", "entityId")
+        },
+    }
+    assert (await request(reader, "authorize_rule", **auth))["result"]["active"]
+    assert not (await request(other_user, "authorize_rule", **auth))["result"]["active"]
+
+    hass.states.async_set(entity, "off")
+    freezer.tick(5)
+    await hass.async_block_till_done()
+    aioclient_mock.clear_requests()
+    await doorbells.delivery.drain()
+    assert not aioclient_mock.mock_calls
+    assert not doorbells.delivery.jobs
+
+    permissions = type(hass_read_only_user.permissions)
+    check = permissions.check_entity
+
+    def without_boiler(self, entity_id, key):
+        return entity_id != entity and check(self, entity_id, key)
+
+    with patch.object(permissions, "check_entity", without_boiler):
+        await doorbells.alert_rules.refresh()
+        assert not doorbells.alert_rules.observations
+        visible = (await request(reader, "rule_sources", query="boiler", **instance))[
+            "result"
+        ]["sources"]
+        assert not visible
+        validation = await request(
+            reader, "validate_rule", definition=definition, **instance
+        )
+        assert not validation["success"]
+        hass.states.async_set(entity, "on")
+        await hass.async_block_till_done()
+        assert not aioclient_mock.mock_calls
+
+    key = {"ruleId": definition["ruleId"], "revision": 2}
+    assert (await request(reader, "remove_rule", **key, **instance))["success"]
+    delayed = await request(reader, "apply_rule", definition=definition, **instance)
+    assert not delayed["success"]
+    assert not doorbells.alert_rules.observations
+
+
+async def test_personal_rule_refresh_token_revocation_detaches_listener(
+    hass, hass_ws_client, hass_read_only_access_token, hass_read_only_user, doorbells
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    reader = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    definition = {
+        "ruleId": str(uuid4()),
+        "revision": 1,
+        "entityId": "input_boolean.boiler",
+        "condition": {"kind": "state", "toState": "on"},
+    }
+    hass.states.async_set(definition["entityId"], "off")
+    assert (
+        await request(
+            reader,
+            "apply_rule",
+            instanceId=doorbells.instance_id,
+            definition=definition,
+        )
+    )["success"]
+    assert doorbells.alert_rules.observations
+    await reader.close()
+    [token] = hass_read_only_user.refresh_tokens.values()
+    hass.auth.async_remove_refresh_token(token)
+    await hass.async_block_till_done()
+    assert not doorbells.alert_rules.observations
+    await doorbells.alert_rules.refresh()
+    assert not doorbells.alert_rules.observations
+
+
+async def test_numeric_hysteresis_cooldown_and_duplicates(
+    hass, hass_ws_client, doorbells, freezer, aioclient_mock
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    path = f"https://hombee.app/api/doorbells/instances/{doorbells.instance_id}/events"
+    aioclient_mock.post(path, status=202)
+    client = await hass_ws_client(hass)
+    definition = {
+        "ruleId": str(uuid4()),
+        "revision": 1,
+        "entityId": "sensor.boiler",
+        "condition": {
+            "kind": "numeric",
+            "direction": "above",
+            "threshold": 70,
+            "resetThreshold": 65,
+            "unit": "%",
+            "cooldownSeconds": 30,
+        },
+    }
+
+    async def set_value(value):
+        hass.states.async_set(
+            definition["entityId"], value, {"unit_of_measurement": "%"}
+        )
+        await hass.async_block_till_done()
+
+    await set_value("60")
+    assert (
+        await request(
+            client,
+            "apply_rule",
+            instanceId=doorbells.instance_id,
+            definition=definition,
+        )
+    )["success"]
+    for value in ("70", "70", "67", "72"):
+        await set_value(value)
+    assert len(aioclient_mock.mock_calls) == 1
+    freezer.tick(10)
+    await set_value("60")
+    await set_value("71")
+    assert len(aioclient_mock.mock_calls) == 1
+    freezer.tick(21)
+    await set_value("60")
+    await set_value("71")
+    [first, second] = [call[2]["eventId"] for call in aioclient_mock.mock_calls]
+    assert first != second

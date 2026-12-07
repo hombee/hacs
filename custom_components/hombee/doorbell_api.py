@@ -7,17 +7,32 @@ from uuid import uuid4
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 
+from .alert_rule_api import RULE_COMMANDS
 from .const import DOMAIN
 from .doorbell_models import KEY, visible
 from .doorbell_runtime import DoorbellRuntime
+from .home_alerts import (
+    ALERT_KINDS,
+    can_read_alert_source,
+    can_subscribe_to_alert,
+    is_current_alert,
+)
 
 
 async def async_setup_doorbells(hass):
     runtime = DoorbellRuntime(hass)
     await runtime.load()
     hass.data.setdefault(DOMAIN, {})["doorbells"] = runtime
-    for command in (status, configure, save):
+    for command in (
+        status,
+        configure,
+        save,
+        authorize_alert,
+        alert_capabilities,
+        *RULE_COMMANDS,
+    ):
         websocket_api.async_register_command(hass, command)
 
     async def report(call):
@@ -55,6 +70,56 @@ def _runtime(hass):
 @websocket_api.async_response
 async def status(hass, connection, msg):
     connection.send_result(msg["id"], _runtime(hass).snapshot(connection.user))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "hombee/doorbells/authorize_alert",
+        vol.Required("kind"): vol.In(ALERT_KINDS),
+        vol.Inclusive("entityId", "event"): cv.entity_id,
+        vol.Inclusive("eventId", "event"): KEY,
+    }
+)
+@websocket_api.async_response
+async def authorize_alert(hass, connection, msg):
+    runtime = _runtime(hass)
+    authorized = active = False
+    if runtime.data.get("pairing"):
+        if "eventId" in msg:
+            authorized = can_read_alert_source(
+                hass, connection.user, msg["kind"], msg["entityId"]
+            )
+            active = authorized and is_current_alert(hass, runtime.instance_id, msg)
+        else:
+            authorized = can_subscribe_to_alert(hass, connection.user, msg["kind"])
+    connection.send_result(
+        msg["id"],
+        {"instanceId": runtime.instance_id, "authorized": authorized, "active": active},
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "hombee/doorbells/alert_capabilities"}
+)
+@websocket_api.async_response
+async def alert_capabilities(hass, connection, msg):
+    runtime = _runtime(hass)
+    kinds = []
+    if runtime.data.get("pairing"):
+        user = connection.user
+        kinds.extend(
+            kind for kind in ALERT_KINDS if can_subscribe_to_alert(hass, user, kind)
+        )
+        if any(
+            doorbell["enabled"]
+            and doorbell["source"]["kind"] != "manual"
+            and visible(user, doorbell)
+            for doorbell in runtime.doorbells()
+        ):
+            kinds.append("doorbell")
+    connection.send_result(
+        msg["id"], {"instanceId": runtime.instance_id, "kinds": kinds}
+    )
 
 
 @websocket_api.websocket_command(

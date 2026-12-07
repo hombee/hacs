@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from aiohttp import ClientError, ClientTimeout
 from homeassistant.components.camera import async_get_image
@@ -15,7 +15,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
-LIFETIME_SECONDS = 60
+from .alert_rule_runtime import RULE_KIND
+from .home_alerts import ALERT_KINDS, ALERT_LIFETIME_SECONDS, is_current_alert
+
 MAX_IMAGE_BYTES = 256_000
 
 
@@ -47,11 +49,12 @@ class DoorbellDelivery:
                 return
             now = time.time()
             self.jobs = [job for job in self.jobs if job["expires"] > now][-19:]
+            expires = datetime.fromisoformat(event["occurredAt"]).timestamp()
             self.jobs.append(
                 {
                     "event": event,
                     "camera": camera,
-                    "expires": now + LIFETIME_SECONDS,
+                    "expires": expires + ALERT_LIFETIME_SECONDS,
                     "attempts": 0,
                     "nextAttempt": now,
                     "captured": False,
@@ -71,7 +74,21 @@ class DoorbellDelivery:
             remaining = []
             for job in self.jobs:
                 now = time.time()
-                if job["expires"] <= now or job["attempts"] >= 6:
+                event = job["event"]
+                if (
+                    job["expires"] <= now
+                    or job["attempts"] >= 6
+                    or (
+                        event.get("kind") in ALERT_KINDS
+                        and not is_current_alert(
+                            self.hass, self.runtime.instance_id, event
+                        )
+                    )
+                    or (
+                        event.get("kind") == RULE_KIND
+                        and not self.runtime.alert_rules.is_current(event)
+                    )
+                ):
                     continue
                 if job["nextAttempt"] > now:
                     remaining.append(job)
@@ -103,26 +120,30 @@ class DoorbellDelivery:
                     await self.store.async_save(self.jobs)
                 try:
                     url = (
-                        f'{pairing["gatewayUrl"]}/api/doorbells/instances/'
+                        f"{pairing['gatewayUrl']}/api/doorbells/instances/"
                         f"{self.runtime.instance_id}/events"
                     )
-                    async with session.post(
-                        url,
-                        json=job["event"],
-                        headers={"Authorization": f'Bearer {pairing["token"]}'},
-                        timeout=ClientTimeout(total=8),
-                    ) as response:
-                        if response.status in (200, 202, 204):
-                            self.diagnostic = None
-                            continue
-                        self.diagnostic = f"Delivery returned {response.status}"
-                        if response.status not in (408, 429) and response.status < 500:
-                            continue
+                    status = await self._send(session, url, pairing["token"], event)
+                    if status in (200, 202, 204):
+                        self.diagnostic = None
+                        continue
+                    self.diagnostic = f"Delivery returned {status}"
+                    if status not in (408, 429) and status < 500:
+                        continue
                 except TimeoutError, ClientError, OSError:
                     self.diagnostic = "Doorbell delivery is waiting for a connection"
                 remaining.append(job)
             self.jobs = remaining
             await self.store.async_save(self.jobs)
+
+    async def _send(self, session, url, token, event):
+        async with session.post(
+            url,
+            json=event,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=ClientTimeout(total=8),
+        ) as response:
+            return response.status
 
     def stop(self):
         if self.unsubscribe:
