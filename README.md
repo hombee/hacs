@@ -94,7 +94,7 @@ reinstall or reconfigure Hombee. See Home Assistant's
 
 After installation, open the setup page or go to
 **Settings > Devices & services > Add integration** and search for **Hombee**.
-Choose managed lighting, a Hombee Air unit, or Hombee Voice.
+Choose managed lighting, a Hombee Air unit, Hombee Voice, or Household Autopilot.
 
 ## Hombee Air
 
@@ -595,3 +595,30 @@ To update dependencies:
 uv lock --upgrade
 bun update
 ```
+
+## Household Autopilot
+
+Add **Household Autopilot** under **Settings > Devices & services > Add
+integration > Hombee**. Use the scoped executor credential from Hombee and
+confirm the local meter, phase limits, and device mappings. Hombee Air,
+lighting, and Voice keep their existing entries.
+
+### Move an existing standalone Autopilot entry
+
+1. Back up Home Assistant. Disable the standalone **Hombee household
+   Autopilot** entry and allow it to hand control back to the equipment.
+2. Add **Household Autopilot** under **Hombee** with the same HTTPS server,
+   household installation ID, and executor ID. Confirm the existing mappings
+   when prompted. If the old journal is missing or still records equipment
+   under Autopilot control, resolve that with the standalone integration
+   before continuing.
+3. After creating the replacement, remove the disabled standalone entry and
+   the old `custom_components/hombee_autopilot` directory installed by the
+   standalone installer. Keep the Home Assistant `.storage` directory intact.
+   If more than one standalone entry exists, create each replacement before
+   removing the legacy component. Restart Home Assistant.
+4. Check the replacement entry's **Executor status** sensor. The replacement
+   starts once the standalone integration is gone and copies the existing
+   journal, including the last verified sequence. It needs a fresh cloud lease
+   before taking control again. Update any automations that used the old
+   diagnostic sensor if Home Assistant assigned the replacement a new entity ID.

@@ -1,0 +1,9 @@
+{
+  "domain": "hombee_autopilot_test",
+  "name": "Hombee Autopilot synthetic contract",
+  "version": "1.0.0",
+  "dependencies": ["climate", "hombee"],
+  "documentation": "https://github.com/hombee/hacs",
+  "codeowners": ["@hombee"],
+  "iot_class": "local_polling"
+}

@@ -123,13 +123,10 @@ def _with_generated_sections(
     lighting = lighting_translations(language)
     for platform, entries in lighting["entity"].items():
         updated["entity"].setdefault(platform, {}).update(entries)
-    # Other integration flows (e.g. Hombee Voice) also have option abort labels.
-    existing_abort_labels = updated.get("options", {}).get("abort", {})
-    updated["options"] = lighting["options"]
-    updated["options"]["abort"] = {
-        **existing_abort_labels,
-        **updated["options"]["abort"],
-    }
+    # Lighting owns its translations. Keep the other features' option flows.
+    options = updated.setdefault("options", {})
+    for section, labels in lighting["options"].items():
+        options.setdefault(section, {}).update(labels)
     updated.setdefault("services", {}).update(lighting["services"])
     return {
         key: updated[key]

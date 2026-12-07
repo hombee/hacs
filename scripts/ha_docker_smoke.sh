@@ -14,6 +14,7 @@ import importlib
 
 modules = [
     "custom_components.hombee",
+    "custom_components.hombee.autopilot",
     "custom_components.hombee.binary_sensor",
     "custom_components.hombee.climate",
     "custom_components.hombee.config_flow",
@@ -46,34 +47,44 @@ cleanup() {
   rm -rf "$contract_dir"
 }
 trap cleanup EXIT
-mkdir -p "$contract_dir/custom_components"
-cp -R custom_components/hombee "$contract_dir/custom_components/"
-cp -R \
-  tests/ha_docker/custom_components/hombee_managed_light_test \
-  "$contract_dir/custom_components/"
-cp tests/ha_docker/configuration.yaml "$contract_dir/configuration.yaml"
+run_contract() {
+  local name="$1"
+  local fixture="$2"
+  local configuration="$3"
+  local result_file="$4"
+  local work="$contract_dir/$name"
 
-if ! docker run --rm \
-  -v "$contract_dir:/config" \
-  "$image" \
-  sh -euc '
-    python -m pip install --no-cache-dir "pymodbus>=3.11" >/tmp/hombee-pip-install.log
-    python -m homeassistant --config /config
-  ' >"$contract_dir/home-assistant.log" 2>&1; then
-  tail -n 200 "$contract_dir/home-assistant.log"
-  exit 1
-fi
+  mkdir -p "$work/custom_components"
+  cp -R custom_components/hombee "$work/custom_components/"
+  cp -R "tests/ha_docker/custom_components/$fixture" "$work/custom_components/"
+  cp "tests/ha_docker/$configuration" "$work/configuration.yaml"
 
-if ! python3 -c '
+  if ! docker run --rm \
+    -v "$work:/config" \
+    "$image" \
+    sh -euc '
+      python -m pip install --no-cache-dir "pymodbus>=3.11" >/tmp/hombee-pip-install.log
+      python -m homeassistant --config /config
+    ' >"$work/home-assistant.log" 2>&1; then
+    tail -n 200 "$work/home-assistant.log"
+    return 1
+  fi
+
+  if ! python3 - "$work/$result_file" <<'PYCODE'
 import json
+import sys
 from pathlib import Path
 
-result = json.loads(Path("'"$contract_dir"'/managed-light-result.json").read_text())
+result = json.loads(Path(sys.argv[1]).read_text())
 if result.get("status") != "passed":
     raise SystemExit(json.dumps(result, indent=2))
-'; then
-  tail -n 200 "$contract_dir/home-assistant.log"
-  exit 1
-fi
+PYCODE
+  then
+    tail -n 200 "$work/home-assistant.log"
+    return 1
+  fi
+  echo "Home Assistant Docker $name contract passed"
+}
 
-echo "Home Assistant Docker managed-light contract passed"
+run_contract managed-light hombee_managed_light_test configuration.yaml managed-light-result.json
+run_contract autopilot hombee_autopilot_test autopilot.yaml autopilot-result.json

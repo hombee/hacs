@@ -6,7 +6,8 @@
         "menu_options": {
           "air": "Połącz centralę Hombee Air",
           "managed_lighting": "Włącz oświetlenie zarządzane przez Hombee",
-          "assist": "Włącz Hombee Voice"
+          "assist": "Włącz Hombee Voice",
+          "autopilot": "Autopilot gospodarstwa"
         }
       },
       "assist": {
@@ -21,13 +22,116 @@
           "installation_id": "Identyfikator instalacji",
           "port": "Port"
         }
+      },
+      "autopilot": {
+        "title": "Połącz moduł wykonawczy gospodarstwa",
+        "description": "Utwórz w Hombee token z uprawnieniami modułu wykonawczego. Integracja działa w Home Assistant także po zamknięciu aplikacji Hombee.",
+        "data": {
+          "endpoint": "Adres HTTPS API Hombee",
+          "installation_id": "Identyfikator instalacji gospodarstwa",
+          "executor_id": "Identyfikator modułu wykonawczego",
+          "token": "Token modułu wykonawczego z ograniczonymi uprawnieniami"
+        }
+      },
+      "autopilot_meter": {
+        "title": "Potwierdź lokalny licznik i ograniczenia elektryczne",
+        "description": "Wybierz lokalne czujniki pomiarowe i taryfowe. Autopilot odczytuje raw_today i raw_tomorrow z Nord Pool oraz ceny ze znacznikiem czasu. Zużycie bazowe jest szacowane na podstawie zapisanych pomiarów obciążenia niesterowanego. Temperatura zewnętrzna jest traktowana jako oszacowanie. Instalacje z fotowoltaiką wymagają obsługiwanej prognozy produkcji. Wartość zero jest stosowana tylko w gospodarstwach bez fotowoltaiki. Zaawansowane znormalizowane prognozy są opcjonalne. Przy stałej taryfie wybierz stałą stawkę, podaj obie ceny i walutę. Czujnik taryfy jest wtedy zbędny. Autopilot nie przyjmuje domyślnych cen. Gospodarstwa z magazynem energii potrzebują czujnika obciążenia niesterowanego.",
+        "data": {
+          "import_entity": "Moc pobierana z sieci (W lub kW)",
+          "export_entity": "Moc oddawana do sieci (W lub kW)",
+          "import_limit_kw": "Maksymalny pobór z sieci (kW)",
+          "reserve_kw": "Rezerwa bezpieczeństwa poboru (kW)",
+          "phase_current_entities": "Czujniki natężenia prądu w kolejności L1, L2, L3 (A)",
+          "phase_limits": "Limity zabezpieczeń w kolejności faz, oddzielone przecinkami (A)",
+          "pv_entity": "Rzeczywista moc fotowoltaiki (W lub kW)",
+          "base_load_entity": "Niesterowane obciążenie bazowe gospodarstwa (W lub kW)",
+          "no_pv": "Gospodarstwo nie ma fotowoltaiki",
+          "forecast_entity": "Opcjonalny czujnik zaawansowanej znormalizowanej prognozy",
+          "forecast_attribute": "Atrybut znormalizowanej prognozy co 15 minut",
+          "import_energy_entity": "Całkowita zmierzona energia pobrana z sieci (Wh, kWh lub MWh)",
+          "export_energy_entity": "Całkowita zmierzona energia oddana do sieci (Wh, kWh lub MWh)",
+          "currency": "Waluta taryfy",
+          "has_storage": "Gospodarstwo ma magazyn energii",
+          "outdoor_temperature_entity": "Czujnik temperatury zewnętrznej lub encja pogodowa",
+          "buy_price_entity": "Czujnik ceny zakupu energii (Nord Pool lub ceny ze znacznikiem czasu)",
+          "sell_price_entity": "Czujnik ceny sprzedaży energii",
+          "fixed_export_price": "Umowna stała cena sprzedaży (waluta/kWh)",
+          "price_unit": "Jednostka ceny z czujnika taryfy",
+          "price_slot_minutes": "Długość przedziału taryfowego bez czasu zakończenia w źródle (minuty)",
+          "pv_forecast_entity": "Czujnik prognozy fotowoltaiki (Solcast lub Forecast.Solar)",
+          "tariff_source": "Źródło taryfy: czujnik lub umowa ze stałą ceną",
+          "fixed_import_price": "Umowna stała cena zakupu (waluta/kWh)"
+        }
+      },
+      "autopilot_device": {
+        "title": "Wybierz istniejącą encję sterującą",
+        "description": "Wybierz encję z integracji Home Assistant, która obsługuje sterowanie. Tesla Fleet steruje pojazdem. Tesla Wall Connector udostępnia dane tylko do odczytu.",
+        "data": {
+          "kind": "Typ urządzenia",
+          "entity_id": "Istniejąca encja sterująca lub odczyt Modbus"
+        }
+      },
+      "autopilot_mapping": {
+        "title": "Potwierdź wykryte możliwości urządzenia",
+        "description": "Możliwości urządzenia: {capabilities}. Potwierdź limit poboru mocy i dokładne przypisanie czujników i sterowania. Wbudowane zabezpieczenia i wentylacja pozostają aktywne. Do uczenia modelu cieplnego potrzebny jest zmierzony dopływ ciepła do strefy. Wspólny licznik instalacji lub szacunkowy COP nie zastępuje ciepłomierza strefy.",
+        "data": {
+          "device_id": "Identyfikator urządzenia w gospodarstwie Hombee",
+          "power_entity": "Czujnik rzeczywistego poboru mocy (W lub kW)",
+          "phases_csv": "Podłączone fazy, oddzielone przecinkami (L1=0, L2=1, L3=2)",
+          "plant_id": "Identyfikator współdzielonego urządzenia elektrycznego",
+          "protection_entities": "Wskaźniki wbudowanych zabezpieczeń lub odszraniania",
+          "adapter": "Integracja sterująca ładowarką",
+          "current_entity": "Sterowanie prądem ładowania (A)",
+          "min_amps": "Minimalny prąd ładowania (A)",
+          "max_amps": "Maksymalny prąd ładowania (A)",
+          "mode_entity": "Wybór trybu Victron EVCS",
+          "manual_option": "Opcja trybu ręcznego Victron",
+          "soc_entity": "Stan naładowania akumulatora pojazdu (%)",
+          "energy_entity": "Łączna energia dostarczona podczas ładowania (Wh lub kWh)",
+          "vehicle_energy_entity": "Energia w akumulatorze pojazdu (Wh lub kWh)",
+          "connected_entity": "Wskaźnik podłączenia pojazdu",
+          "max_power_kw": "Maksymalna moc poboru energii elektrycznej (kW)",
+          "min_temperature": "Minimalna temperatura komfortu (°C)",
+          "max_temperature": "Maksymalna temperatura komfortu (°C)",
+          "hub": "Potwierdzona magistrala Modbus Hombee Air",
+          "slave": "Identyfikator urządzenia Modbus",
+          "address": "Dozwolony adres rejestru lub cewki",
+          "room_temperature_entity": "Zmierzona temperatura w strefie (°C) lub odczyt z encji klimatyzacji",
+          "delivered_heat_energy_entity": "Dedykowany ciepłomierz strefy (Wh, kWh lub MWh)",
+          "electrical_energy_entity": "Dedykowany licznik energii elektrycznej strefy (Wh, kWh lub MWh)",
+          "program_entity": "Czujnik bieżącego programu Hombee Air (register254, tryb ręczny=6)",
+          "unit_status_entity": "Czujnik stanu jednostki Hombee Air (register255, tryb ręczny=15)",
+          "season_entity": "Czujnik binarny chłodzenia i grzania Hombee Air (diagnostic50, włączony zimą)",
+          "fans_running_entity": "Wskaźnik pracy wentylatorów Hombee Air (coil1027)",
+          "air_quality_entity": "Wskaźnik włączenia wbudowanej regulacji CO₂ Hombee Air (coil1007)"
+        }
+      },
+      "autopilot_confirm": {
+        "title": "Zezwól na lokalne sterowanie",
+        "description": "Potwierdzone identyfikatory urządzeń: {devices}. Identyfikatory muszą odpowiadać konfiguracji gospodarstwa w Hombee. Dodaj wszystkie urządzenia przed włączeniem sterowania.",
+        "data": {
+          "add_another": "Dodaj kolejne urządzenie",
+          "confirm_control": "Potwierdzam te przypisania i zezwalam na lokalne sterowanie przez Autopilot"
+        }
+      },
+      "autopilot_migrate": {
+        "title": "Przenieś samodzielną integrację Autopilot",
+        "description": "Potwierdź istniejące przypisania: {devices}. Po dodaniu wpisu usuń wpis i pliki samodzielnej integracji, a następnie uruchom ponownie Home Assistant, aby aktywować nowy wpis.",
+        "data": {
+          "confirm_control": "Potwierdzam te przypisania i zezwalam na lokalne sterowanie przez Autopilot"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Nie można połączyć się z centralą"
+      "cannot_connect": "Nie można połączyć się z centralą",
+      "invalid_mapping": "Sprawdź adres HTTPS, uprawnienia tokenu, licznik, ograniczenia elektryczne i potwierdzone możliwości."
     },
     "abort": {
-      "already_configured": "Ta instalacja jest już skonfigurowana"
+      "already_configured": "Ta instalacja jest już skonfigurowana",
+      "autopilot_disable_legacy": "Najpierw wyłącz samodzielną integrację Autopilot, aby mogła oddać sterowanie urządzeniami.",
+      "autopilot_legacy_identity": "Użyj tego samego serwera i identyfikatora modułu wykonawczego co w samodzielnej integracji.",
+      "autopilot_legacy_handback": "Brakuje dziennika samodzielnej integracji lub nie potwierdzono oddania sterowania. Rozwiąż problem w samodzielnej integracji przed kontynuowaniem.",
+      "autopilot_legacy_mapping": "Nie można zweryfikować przypisań z samodzielnej integracji. Sprawdź je w tej integracji."
     }
   },
   "options": {
@@ -83,12 +187,104 @@
           "max_brightness": "Maksymalna automatyczna jasność, %",
           "transition_seconds": "Czas przejścia, sekundy"
         }
+      },
+      "autopilot": {
+        "title": "Połącz moduł wykonawczy gospodarstwa",
+        "description": "Utwórz w Hombee token z uprawnieniami modułu wykonawczego. Integracja działa w Home Assistant także po zamknięciu aplikacji Hombee.",
+        "data": {
+          "endpoint": "Adres HTTPS API Hombee",
+          "installation_id": "Identyfikator instalacji gospodarstwa",
+          "executor_id": "Identyfikator modułu wykonawczego",
+          "token": "Token modułu wykonawczego z ograniczonymi uprawnieniami"
+        }
+      },
+      "autopilot_meter": {
+        "title": "Potwierdź lokalny licznik i ograniczenia elektryczne",
+        "description": "Wybierz lokalne czujniki pomiarowe i taryfowe. Autopilot odczytuje raw_today i raw_tomorrow z Nord Pool oraz ceny ze znacznikiem czasu. Zużycie bazowe jest szacowane na podstawie zapisanych pomiarów obciążenia niesterowanego. Temperatura zewnętrzna jest traktowana jako oszacowanie. Instalacje z fotowoltaiką wymagają obsługiwanej prognozy produkcji. Wartość zero jest stosowana tylko w gospodarstwach bez fotowoltaiki. Zaawansowane znormalizowane prognozy są opcjonalne. Przy stałej taryfie wybierz stałą stawkę, podaj obie ceny i walutę. Czujnik taryfy jest wtedy zbędny. Autopilot nie przyjmuje domyślnych cen. Gospodarstwa z magazynem energii potrzebują czujnika obciążenia niesterowanego.",
+        "data": {
+          "import_entity": "Moc pobierana z sieci (W lub kW)",
+          "export_entity": "Moc oddawana do sieci (W lub kW)",
+          "import_limit_kw": "Maksymalny pobór z sieci (kW)",
+          "reserve_kw": "Rezerwa bezpieczeństwa poboru (kW)",
+          "phase_current_entities": "Czujniki natężenia prądu w kolejności L1, L2, L3 (A)",
+          "phase_limits": "Limity zabezpieczeń w kolejności faz, oddzielone przecinkami (A)",
+          "pv_entity": "Rzeczywista moc fotowoltaiki (W lub kW)",
+          "base_load_entity": "Niesterowane obciążenie bazowe gospodarstwa (W lub kW)",
+          "no_pv": "Gospodarstwo nie ma fotowoltaiki",
+          "forecast_entity": "Opcjonalny czujnik zaawansowanej znormalizowanej prognozy",
+          "forecast_attribute": "Atrybut znormalizowanej prognozy co 15 minut",
+          "import_energy_entity": "Całkowita zmierzona energia pobrana z sieci (Wh, kWh lub MWh)",
+          "export_energy_entity": "Całkowita zmierzona energia oddana do sieci (Wh, kWh lub MWh)",
+          "currency": "Waluta taryfy",
+          "has_storage": "Gospodarstwo ma magazyn energii",
+          "outdoor_temperature_entity": "Czujnik temperatury zewnętrznej lub encja pogodowa",
+          "buy_price_entity": "Czujnik ceny zakupu energii (Nord Pool lub ceny ze znacznikiem czasu)",
+          "sell_price_entity": "Czujnik ceny sprzedaży energii",
+          "fixed_export_price": "Umowna stała cena sprzedaży (waluta/kWh)",
+          "price_unit": "Jednostka ceny z czujnika taryfy",
+          "price_slot_minutes": "Długość przedziału taryfowego bez czasu zakończenia w źródle (minuty)",
+          "pv_forecast_entity": "Czujnik prognozy fotowoltaiki (Solcast lub Forecast.Solar)",
+          "tariff_source": "Źródło taryfy: czujnik lub umowa ze stałą ceną",
+          "fixed_import_price": "Umowna stała cena zakupu (waluta/kWh)"
+        }
+      },
+      "autopilot_device": {
+        "title": "Wybierz istniejącą encję sterującą",
+        "description": "Wybierz encję z integracji Home Assistant, która obsługuje sterowanie. Tesla Fleet steruje pojazdem. Tesla Wall Connector udostępnia dane tylko do odczytu.",
+        "data": {
+          "kind": "Typ urządzenia",
+          "entity_id": "Istniejąca encja sterująca lub odczyt Modbus"
+        }
+      },
+      "autopilot_mapping": {
+        "title": "Potwierdź wykryte możliwości urządzenia",
+        "description": "Możliwości urządzenia: {capabilities}. Potwierdź limit poboru mocy i dokładne przypisanie czujników i sterowania. Wbudowane zabezpieczenia i wentylacja pozostają aktywne. Do uczenia modelu cieplnego potrzebny jest zmierzony dopływ ciepła do strefy. Wspólny licznik instalacji lub szacunkowy COP nie zastępuje ciepłomierza strefy.",
+        "data": {
+          "device_id": "Identyfikator urządzenia w gospodarstwie Hombee",
+          "power_entity": "Czujnik rzeczywistego poboru mocy (W lub kW)",
+          "phases_csv": "Podłączone fazy, oddzielone przecinkami (L1=0, L2=1, L3=2)",
+          "plant_id": "Identyfikator współdzielonego urządzenia elektrycznego",
+          "protection_entities": "Wskaźniki wbudowanych zabezpieczeń lub odszraniania",
+          "adapter": "Integracja sterująca ładowarką",
+          "current_entity": "Sterowanie prądem ładowania (A)",
+          "min_amps": "Minimalny prąd ładowania (A)",
+          "max_amps": "Maksymalny prąd ładowania (A)",
+          "mode_entity": "Wybór trybu Victron EVCS",
+          "manual_option": "Opcja trybu ręcznego Victron",
+          "soc_entity": "Stan naładowania akumulatora pojazdu (%)",
+          "energy_entity": "Łączna energia dostarczona podczas ładowania (Wh lub kWh)",
+          "vehicle_energy_entity": "Energia w akumulatorze pojazdu (Wh lub kWh)",
+          "connected_entity": "Wskaźnik podłączenia pojazdu",
+          "max_power_kw": "Maksymalna moc poboru energii elektrycznej (kW)",
+          "min_temperature": "Minimalna temperatura komfortu (°C)",
+          "max_temperature": "Maksymalna temperatura komfortu (°C)",
+          "hub": "Potwierdzona magistrala Modbus Hombee Air",
+          "slave": "Identyfikator urządzenia Modbus",
+          "address": "Dozwolony adres rejestru lub cewki",
+          "room_temperature_entity": "Zmierzona temperatura w strefie (°C) lub odczyt z encji klimatyzacji",
+          "delivered_heat_energy_entity": "Dedykowany ciepłomierz strefy (Wh, kWh lub MWh)",
+          "electrical_energy_entity": "Dedykowany licznik energii elektrycznej strefy (Wh, kWh lub MWh)",
+          "program_entity": "Czujnik bieżącego programu Hombee Air (register254, tryb ręczny=6)",
+          "unit_status_entity": "Czujnik stanu jednostki Hombee Air (register255, tryb ręczny=15)",
+          "season_entity": "Czujnik binarny chłodzenia i grzania Hombee Air (diagnostic50, włączony zimą)",
+          "fans_running_entity": "Wskaźnik pracy wentylatorów Hombee Air (coil1027)",
+          "air_quality_entity": "Wskaźnik włączenia wbudowanej regulacji CO₂ Hombee Air (coil1007)"
+        }
+      },
+      "autopilot_confirm": {
+        "title": "Zezwól na lokalne sterowanie",
+        "description": "Potwierdzone identyfikatory urządzeń: {devices}. Identyfikatory muszą odpowiadać konfiguracji gospodarstwa w Hombee. Dodaj wszystkie urządzenia przed włączeniem sterowania.",
+        "data": {
+          "add_another": "Dodaj kolejne urządzenie",
+          "confirm_control": "Potwierdzam te przypisania i zezwalam na lokalne sterowanie przez Autopilot"
+        }
       }
     },
     "error": {
       "invalid_profile": "Sprawdź wartości i godziny HH:MM. Poranne i wieczorne przejścia muszą zmieścić się między pobudką a snem.",
       "invalid_limits": "Podaj limity jasności od 1 do 100. Minimum nie może przekraczać maksimum.",
-      "invalid_area": "To pomieszczenie już nie istnieje."
+      "invalid_area": "To pomieszczenie już nie istnieje.",
+      "invalid_mapping": "Sprawdź możliwości i ograniczenia elektryczne. Zachowaj identyfikatory gospodarstwa i modułu wykonawczego."
     },
     "abort": {
       "manage_in_hombee": "Zarządzaj instancją, subskrypcją i limitem chmury w Hombee > Pro configuration. Wybierz udostępnione urządzenia w Home Assistant > Ustawienia > Asystenci głosowi.",

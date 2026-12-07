@@ -6,7 +6,8 @@
         "menu_options": {
           "air": "Connect a Hombee Air unit",
           "managed_lighting": "Enable Hombee managed lighting",
-          "assist": "Enable Hombee Voice"
+          "assist": "Enable Hombee Voice",
+          "autopilot": "Household Autopilot"
         }
       },
       "assist": {
@@ -21,13 +22,116 @@
           "installation_id": "Installation id",
           "port": "Port"
         }
+      },
+      "autopilot": {
+        "title": "Connect household executor",
+        "description": "Provision a scoped executor credential in Hombee. This integration runs on Home Assistant when the Hombee app is closed.",
+        "data": {
+          "endpoint": "Hombee API HTTPS origin",
+          "installation_id": "Household installation ID",
+          "executor_id": "Executor ID",
+          "token": "Scoped executor credential"
+        }
+      },
+      "autopilot_meter": {
+        "title": "Confirm local meter and electrical limits",
+        "description": "Select actual local telemetry and tariff sensors. Nord Pool raw_today/raw_tomorrow and timestamped prices are read directly. Base demand is estimated from persisted measured uncontrolled load; outdoor temperature is held as an explicit estimate. Solar homes require a supported solar forecast; solar is zero only for a household configured without solar. Advanced normalized forecasts are optional. For a fixed contract, select fixed and enter both actual rates and currency; no tariff sensor is required. No price is assumed. Battery households need a measured uncontrolled-base sensor.",
+        "data": {
+          "import_entity": "Actual grid import power (W or kW)",
+          "export_entity": "Actual grid export power (W or kW)",
+          "import_limit_kw": "Maximum import (kW)",
+          "reserve_kw": "Import safety reserve (kW)",
+          "phase_current_entities": "Actual phase current sensors in L1, L2, L3 order (A)",
+          "phase_limits": "Breaker limits in phase order, separated by commas (A)",
+          "pv_entity": "Actual solar power (W or kW)",
+          "base_load_entity": "Uncontrolled household base load (W or kW)",
+          "no_pv": "This household has no solar generation",
+          "forecast_entity": "Optional advanced normalized forecast sensor",
+          "forecast_attribute": "Normalized quarter-hour forecast attribute",
+          "import_energy_entity": "Cumulative measured grid import energy (Wh, kWh or MWh)",
+          "export_energy_entity": "Cumulative measured grid export energy (Wh, kWh or MWh)",
+          "currency": "Tariff currency",
+          "has_storage": "This household has battery storage",
+          "outdoor_temperature_entity": "Measured outdoor sensor or weather entity",
+          "buy_price_entity": "Grid buy tariff sensor (Nord Pool or timestamped prices)",
+          "sell_price_entity": "Grid export tariff sensor",
+          "fixed_export_price": "Actual fixed export price from your contract (currency/kWh)",
+          "price_unit": "Tariff sensor price unit",
+          "price_slot_minutes": "Tariff interval duration when source rows omit end time (minutes)",
+          "pv_forecast_entity": "Solar forecast sensor (Solcast or Forecast.Solar)",
+          "tariff_source": "Tariff source: sensor or fixed contract",
+          "fixed_import_price": "Actual fixed import price from your contract (currency/kWh)"
+        }
+      },
+      "autopilot_device": {
+        "title": "Select an existing control entity",
+        "description": "Choose an entity supported by a writable HA integration. Tesla Fleet vehicle controls are separate from read-only Tesla Wall Connector telemetry.",
+        "data": {
+          "kind": "Device type",
+          "entity_id": "Existing control or Modbus readback entity"
+        }
+      },
+      "autopilot_mapping": {
+        "title": "Confirm discovered device capabilities",
+        "description": "Native capabilities: {capabilities}. Confirm the electrical input bound and exact sensor/control mapping. Native safety protections and ventilation remain enabled. Thermal learning requires actual measured zone heat delivery; a shared plant meter or estimated COP is not a zone heat meter.",
+        "data": {
+          "device_id": "Device ID from the Hombee household",
+          "power_entity": "Actual electrical input power sensor (W or kW)",
+          "phases_csv": "Wired phases, separated by commas (L1=0, L2=1, L3=2)",
+          "plant_id": "Shared electrical plant ID",
+          "protection_entities": "Native protection or defrost indicators",
+          "adapter": "Charger control integration",
+          "current_entity": "Charging current control (A)",
+          "min_amps": "Minimum charging current (A)",
+          "max_amps": "Maximum charging current (A)",
+          "mode_entity": "Victron EVCS mode selector",
+          "manual_option": "Victron manual mode option",
+          "soc_entity": "Vehicle battery state of charge (%)",
+          "energy_entity": "Cumulative delivered charging energy (Wh or kWh)",
+          "vehicle_energy_entity": "Vehicle stored battery energy (Wh or kWh)",
+          "connected_entity": "Vehicle connected indicator",
+          "max_power_kw": "Maximum electrical input, not thermal output (kW)",
+          "min_temperature": "Minimum comfort temperature (°C)",
+          "max_temperature": "Maximum comfort temperature (°C)",
+          "hub": "Confirmed Hombee Air Modbus hub",
+          "slave": "Modbus slave ID",
+          "address": "Allowlisted runtime register or coil address",
+          "room_temperature_entity": "Measured zone room temperature (°C), otherwise native climate temperature",
+          "delivered_heat_energy_entity": "Dedicated zone delivered thermal energy meter (Wh, kWh or MWh)",
+          "electrical_energy_entity": "Dedicated zone electrical input energy meter (Wh, kWh or MWh)",
+          "program_entity": "Hombee Air current program sensor (register254, Manual=6)",
+          "unit_status_entity": "Hombee Air unit status sensor (register255, Manual=15)",
+          "season_entity": "Hombee Air cool/heat binary sensor (diagnostic50, on=winter)",
+          "fans_running_entity": "Hombee Air fans running indicator (coil1027)",
+          "air_quality_entity": "Hombee Air native CO2 regulation enabled indicator (coil1007)"
+        }
+      },
+      "autopilot_confirm": {
+        "title": "Authorize local household controls",
+        "description": "Confirmed device IDs: {devices}. Device IDs must match the Hombee household configuration. Add each device before enabling control.",
+        "data": {
+          "add_another": "Add another device",
+          "confirm_control": "I confirm these mappings and allow local Autopilot control"
+        }
+      },
+      "autopilot_migrate": {
+        "title": "Move standalone Autopilot",
+        "description": "Confirm the existing mappings: {devices}. After adding this entry, remove the standalone entry and its custom component, then restart Home Assistant to activate this entry.",
+        "data": {
+          "confirm_control": "I confirm these mappings and allow local Autopilot control"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Cannot connect to the unit"
+      "cannot_connect": "Cannot connect to the unit",
+      "invalid_mapping": "Check the HTTPS origin, scoped credential, meter, electrical bounds and confirmed capabilities."
     },
     "abort": {
-      "already_configured": "This installation is already configured"
+      "already_configured": "This installation is already configured",
+      "autopilot_disable_legacy": "Disable the standalone Autopilot entry first so it can hand back equipment.",
+      "autopilot_legacy_identity": "Use the same server and executor ID as the standalone entry.",
+      "autopilot_legacy_handback": "The standalone journal is missing or equipment handback is unverified. Resolve this in the standalone integration before continuing.",
+      "autopilot_legacy_mapping": "The standalone mappings could not be validated. Check them in the standalone integration."
     }
   },
   "options": {
@@ -83,12 +187,104 @@
           "max_brightness": "Maximum automatic brightness, %",
           "transition_seconds": "Transition, seconds"
         }
+      },
+      "autopilot": {
+        "title": "Connect household executor",
+        "description": "Provision a scoped executor credential in Hombee. This integration runs on Home Assistant when the Hombee app is closed.",
+        "data": {
+          "endpoint": "Hombee API HTTPS origin",
+          "installation_id": "Household installation ID",
+          "executor_id": "Executor ID",
+          "token": "Scoped executor credential"
+        }
+      },
+      "autopilot_meter": {
+        "title": "Confirm local meter and electrical limits",
+        "description": "Select actual local telemetry and tariff sensors. Nord Pool raw_today/raw_tomorrow and timestamped prices are read directly. Base demand is estimated from persisted measured uncontrolled load; outdoor temperature is held as an explicit estimate. Solar homes require a supported solar forecast; solar is zero only for a household configured without solar. Advanced normalized forecasts are optional. For a fixed contract, select fixed and enter both actual rates and currency; no tariff sensor is required. No price is assumed. Battery households need a measured uncontrolled-base sensor.",
+        "data": {
+          "import_entity": "Actual grid import power (W or kW)",
+          "export_entity": "Actual grid export power (W or kW)",
+          "import_limit_kw": "Maximum import (kW)",
+          "reserve_kw": "Import safety reserve (kW)",
+          "phase_current_entities": "Actual phase current sensors in L1, L2, L3 order (A)",
+          "phase_limits": "Breaker limits in phase order, separated by commas (A)",
+          "pv_entity": "Actual solar power (W or kW)",
+          "base_load_entity": "Uncontrolled household base load (W or kW)",
+          "no_pv": "This household has no solar generation",
+          "forecast_entity": "Optional advanced normalized forecast sensor",
+          "forecast_attribute": "Normalized quarter-hour forecast attribute",
+          "import_energy_entity": "Cumulative measured grid import energy (Wh, kWh or MWh)",
+          "export_energy_entity": "Cumulative measured grid export energy (Wh, kWh or MWh)",
+          "currency": "Tariff currency",
+          "has_storage": "This household has battery storage",
+          "outdoor_temperature_entity": "Measured outdoor sensor or weather entity",
+          "buy_price_entity": "Grid buy tariff sensor (Nord Pool or timestamped prices)",
+          "sell_price_entity": "Grid export tariff sensor",
+          "fixed_export_price": "Actual fixed export price from your contract (currency/kWh)",
+          "price_unit": "Tariff sensor price unit",
+          "price_slot_minutes": "Tariff interval duration when source rows omit end time (minutes)",
+          "pv_forecast_entity": "Solar forecast sensor (Solcast or Forecast.Solar)",
+          "tariff_source": "Tariff source: sensor or fixed contract",
+          "fixed_import_price": "Actual fixed import price from your contract (currency/kWh)"
+        }
+      },
+      "autopilot_device": {
+        "title": "Select an existing control entity",
+        "description": "Choose an entity supported by a writable HA integration. Tesla Fleet vehicle controls are separate from read-only Tesla Wall Connector telemetry.",
+        "data": {
+          "kind": "Device type",
+          "entity_id": "Existing control or Modbus readback entity"
+        }
+      },
+      "autopilot_mapping": {
+        "title": "Confirm discovered device capabilities",
+        "description": "Native capabilities: {capabilities}. Confirm the electrical input bound and exact sensor/control mapping. Native safety protections and ventilation remain enabled. Thermal learning requires actual measured zone heat delivery; a shared plant meter or estimated COP is not a zone heat meter.",
+        "data": {
+          "device_id": "Device ID from the Hombee household",
+          "power_entity": "Actual electrical input power sensor (W or kW)",
+          "phases_csv": "Wired phases, separated by commas (L1=0, L2=1, L3=2)",
+          "plant_id": "Shared electrical plant ID",
+          "protection_entities": "Native protection or defrost indicators",
+          "adapter": "Charger control integration",
+          "current_entity": "Charging current control (A)",
+          "min_amps": "Minimum charging current (A)",
+          "max_amps": "Maximum charging current (A)",
+          "mode_entity": "Victron EVCS mode selector",
+          "manual_option": "Victron manual mode option",
+          "soc_entity": "Vehicle battery state of charge (%)",
+          "energy_entity": "Cumulative delivered charging energy (Wh or kWh)",
+          "vehicle_energy_entity": "Vehicle stored battery energy (Wh or kWh)",
+          "connected_entity": "Vehicle connected indicator",
+          "max_power_kw": "Maximum electrical input, not thermal output (kW)",
+          "min_temperature": "Minimum comfort temperature (°C)",
+          "max_temperature": "Maximum comfort temperature (°C)",
+          "hub": "Confirmed Hombee Air Modbus hub",
+          "slave": "Modbus slave ID",
+          "address": "Allowlisted runtime register or coil address",
+          "room_temperature_entity": "Measured zone room temperature (°C), otherwise native climate temperature",
+          "delivered_heat_energy_entity": "Dedicated zone delivered thermal energy meter (Wh, kWh or MWh)",
+          "electrical_energy_entity": "Dedicated zone electrical input energy meter (Wh, kWh or MWh)",
+          "program_entity": "Hombee Air current program sensor (register254, Manual=6)",
+          "unit_status_entity": "Hombee Air unit status sensor (register255, Manual=15)",
+          "season_entity": "Hombee Air cool/heat binary sensor (diagnostic50, on=winter)",
+          "fans_running_entity": "Hombee Air fans running indicator (coil1027)",
+          "air_quality_entity": "Hombee Air native CO2 regulation enabled indicator (coil1007)"
+        }
+      },
+      "autopilot_confirm": {
+        "title": "Authorize local household controls",
+        "description": "Confirmed device IDs: {devices}. Device IDs must match the Hombee household configuration. Add each device before enabling control.",
+        "data": {
+          "add_another": "Add another device",
+          "confirm_control": "I confirm these mappings and allow local Autopilot control"
+        }
       }
     },
     "error": {
       "invalid_profile": "Check the values and HH:MM times. Morning and evening transitions must fit between wake and sleep.",
       "invalid_limits": "Use brightness limits from 1 to 100 with minimum no greater than maximum.",
-      "invalid_area": "This room no longer exists."
+      "invalid_area": "This room no longer exists.",
+      "invalid_mapping": "Check capabilities and electrical bounds. Keep the household and executor IDs unchanged."
     },
     "abort": {
       "manage_in_hombee": "Manage this instance, subscription and cloud allowance in Hombee > Pro configuration. Select exposed devices in Home Assistant > Settings > Voice assistants.",

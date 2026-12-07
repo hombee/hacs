@@ -10,6 +10,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
+from . import autopilot
 from .assist import ASSIST_ENTRY_KIND, HombeeAssistClient, async_setup_assist_pipeline
 from .assist_api import async_register_assist_api
 from .const import (
@@ -18,6 +19,7 @@ from .const import (
     DEFAULT_PORT,
     DOMAIN,
     ENTRY_KIND_AIR,
+    ENTRY_KIND_AUTOPILOT,
     ENTRY_KIND_MANAGED_LIGHTING,
     installation_slug,
 )
@@ -87,6 +89,8 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Sets up a Hombee feature from a config entry."""
     entry_kind = entry.data.get(CONF_ENTRY_KIND, ENTRY_KIND_AIR)
+    if entry_kind == ENTRY_KIND_AUTOPILOT:
+        return await autopilot.async_setup_entry(hass, entry)
     if entry_kind == ASSIST_ENTRY_KIND:
         entry.runtime_data = HombeeAssistClient(hass, entry)
         await hass.config_entries.async_forward_entry_setups(entry, ASSIST_PLATFORMS)
@@ -139,6 +143,8 @@ async def _async_setup_air_entry(
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unloads one Hombee config entry."""
+    if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_AUTOPILOT:
+        return await autopilot.async_unload_entry(hass, entry)
     if entry.data.get(CONF_ENTRY_KIND) == ASSIST_ENTRY_KIND:
         unloaded = await hass.config_entries.async_unload_platforms(
             entry, ASSIST_PLATFORMS
