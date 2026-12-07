@@ -1397,7 +1397,7 @@ requires-dist = [
     { name = "gazetteer-matcher", marker = "extra == 'dev'", specifier = "==1.2.0" },
     { name = "ha-ffmpeg", marker = "extra == 'dev'", specifier = "==3.2.2" },
     { name = "hassil", marker = "extra == 'dev'", specifier = "==3.13.1" },
-    { name = "home-assistant-intents", marker = "extra == 'dev'", specifier = "==2026.11.25" },
+    { name = "home-assistant-intents", marker = "extra == 'dev'", specifier = "==2026.12.1" },
     { name = "mutagen", marker = "extra == 'dev'", specifier = "==1.48.1" },
     { name = "pip-audit", marker = "extra == 'dev'", specifier = ">=2.10.1" },
     { name = "pymicro-vad", marker = "extra == 'dev'", specifier = "==1.0.1" },
@@ -1426,11 +1426,11 @@ wheels = [
 
 [[package]]
 name = "home-assistant-intents"
-version = "2026.11.25"
+version = "2026.12.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/f2/c6/3ea031b0bbd2802813af4c9f50014a885502b6bfbe33fd04af85acf685eb/home_assistant_intents-2026.11.25.tar.gz", hash = "sha256:9bc72e1f8ca8da49e41135d62e9105921309ca6190d8a1cde1b3baf5c37dd9c9", size = 795265, upload-time = "2026-11-25T22:08:01.31Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/01/73805f287b7e6b1eadf2c7ee4c69c8453e504ae62a964056c88d9f590740/home_assistant_intents-2026.12.1.tar.gz", hash = "sha256:4c2761a5c1d41fd6ee3ad5e0c87721ddc0541bc9d6ab15c1e53debfb0c908a63", size = 812245, upload-time = "2026-12-01T16:12:07.686Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7e/29/0ffdebdcf8ff95875ff309d1b618a7cd031cba43dac8ce966da58d898ed3/home_assistant_intents-2026.11.25-py3-none-any.whl", hash = "sha256:1eaf08165e1adfb1ca8a836081a46fd97433ed620ba32cba71972e35575140a5", size = 805523, upload-time = "2026-11-25T22:07:59.702Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/6d/b0a27dd9babccb43e7771efbebb254fcceeb7dda2a409e1a5d984ab2fc03/home_assistant_intents-2026.12.1-py3-none-any.whl", hash = "sha256:77fc34bfa72d8f2071b692018c38af9ed14d09e1966575fe3e6c0a4553f68458", size = 822662, upload-time = "2026-12-01T16:12:06.153Z" },
 ]
 
 [[package]]
