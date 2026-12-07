@@ -24,7 +24,7 @@ from .doorbell_models import (
     resolve_entities,
     visible,
 )
-from .home_alerts import alert_event, live_transition
+from .home_alerts import ALERT_LIFETIME_SECONDS, alert_event, live_transition
 
 
 class DoorbellRuntime:
@@ -121,6 +121,10 @@ class DoorbellRuntime:
             or new.state in ("unknown", "unavailable")
         ):
             return
+        occurred_at = new.last_changed
+        age = (datetime.now(UTC) - occurred_at).total_seconds()
+        if not (live_transition(old, new) and 0 <= age < ALERT_LIFETIME_SECONDS):
+            return
         if self.data.get("pairing") and (
             alert := alert_event(self.instance_id, old, new)
         ):
@@ -157,9 +161,7 @@ class DoorbellRuntime:
                     self.ring(
                         doorbell["id"],
                         str(source_id),
-                        occurred_at=(
-                            event.time_fired if live_transition(old, new) else None
-                        ),
+                        occurred_at=occurred_at,
                     ),
                     "hombee-doorbell-ring",
                 )

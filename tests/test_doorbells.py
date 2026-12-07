@@ -1,11 +1,13 @@
 """Doorbell rings, persisted delivery and entrance permissions through HA."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import count
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import Event, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -87,6 +89,32 @@ async def test_ring_sources_and_camera_associations(hass, doorbells):
         hass.states.async_set("binary_sensor.gate", "on")
         await hass.async_block_till_done()
         enqueue.assert_not_called()
+
+
+@pytest.mark.parametrize("restored_side", ["previous", "current"])
+async def test_restored_doorbell_transitions_do_not_enqueue(
+    hass, doorbells, restored_side
+):
+    with patch.object(doorbells.delivery, "enqueue", new_callable=AsyncMock) as enqueue:
+        if restored_side == "previous":
+            hass.states.async_set("binary_sensor.gate", "off", {"restored": True})
+            await hass.async_block_till_done()
+        attributes = {"restored": True} if restored_side == "current" else {}
+        hass.states.async_set("binary_sensor.gate", "on", attributes)
+        await hass.async_block_till_done()
+        enqueue.assert_not_awaited()
+
+
+async def test_replayed_doorbell_transition_cannot_become_fresh(hass, doorbells):
+    occurred = datetime.now(UTC) - timedelta(seconds=61)
+    old = State("binary_sensor.gate", "off", last_changed=occurred)
+    new = State("binary_sensor.gate", "on", last_changed=occurred)
+    with patch.object(doorbells.delivery, "enqueue", new_callable=AsyncMock) as enqueue:
+        doorbells.state_changed(
+            Event(EVENT_STATE_CHANGED, {"old_state": old, "new_state": new})
+        )
+        await hass.async_block_till_done()
+        enqueue.assert_not_awaited()
 
 
 async def test_api_permissions(
