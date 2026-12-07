@@ -348,7 +348,7 @@ async def test_standby_can_edit_its_gear_but_has_no_shared_temperature_setpoint(
         {"entity_id": CLIMATE_ENTITY, "fan_mode": "3"},
         blocking=True,
     )
-    with pytest.raises(HomeAssistantError, match="no shared setpoint"):
+    with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
             "climate",
             "set_temperature",
@@ -357,6 +357,34 @@ async def test_standby_can_edit_its_gear_but_has_no_shared_temperature_setpoint(
         )
     assert client.writes == [("standby_program_fan_gear", 3)]
     assert hass.states.get(CLIMATE_ENTITY).attributes["fan_mode"] == "3"
+
+
+async def test_standby_disables_setpoint_controls_without_losing_fan_and_preset(
+    hass: HomeAssistant, mock_client: MockModbusClient
+) -> None:
+    target_controls = (
+        ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.TARGET_HUMIDITY
+    )
+    standby_controls = ClimateEntityFeature.FAN_MODE | ClimateEntityFeature.PRESET_MODE
+    assert (
+        hass.states.get(CLIMATE_ENTITY).attributes["supported_features"]
+        & (target_controls)
+        == target_controls
+    )
+
+    async def set_preset(preset: str) -> ClimateEntityFeature:
+        await hass.services.async_call(
+            "climate",
+            "set_preset_mode",
+            {"entity_id": CLIMATE_ENTITY, "preset_mode": preset},
+            blocking=True,
+        )
+        return hass.states.get(CLIMATE_ENTITY).attributes["supported_features"]
+
+    features = await set_preset("standby")
+    assert features & standby_controls == standby_controls
+    assert not features & target_controls
+    assert await set_preset("comfort") & target_controls == target_controls
 
 
 async def test_preset_mode_off_writes_program_off(

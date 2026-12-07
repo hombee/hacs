@@ -41,6 +41,7 @@ from .const import (
     PRESET_COMFORT,
     PRESET_OFF,
     PRESET_SETPOINTS,
+    PRESET_STANDBY,
     PRESET_TO_PROGRAM,
     PROGRAM_OFF,
     PROGRAM_TO_PRESET,
@@ -164,6 +165,17 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         if isinstance(resolved, int) and resolved in PROGRAM_TO_PRESET:
             return PROGRAM_TO_PRESET[resolved]
         return None
+
+    @property
+    def supported_features(self) -> ClimateEntityFeature:
+        features = self._attr_supported_features
+        if self.preset_mode == PRESET_STANDBY:
+            # Standby has independent start/stop thresholds, not a single target.
+            features &= ~(
+                ClimateEntityFeature.TARGET_TEMPERATURE
+                | ClimateEntityFeature.TARGET_HUMIDITY
+            )
+        return features
 
     @property
     def fan_mode(self) -> str | None:
