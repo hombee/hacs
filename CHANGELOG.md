@@ -1,3 +1,9 @@
+## [2.10.3](https://github.com/hombee/hacs/compare/v2.10.2...v2.10.3) (2026-12-07)
+
+### Bug Fixes
+
+* **air:** hide unsupported Standby setpoint edits ([9689e52](https://github.com/hombee/hacs/commit/9689e52c5984838505ad28a18a476c7eaaad61a1))
+
 ## [2.10.2](https://github.com/hombee/hacs/compare/v2.10.1...v2.10.2) (2026-12-07)
 
 ### Bug Fixes
