@@ -1,3 +1,9 @@
+## [2.10.2](https://github.com/hombee/hacs/compare/v2.10.1...v2.10.2) (2026-12-07)
+
+### Bug Fixes
+
+* **air:** localize presets and follow configured fan gear ([cdd5939](https://github.com/hombee/hacs/commit/cdd593975ca81f08c050176846de19371aae13d3))
+
 ## [2.10.1](https://github.com/hombee/hacs/compare/v2.10.0...v2.10.1) (2026-12-07)
 
 ### Bug Fixes
