@@ -1,0 +1,20 @@
+{
+  "entity": {
+    "climate": {
+      "air_climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "off": "mdi:power",
+              "standby": "mdi:power-standby",
+              "economy": "mdi:leaf",
+              "comfort": "mdi:sofa",
+              "comfort_plus": "mdi:sofa-outline",
+              "manual": "mdi:hand-back-right"
+            }
+          }
+        }
+      }
+    }
+  }
+}

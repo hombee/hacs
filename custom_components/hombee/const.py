@@ -53,9 +53,11 @@ PRESET_COMFORT = "comfort"
 PRESET_COMFORT_PLUS = "comfort_plus"
 PRESET_MANUAL = "manual"
 PRESET_OFF = "off"
+PRESET_STANDBY = "standby"
 
 PRESET_TO_PROGRAM = {
     PRESET_OFF: PROGRAM_OFF,
+    PRESET_STANDBY: PROGRAM_STANDBY,
     PRESET_ECONOMY: PROGRAM_ECONOMY,
     PRESET_COMFORT: PROGRAM_COMFORT,
     PRESET_COMFORT_PLUS: PROGRAM_COMFORT_PLUS,
@@ -87,6 +89,11 @@ class PresetSetpoints:
 
 
 PRESET_SETPOINTS: dict[str, PresetSetpoints] = {
+    PRESET_STANDBY: PresetSetpoints(
+        temperature_keys=(),
+        humidity_keys=(),
+        fan_gear_key="standby_program_fan_gear",
+    ),
     PRESET_ECONOMY: PresetSetpoints(
         temperature_keys=(
             "economy_heating_temperature_setpoint",

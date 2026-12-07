@@ -13,6 +13,7 @@ from custom_components.hombee.catalog_translations import (  # noqa: E402
     POLISH_ENTITY_NAMES,
     POLISH_OPTION_STATES,
 )
+from custom_components.hombee.const import PRESET_TO_PROGRAM  # noqa: E402
 from custom_components.hombee.entity import is_writable  # noqa: E402
 from custom_components.hombee.lighting_translations import (  # noqa: E402
     lighting_translations,
@@ -107,10 +108,28 @@ def _with_generated_sections(
         )
     }
     updated["entity"] = _entity_translations(language)
+    program_states = updated["entity"]["select"]["program_mode"]["state"]
+    updated["entity"]["climate"] = {
+        "air_climate": {
+            "state_attributes": {
+                "preset_mode": {
+                    "state": {
+                        preset: program_states[preset] for preset in PRESET_TO_PROGRAM
+                    }
+                }
+            }
+        }
+    }
     lighting = lighting_translations(language)
     for platform, entries in lighting["entity"].items():
         updated["entity"].setdefault(platform, {}).update(entries)
+    # Other integration flows (e.g. Hombee Voice) also have option abort labels.
+    existing_abort_labels = updated.get("options", {}).get("abort", {})
     updated["options"] = lighting["options"]
+    updated["options"]["abort"] = {
+        **existing_abort_labels,
+        **updated["options"]["abort"],
+    }
     updated.setdefault("services", {}).update(lighting["services"])
     return {
         key: updated[key]

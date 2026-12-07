@@ -6,11 +6,16 @@ import json
 from pathlib import Path
 from typing import Any
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.icon import async_get_icons
+from homeassistant.helpers.translation import async_get_translations
+
 from custom_components.hombee.catalog_translations import (
     OPTION_STATE_KEYS,
     POLISH_ENTITY_NAMES,
     POLISH_OPTION_STATES,
 )
+from custom_components.hombee.const import DOMAIN, PRESET_TO_PROGRAM
 from custom_components.hombee.entity import is_writable
 from custom_components.hombee.registers import REGISTERS, HombeeAirRegister
 
@@ -43,9 +48,9 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     english = _load_translation(COMPONENT_PATH / "translations/en.json")
     polish = _load_translation(COMPONENT_PATH / "translations/pl.json")
 
-    assert _entity_count(strings) == len(REGISTERS) + 3
-    assert _entity_count(english) == len(REGISTERS) + 3
-    assert _entity_count(polish) == len(REGISTERS) + 3
+    assert _entity_count(strings) == len(REGISTERS) + 4
+    assert _entity_count(english) == len(REGISTERS) + 4
+    assert _entity_count(polish) == len(REGISTERS) + 4
     assert set(POLISH_ENTITY_NAMES) == {register.key for register in REGISTERS}
 
     for register in REGISTERS:
@@ -88,3 +93,41 @@ def test_native_entity_state_translations_cover_register_options() -> None:
         assert strings_entry["state"] == expected_english
         assert english_entry["state"] == expected_english
         assert polish_entry["state"] == expected_polish
+
+
+def test_air_climate_preset_attributes_have_labels_and_icons() -> None:
+    icons = _load_translation(COMPONENT_PATH / "icons.json")
+    paths = ("strings.json", "translations/en.json", "translations/pl.json")
+    for path in paths:
+        entity = _load_translation(COMPONENT_PATH / path)["entity"]
+        program_states = entity["select"]["program_mode"]["state"]
+        labels = _air_climate_preset_attributes(entity)
+        assert labels == {
+            preset: program_states[preset] for preset in PRESET_TO_PROGRAM
+        }
+
+    preset_icons = _air_climate_preset_attributes(icons["entity"])
+    assert preset_icons.keys() == PRESET_TO_PROGRAM.keys()
+    assert all(icon.startswith("mdi:") for icon in preset_icons.values())
+    assert len(set(preset_icons.values())) == len(preset_icons)
+
+
+def _air_climate_preset_attributes(entity: dict[str, Any]) -> dict[str, str]:
+    attributes = entity["climate"]["air_climate"]["state_attributes"]
+    return attributes["preset_mode"]["state"]
+
+
+async def test_home_assistant_exposes_climate_preset_resources(
+    hass: HomeAssistant,
+) -> None:
+    icons = await async_get_icons(hass, "entity", {DOMAIN})
+    assert _air_climate_preset_attributes(icons[DOMAIN]).keys() == (
+        PRESET_TO_PROGRAM.keys()
+    )
+
+    preset_path = f"component.{DOMAIN}.entity.climate.air_climate.state_attributes"
+    for language in ("en", "pl"):
+        resources = await async_get_translations(hass, language, "entity", {DOMAIN})
+        for preset in PRESET_TO_PROGRAM:
+            label_path = f"{preset_path}.preset_mode.state.{preset}"
+            assert resources[label_path]

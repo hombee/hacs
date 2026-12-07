@@ -133,6 +133,7 @@ async def test_climate_state_reflects_registers(
     assert state.attributes["hvac_modes"] == ["auto"]
     assert state.attributes["preset_modes"] == [
         "off",
+        "standby",
         "economy",
         "comfort",
         "comfort_plus",
@@ -140,6 +141,7 @@ async def test_climate_state_reflects_registers(
     ]
     assert state.attributes["fan_mode"] == "2"
     assert state.attributes["preset_mode"] == "comfort"
+    assert er.async_get(hass).async_get(CLIMATE_ENTITY).translation_key == "air_climate"
     assert state.attributes["hvac_action"] == "heating"
 
 
@@ -267,6 +269,94 @@ async def test_set_preset_mode_survives_stale_immediate_readback(
     assert mock_client.raw["program_mode"] == 3
     state = hass.states.get(CLIMATE_ENTITY)
     assert state.attributes["preset_mode"] == "economy"
+
+
+@pytest.mark.parametrize(
+    ("preset_mode", "program", "gear_key", "configured_gear"),
+    [
+        ("economy", 2, "economy_program_fan_gear", 1),
+        ("economy", 2, "economy_program_fan_gear", 3),
+        ("comfort_plus", 4, "comfort_plus_program_fan_gear", 3),
+        ("standby", 1, "standby_program_fan_gear", 1),
+        ("manual", 6, "manual_supply_fan_gear", 3),
+    ],
+)
+async def test_change_preset_displays_controller_configured_fan_gear(
+    hass: HomeAssistant,
+    preset_mode: str,
+    program: int,
+    gear_key: str,
+    configured_gear: int,
+) -> None:
+    client, entry = await _setup_mock_client(
+        hass, {"comfort_program_fan_gear": 2, gear_key: configured_gear}
+    )
+    client.writes.clear()
+    client.reflect_writes = False
+
+    await hass.services.async_call(
+        "climate",
+        "set_preset_mode",
+        {"entity_id": CLIMATE_ENTITY, "preset_mode": preset_mode},
+        blocking=True,
+    )
+
+    assert client.writes == [("program_mode", program)]
+    assert client.raw["current_fan_gear"] == 2
+    state = hass.states.get(CLIMATE_ENTITY)
+    assert state.attributes["preset_mode"] == preset_mode
+    assert state.attributes["fan_mode"] == str(configured_gear)
+
+    # After the controller acknowledges the change, subsequent poll updates
+    # still reflect that unit's configured gear, not stale CurrFanGear.
+    runtime = entry.runtime_data
+    runtime.slow.async_set_updated_data({**runtime.slow.data, "program_mode": program})
+    runtime.fast.async_set_updated_data(
+        {**runtime.fast.data, "current_program": program, "current_fan_gear": 2}
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(CLIMATE_ENTITY).attributes["fan_mode"] == str(
+        configured_gear
+    )
+
+
+async def test_fan_mode_does_not_show_stale_gear_if_new_profile_has_no_gear(
+    hass: HomeAssistant, mock_client: MockModbusClient
+) -> None:
+    await hass.services.async_call(
+        "climate",
+        "set_preset_mode",
+        {"entity_id": CLIMATE_ENTITY, "preset_mode": "economy"},
+        blocking=True,
+    )
+
+    assert mock_client.raw["current_fan_gear"] == 2
+    assert hass.states.get(CLIMATE_ENTITY).attributes.get("fan_mode") is None
+
+
+async def test_standby_can_edit_its_gear_but_has_no_shared_temperature_setpoint(
+    hass: HomeAssistant,
+) -> None:
+    client, _entry = await _setup_mock_client(
+        hass,
+        {"program_mode": 1, "current_program": 1, "standby_program_fan_gear": 1},
+    )
+    client.writes.clear()
+    await hass.services.async_call(
+        "climate",
+        "set_fan_mode",
+        {"entity_id": CLIMATE_ENTITY, "fan_mode": "3"},
+        blocking=True,
+    )
+    with pytest.raises(HomeAssistantError, match="no shared setpoint"):
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {"entity_id": CLIMATE_ENTITY, "temperature": 22.0},
+            blocking=True,
+        )
+    assert client.writes == [("standby_program_fan_gear", 3)]
+    assert hass.states.get(CLIMATE_ENTITY).attributes["fan_mode"] == "3"
 
 
 async def test_preset_mode_off_writes_program_off(

@@ -2581,6 +2581,22 @@
       "adaptive_brightness": {
         "name": "Automatyczna jasność"
       }
+    },
+    "climate": {
+      "air_climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "off": "Wyłączony",
+              "standby": "Czuwanie",
+              "economy": "Ekonomiczny",
+              "comfort": "Komfort",
+              "comfort_plus": "Komfort+",
+              "manual": "Ręczny"
+            }
+          }
+        }
+      }
     }
   },
   "issues": {

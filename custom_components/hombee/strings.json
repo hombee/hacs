@@ -2581,6 +2581,22 @@
       "adaptive_brightness": {
         "name": "Adaptive brightness"
       }
+    },
+    "climate": {
+      "air_climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "off": "Off",
+              "standby": "Standby",
+              "economy": "Economy",
+              "comfort": "Comfort",
+              "comfort_plus": "Comfort+",
+              "manual": "Manual"
+            }
+          }
+        }
+      }
     }
   },
   "issues": {
