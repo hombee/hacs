@@ -1,3 +1,9 @@
+## [2.10.1](https://github.com/hombee/hacs/compare/v2.10.0...v2.10.1) (2026-12-07)
+
+### Bug Fixes
+
+* **doorbells:** ignore restored and stale transitions ([ac19c9a](https://github.com/hombee/hacs/commit/ac19c9a4914f299072e82692c37c43746a34e05b))
+
 ## [2.10.0](https://github.com/hombee/hacs/compare/v2.9.3...v2.10.0) (2026-12-07)
 
 ### Features
