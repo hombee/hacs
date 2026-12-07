@@ -41,16 +41,26 @@ async def async_setup_entry(hass, entry):
     store = Store(hass, 1, f"{RUNTIME_KEY}.{entry.entry_id}")
     try:
         state = await store.async_load()
-        if state is None and legacy_entry_id:
-            legacy_store = Store(hass, 1, f"{LEGACY_DOMAIN}.{legacy_entry_id}")
-            state = await legacy_store.async_load()
-            if not state or state["owned"]:
-                raise ConfigEntryNotReady(
-                    "The standalone journal is missing or equipment handback "
-                    "is unverified"
-                )
-            # The new entry uses its own journal after this one-time copy.
-            await store.async_save(state)
+        if legacy_entry_id:
+            if state is None:
+                legacy_store = Store(hass, 1, f"{LEGACY_DOMAIN}.{legacy_entry_id}")
+                state = await legacy_store.async_load()
+                if not state or state["owned"]:
+                    raise ConfigEntryNotReady(
+                        "The standalone journal is missing or equipment handback "
+                        "is unverified"
+                    )
+                await store.async_save(state)
+            # Clearing the marker after saving also makes a crash between
+            # these writes safe. The next startup uses the saved new journal.
+            hass.config_entries.async_update_entry(
+                entry,
+                data={
+                    key: value
+                    for key, value in entry.data.items()
+                    if key != CONF_LEGACY_ENTRY_ID
+                },
+            )
         port = HaPort(hass, store, config["meter"])
         engine = Executor(
             port,

@@ -134,6 +134,7 @@ async def test_confirmed_cutover_copies_the_journal_only_after_legacy_removal(
     loader.return_value = {}
     assert await hass.config_entries.async_reload(entry.entry_id)
     journal_store = Store(hass, 1, f"hombee_autopilot.{entry.entry_id}")
+    assert CONF_LEGACY_ENTRY_ID not in entry.data
     assert await journal_store.async_load() == JOURNAL
     assert await legacy_store.async_load() == JOURNAL
     assert autopilot.RUNTIME_KEY in hass.data
@@ -141,4 +142,13 @@ async def test_confirmed_cutover_copies_the_journal_only_after_legacy_removal(
         hass.data[autopilot.RUNTIME_KEY][entry.entry_id].engine.state["sequence"] == 7
     )
     assert tick.await_count == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    # A cleared migration marker prevents any later legacy journal import.
+    await legacy_store.async_save({**JOURNAL, "sequence": 99})
+    await journal_store.async_remove()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert (
+        hass.data[autopilot.RUNTIME_KEY][entry.entry_id].engine.state["sequence"] == 0
+    )
     assert await hass.config_entries.async_unload(entry.entry_id)
