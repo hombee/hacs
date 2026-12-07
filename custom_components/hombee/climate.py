@@ -72,6 +72,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
 
     _attr_has_entity_name = True
     _attr_name = None
+    _attr_translation_key = "air_climate"
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.1
     _attr_min_temp = 5.0
@@ -166,8 +167,26 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
 
     @property
     def fan_mode(self) -> str | None:
-        gear = self._raw(KEY_CURRENT_FAN_GEAR)
-        return str(gear) if isinstance(gear, int) and gear > 0 else None
+        # The fan control edits the selected program's configured gear. CurrFanGear
+        # is independent feedback and can still describe the previous program.
+        mode = self.preset_mode
+        if mode is None:
+            return self._gear_mode(self._raw(KEY_CURRENT_FAN_GEAR))
+        if mode == PRESET_OFF:
+            return None
+        preset = PRESET_SETPOINTS.get(mode)
+        if preset is not None:
+            gear = self._gear_mode(self._raw(preset.fan_gear_key))
+            if gear is not None:
+                return gear
+            if self._raw(KEY_CURRENT_PROGRAM) != PRESET_TO_PROGRAM[mode]:
+                return None
+        return self._gear_mode(self._raw(KEY_CURRENT_FAN_GEAR))
+
+    @staticmethod
+    def _gear_mode(raw: int | bool | None) -> str | None:
+        gear = str(raw)
+        return gear if gear in _FAN_MODES else None
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.OFF:
@@ -205,7 +224,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         register = REGISTERS_BY_KEY[preset.fan_gear_key]
         gear = int(fan_mode)
         await self._write_optimistic(
-            {register.key: gear} | {KEY_CURRENT_FAN_GEAR: gear},
+            {register.key: gear},
             [(register, gear)],
         )
 
@@ -221,6 +240,8 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         await self._write_optimistic({KEY_PROGRAM_MODE: program}, [(register, program)])
 
     async def _write_setpoints(self, keys: tuple[str, ...], value: float) -> None:
+        if not keys:
+            raise HomeAssistantError("This program has no shared setpoint to change")
         writes: list[tuple[HombeeAirRegister, int]] = []
         optimistic: dict[str, int] = {}
         for key in keys:
