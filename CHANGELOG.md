@@ -1,3 +1,9 @@
+## [2.10.0](https://github.com/hombee/hacs/compare/v2.9.3...v2.10.0) (2026-12-07)
+
+### Features
+
+* publish fresh home alerts and observe personal rules ([11e2bf6](https://github.com/hombee/hacs/commit/11e2bf6051cb3ca3d65be1a08aff4cd3d23298ba))
+
 ## [2.9.3](https://github.com/hombee/hacs/compare/v2.9.2...v2.9.3) (2026-12-05)
 
 ### Bug Fixes
