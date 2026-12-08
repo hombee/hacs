@@ -1,3 +1,9 @@
+## [2.11.0](https://github.com/hombee/hacs/compare/v2.10.3...v2.11.0) (2026-12-08)
+
+### Features
+
+* **autopilot:** add the household executor to Hombee ([e1f694e](https://github.com/hombee/hacs/commit/e1f694eb7b5d0036defc050a32f1947a39a670d9))
+
 ## [2.10.3](https://github.com/hombee/hacs/compare/v2.10.2...v2.10.3) (2026-12-07)
 
 ### Bug Fixes
