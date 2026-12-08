@@ -1,0 +1,61 @@
+[
+  {
+    "min_temp": 17,
+    "max_temp": 28,
+    "target_temp_step": 0.5,
+    "hvac_modes": [
+      "off",
+      "heat",
+      "dry",
+      "cool",
+      "fan_only",
+      "heat_cool"
+    ],
+    "fan_modes": [
+      "auto",
+      "1",
+      "2",
+      "3"
+    ]
+  },
+  {
+    "min_temp": 10,
+    "max_temp": 31,
+    "target_temp_step": 0.5,
+    "hvac_modes": [
+      "off",
+      "heat",
+      "dry",
+      "cool",
+      "fan_only",
+      "heat_cool"
+    ],
+    "fan_modes": [
+      "auto",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+    ]
+  },
+  {
+    "min_temp": 17,
+    "max_temp": 28,
+    "target_temp_step": 0.5,
+    "hvac_modes": [
+      "off",
+      "heat",
+      "dry",
+      "cool",
+      "fan_only",
+      "heat_cool"
+    ],
+    "fan_modes": [
+      "auto",
+      "1",
+      "2",
+      "3"
+    ]
+  }
+]

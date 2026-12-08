@@ -1,0 +1,72 @@
+{
+  "air": {
+    "air": true,
+    "now": 1794139200,
+    "plan": {
+      "actions": [
+        {
+          "kind": "ev_current",
+          "action_id": "integration-plan:charger:ev_current",
+          "device_id": "charger-device",
+          "expires_at": 1794140100,
+          "not_before": 1794139200,
+          "value": 16,
+          "connection_id": "plug-session-1",
+          "stop_soc_percent": 25
+        },
+        {
+          "kind": "modbus_register",
+          "action_id": "integration-plan:room:modbus_register",
+          "device_id": "room-device",
+          "expires_at": 1794140100,
+          "not_before": 1794139200,
+          "value": 20.1
+        }
+      ],
+      "schema_version": 1,
+      "executor_id": "test-executor",
+      "expires_at": 1794140100,
+      "installation_id": "test-installation",
+      "issued_at": 1794139200,
+      "lease_expires_at": 1794139290,
+      "lease_id": "integration-lease",
+      "plan_id": "integration-plan",
+      "sequence": 1
+    }
+  },
+  "climate": {
+    "air": false,
+    "now": 1794139200,
+    "plan": {
+      "actions": [
+        {
+          "kind": "ev_current",
+          "action_id": "integration-plan:charger:ev_current",
+          "device_id": "charger-device",
+          "expires_at": 1794140100,
+          "not_before": 1794139200,
+          "value": 16,
+          "connection_id": "plug-session-1",
+          "stop_soc_percent": 25
+        },
+        {
+          "kind": "climate_temperature",
+          "action_id": "integration-plan:room:climate_temperature",
+          "device_id": "room-device",
+          "expires_at": 1794140100,
+          "not_before": 1794139200,
+          "value": 20.5
+        }
+      ],
+      "schema_version": 1,
+      "executor_id": "test-executor",
+      "expires_at": 1794140100,
+      "installation_id": "test-installation",
+      "issued_at": 1794139200,
+      "lease_expires_at": 1794139290,
+      "lease_id": "integration-lease",
+      "plan_id": "integration-plan",
+      "sequence": 1
+    }
+  }
+}

@@ -10,7 +10,9 @@ from homeassistant.components.sensor import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .autopilot import sensor as autopilot_sensor
 from .catalog_translations import OPTION_STATE_KEYS
+from .const import CONF_ENTRY_KIND, ENTRY_KIND_AUTOPILOT
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .entity import HombeeAirRegisterEntity, is_writable
 from .registers import REGISTERS, HombeeAirRegister
@@ -22,6 +24,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Sets up sensors for read-only numeric registers."""
+    if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_AUTOPILOT:
+        await autopilot_sensor.async_setup_entry(hass, entry, async_add_entities)
+        return
     runtime = entry.runtime_data
     async_add_entities(
         HombeeAirSensor(runtime, register, entry.title)

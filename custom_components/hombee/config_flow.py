@@ -15,12 +15,14 @@ from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
 
 from .assist import ASSIST_ENTRY_KIND, ASSIST_NAME
+from .autopilot.config_flow import CapabilitySteps, HombeeAutopilotOptions
 from .const import (
     CONF_ENTRY_KIND,
     CONF_INSTALLATION_ID,
     DEFAULT_PORT,
     DOMAIN,
     ENTRY_KIND_AIR,
+    ENTRY_KIND_AUTOPILOT,
     ENTRY_KIND_MANAGED_LIGHTING,
     MANAGED_LIGHTING_UNIQUE_ID,
     installation_slug,
@@ -45,14 +47,16 @@ _USER_SCHEMA = vol.Schema(
 )
 
 
-class HombeeConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Configures Hombee Air or managed lighting."""
+class HombeeConfigFlow(CapabilitySteps, ConfigFlow, domain=DOMAIN):
+    """Configures an entry for a Hombee feature."""
 
     VERSION = 1
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        if config_entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_AUTOPILOT:
+            return HombeeAutopilotOptions()
         if config_entry.data.get(CONF_ENTRY_KIND) == ASSIST_ENTRY_KIND:
             return HombeeAssistOptionsFlow()
         return HombeeLightingOptionsFlow()
@@ -67,6 +71,7 @@ class HombeeConfigFlow(ConfigFlow, domain=DOMAIN):
                 ENTRY_KIND_AIR,
                 ENTRY_KIND_MANAGED_LIGHTING,
                 ASSIST_ENTRY_KIND,
+                ENTRY_KIND_AUTOPILOT,
             ],
         )
 
