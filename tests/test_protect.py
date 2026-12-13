@@ -1,5 +1,6 @@
 """Integration with HA's actual registry, users, WS and HTTP request handlers."""
 
+import asyncio
 import wave
 from datetime import UTC, datetime, timedelta
 from itertools import count
@@ -473,6 +474,8 @@ async def test_seek_chunked_export_and_release(
 ):
     client = await hass_client()
     protect.api.request.return_value = upstream = _video(size=None)
+    closed = asyncio.Event()
+    upstream.close.side_effect = closed.set
     spool = await hass.async_add_executor_job(TemporaryFile)
     with (
         patch(
@@ -487,7 +490,9 @@ async def test_seek_chunked_export_and_release(
         if data:
             assert await response.read() == data
             assert response.headers["Content-Range"].endswith("/10")
-    await hass.async_block_till_done()
+    # The client may finish reading before the HTTP handler resumes from
+    # closing the temporary file in HA's executor. Wait for its finalizer.
+    await asyncio.wait_for(closed.wait(), timeout=5)
     assert spool.closed
     upstream.close.assert_called_once()
 
