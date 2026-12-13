@@ -19,6 +19,9 @@ The Hombee custom integration for Home Assistant, maintained by Hombee.
 - **Hombee Air** controls ventilation programs, temperature, humidity, and fan
   gears over Modbus TCP. It also exposes controller readings, configuration,
   alarms, and automatic clock synchronization.
+- **UniFi Protect** adds camera controls, recording history, event filters,
+  matched people and plates, and recorder health through the existing Home
+  Assistant connection.
 - **Doorbells** connect entrance ring sources, cameras, and optional entrance
   actions to Hombee, with persisted delivery of ring events to the Hombee gateway.
 - **Local energy** publishes coherent readings from HA's official SolarEdge
@@ -39,7 +42,7 @@ The Hombee custom integration for Home Assistant, maintained by Hombee.
 
 Jump to [installation](#installation), [Hombee Air](#hombee-air),
 [Hombee Voice](#hombee-voice), [managed lighting](#managed-lighting),
-[doorbells](#doorbells), or [integration APIs](#integration-apis).
+[UniFi Protect](#unifi-protect), [doorbells](#doorbells), or [integration APIs](#integration-apis).
 
 ## Requirements
 
@@ -426,6 +429,29 @@ Use one adaptation controller per attribute and lamp to avoid competing writes.
 
 See [the lighting setup guide](docs/lighting.md) for sensor placement, room
 configuration, automation examples, manual-control edge cases, and troubleshooting.
+
+## UniFi Protect
+
+Set up the [official UniFi Protect integration](https://www.home-assistant.io/integrations/unifiprotect/)
+and enable the camera channels and controls you want to use in Home Assistant.
+Hombee discovers them automatically. It shares the existing Protect connection,
+with no additional Protect login in the app or gateway pairing.
+
+- Recording history requires the local Protect account and permission to read
+  media. API-key-only connections retain Home Assistant streams and controls.
+  Recording status follows the effective settings, including NVR-wide defaults.
+- Presets and voice replies also require the Protect API key and a compatible
+  camera. Save positions in Protect. Enable the speaker entity for replies.
+  Each reply lasts up to 12 seconds. The temporary audio file is removed after
+  playback or failure.
+- Home Assistant entity permissions and Protect account permissions apply on
+  each request. Only HA administrators see recorder details, names and license
+  plate values. Matches come from Protect. Hombee does no face recognition.
+- Events are read in pages. Thumbnails, historical frames and clips of up to
+  five minutes are served on demand through authenticated HA endpoints. If a
+  player requests a byte range and the NVR omits the clip size, HA uses a
+  temporary file (up to 256 MiB) until that request finishes. Hombee keeps
+  no separate library of images, video or identities.
 
 ## Doorbells
 
