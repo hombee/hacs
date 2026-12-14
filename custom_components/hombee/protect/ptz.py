@@ -43,8 +43,6 @@ async def move(hass, user, camera, direction):
     if direction in _ZOOM:
         body = await _zoom(camera, direction)
         camera = camera.refresh(hass, user)
-        if not camera.manual_ptz:
-            raise AccessDeniedError
     else:
         pan, tilt = _PAN_TILT[direction]
         body = {
@@ -56,6 +54,17 @@ async def move(hass, user, camera, direction):
                 "tiltSpeed": 50,
             },
         }
+    await _send(camera, body)
+
+
+async def center(camera, x, y):
+    """Move the point in the current frame to the center of the image."""
+    await _send(camera, {"type": "center", "payload": {"x": x, "y": y}})
+
+
+async def _send(camera, body):
+    if not camera.manual_ptz:
+        raise AccessDeniedError
     await camera.api.api_request_raw(
         f"cameras/{camera.device.id}/move", method="post", json=body
     )

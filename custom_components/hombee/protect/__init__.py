@@ -90,6 +90,12 @@ async def events(hass, connection, msg):
     {
         vol.Required("type"): "hombee/protect/control",
         _ENTITY: cv.entity_id,
+        vol.Inclusive("centerX", "center"): vol.All(
+            _integer, vol.Range(min=0, max=1000)
+        ),
+        vol.Inclusive("centerY", "center"): vol.All(
+            _integer, vol.Range(min=0, max=1000)
+        ),
         vol.Optional("direction"): vol.All(str, vol.In(DIRECTIONS)),
         vol.Optional("slot"): vol.All(_integer, vol.Range(min=-1, max=65535)),
         vol.Inclusive("controlId", "control"): cv.entity_id,
@@ -98,7 +104,7 @@ async def events(hass, connection, msg):
 )
 @websocket_api.async_response
 async def control(hass, connection, msg):
-    if len({"direction", "slot", "controlId"}.intersection(msg)) != 1:
+    if len({"direction", "centerX", "slot", "controlId"}.intersection(msg)) != 1:
         connection.send_error(msg["id"], "invalid_format", "Choose one control")
         return
     await _reply(connection, msg, apply_control(hass, connection.user, msg))

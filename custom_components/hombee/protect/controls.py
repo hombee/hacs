@@ -15,7 +15,7 @@ from .cameras import (
     protect_errors,
     resolve,
 )
-from .ptz import move, zoom_range
+from .ptz import center, move, zoom_range
 
 # Explicit allow-list. A device can also expose ssh, reset and restart actions.
 _KEYS = {
@@ -173,6 +173,7 @@ async def detail(hass, user, entity_id):
             signals.append(signal)
     return {
         "manualPtz": camera.manual_ptz,
+        "ptzCenter": camera.manual_ptz,
         "manualZoom": camera.manual_ptz and zoom is not None,
         "controls": controls,
         "signals": signals,
@@ -209,6 +210,9 @@ async def apply_control(hass, user, msg):
     camera = resolve(hass, user, msg["entityId"])
     if not camera.online or not camera.writable:
         raise AccessDeniedError
+    if "centerX" in msg:
+        await center(camera, msg["centerX"], msg["centerY"])
+        return
     if "direction" in msg:
         await move(hass, user, camera, msg["direction"])
         return
