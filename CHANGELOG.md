@@ -1,3 +1,9 @@
+## [2.13.0](https://github.com/hombee/hacs/compare/v2.12.0...v2.13.0) (2026-12-14)
+
+### Features
+
+* **protect:** restore camera discovery and add manual PTZ controls ([db365a4](https://github.com/hombee/hacs/commit/db365a43c7947af7f688ac0f4099d74fe80e0187))
+
 ## [2.12.0](https://github.com/hombee/hacs/compare/v2.11.0...v2.12.0) (2026-12-14)
 
 ### Features
