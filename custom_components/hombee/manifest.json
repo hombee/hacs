@@ -12,6 +12,7 @@
     "assist_pipeline",
     "camera",
     "conversation",
+    "http",
     "person",
     "stt",
     "tts",
