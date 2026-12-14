@@ -70,6 +70,8 @@ _KEYS = {
 
 def _control(camera, user, entity, state):
     key = entity.translation_key
+    if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return None
     if key not in _KEYS.get(entity.domain, ()):
         return None
     attributes = state.attributes
@@ -90,7 +92,6 @@ def _control(camera, user, entity, state):
         "enabled": camera.online
         and camera.writable
         and can_control(user, entity.entity_id)
-        and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
         and not inherited,
     }
     if entity.domain == "number":

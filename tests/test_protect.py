@@ -221,6 +221,34 @@ async def test_detection_sources_are_readable_but_never_controls(
     assert hass.states.get("binary_sensor.entry_person").state == "on"
 
 
+async def test_settings_follow_entity_subscription(hass, protect, hass_ws_client):
+    client = await hass_ws_client(hass)
+    entity = "switch.private"
+    subscription = next(_IDS)
+    await client.send_json(
+        {"id": subscription, "type": "subscribe_entities", "entity_ids": [entity]}
+    )
+    assert (await client.receive_json())["success"]
+    assert (await client.receive_json())["event"]["a"][entity]["s"] == "off"
+
+    for value in ("unavailable", "unknown", "on"):
+        hass.states.async_set(entity, value)
+        event = await client.receive_json()
+        assert event["id"] == subscription
+        assert event["event"]["c"][entity]["+"]["s"] == value
+        detail = (await request(client, "camera", entityId=_CAMERA))["result"]
+        controls = {item["entityId"]: item for item in detail["controls"]}
+        if value == "on":
+            assert controls[entity]["value"] == value
+        else:
+            assert entity not in controls
+            assert not (
+                await request(
+                    client, "control", entityId=_CAMERA, controlId=entity, value="on"
+                )
+            )["success"]
+
+
 async def test_controls_validate_permissions_targets_and_values(
     hass, protect, hass_ws_client
 ):
