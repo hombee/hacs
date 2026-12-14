@@ -77,6 +77,16 @@ class Camera:
             and self.api.is_api_key_set()
         )
 
+    @property
+    def manual_ptz(self):
+        return bool(
+            self.online
+            and self.writable
+            and self.device
+            and self.device.feature_flags.is_ptz
+            and self.quality != "package"
+        )
+
     def refresh(self, hass, user, *, media=False):
         """Recheck the binding and permissions after waiting on external I/O."""
         current = resolve(hass, user, self.entity_id, media=media)
@@ -172,10 +182,15 @@ def _recording(camera):
     device = camera.device
     if device is None:
         return {}
+    settings = device.recording_settings
+    if device.use_global and (
+        global_settings := camera.api.bootstrap.nvr.global_camera_settings
+    ):
+        settings = global_settings.recording_settings
     fields = {
         "recordingEnabled": device.is_recording_enabled,
         "recording": device.is_recording,
-        "recordingMode": device.active_recording_settings.mode.value,
+        "recordingMode": settings.mode.value,
         "globalSettings": device.use_global,
         "doorbell": device.feature_flags.is_doorbell,
         "microphone": device.feature_flags.has_mic,
@@ -183,12 +198,12 @@ def _recording(camera):
     }
     if camera.media and (video := device.stats.video):
         fields["firstMs"] = _millis(video.earliest_recording_start)
-        fields["lastMs"] = _millis(
-            max(
-                (dt for dt in (video.recording_end, video.recording_end_lq) if dt),
-                default=None,
-            )
+        # Some Protect versions only report the start of each recording tier.
+        ends = (
+            getattr(video, key, None) for key in ("recording_end", "recording_end_lq")
         )
+        if last := max((dt for dt in ends if isinstance(dt, datetime)), default=None):
+            fields["lastMs"] = _millis(last)
     return fields
 
 

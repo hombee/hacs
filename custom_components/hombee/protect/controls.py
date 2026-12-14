@@ -15,6 +15,7 @@ from .cameras import (
     protect_errors,
     resolve,
 )
+from .ptz import move, zoom_range
 
 # Explicit allow-list. A device can also expose ssh, reset and restart actions.
 _KEYS = {
@@ -152,6 +153,16 @@ async def detail(hass, user, entity_id):
         except UnavailableError:
             failed = True
         camera = camera.refresh(hass, user)
+    zoom = None
+    if camera.manual_ptz:
+        try:
+            with protect_errors():
+                async with asyncio.timeout(5):
+                    zoom = await zoom_range(camera)
+        except UnavailableError:
+            # Pan and tilt do not depend on optical zoom metadata.
+            zoom = None
+        camera = camera.refresh(hass, user)
     controls = []
     signals = []
     for entity, state in camera.siblings(hass, user):
@@ -160,6 +171,8 @@ async def detail(hass, user, entity_id):
         elif signal := _signal(entity, state):
             signals.append(signal)
     return {
+        "manualPtz": camera.manual_ptz,
+        "manualZoom": camera.manual_ptz and zoom is not None,
         "controls": controls,
         "signals": signals,
         "presets": presets if camera.writable else [],
@@ -195,6 +208,9 @@ async def apply_control(hass, user, msg):
     camera = resolve(hass, user, msg["entityId"])
     if not camera.online or not camera.writable:
         raise AccessDeniedError
+    if "direction" in msg:
+        await move(hass, user, camera, msg["direction"])
+        return
     if "slot" in msg:
         slot = msg["slot"]
         if not camera.ptz:
@@ -206,7 +222,7 @@ async def apply_control(hass, user, msg):
         camera = camera.refresh(hass, user)
         if not (camera.online and camera.writable and camera.ptz):
             raise AccessDeniedError
-        await camera.device.ptz_goto_preset_public(slot=slot)
+        await camera.api.ptz_goto_preset_public(camera.device.id, slot=slot)
         return
     for entity, state in camera.siblings(hass, user):
         if entity.entity_id != msg["controlId"]:
