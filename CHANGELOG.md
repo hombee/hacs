@@ -1,3 +1,9 @@
+## [2.15.0](https://github.com/hombee/hacs/compare/v2.14.0...v2.15.0) (2026-12-14)
+
+### Features
+
+* enable Hombee without configuring optional hardware ([5605d9c](https://github.com/hombee/hacs/commit/5605d9c5cf413b2890b6efaa41a8a34bb3b05f8a))
+
 ## [2.14.0](https://github.com/hombee/hacs/compare/v2.13.2...v2.14.0) (2026-12-14)
 
 ### Features
