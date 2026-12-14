@@ -458,6 +458,27 @@ with no additional Protect login in the app or gateway pairing.
   temporary file (up to 256 MiB) until that request finishes. Hombee keeps
   no separate library of images, video or identities.
 
+### Hombee Media
+
+On Home Assistant OS (amd64 or aarch64), an administrator can enable Hombee
+Media from the Hombee update screen. Supervisor installs this repository's
+app, sets a private key and starts it automatically. App updates appear
+alongside other Supervisor updates. Enable RTSPS and H.264 in Protect for
+each resolution you want to use. The gateway shares one encrypted NVR
+connection per active profile and repackages the compressed video for
+WebRTC. It does not transcode video. Local viewers connect on the private
+network. Remote viewers share a Cloudflare Realtime SFU publication per
+active profile. The last viewer leaving stops the publication. Abandoned
+sessions expire after 45 seconds. Sound is opt-in on both routes.
+Opus and G.711 pass through. For AAC, the gateway shares one audio-only
+Opus encoder per profile while someone is listening. Remote listeners
+share a separate audio publication that stops with the last listener.
+Incompatible sources use Home Assistant playback.
+
+The app pins the recorder certificate at first use. If the certificate
+changes, verify the replacement on the NVR before clearing the app data
+and enabling the app again. Leave Home Assistant and Protect installed.
+
 ## Doorbells
 
 ### Sources, cameras, and entrance actions
