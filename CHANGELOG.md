@@ -1,3 +1,9 @@
+## [2.17.1](https://github.com/hombee/hacs/compare/v2.17.0...v2.17.1) (2026-12-14)
+
+### Bug Fixes
+
+* **media:** publish camera RTP before subscribing the first SFU viewer ([a0ae26c](https://github.com/hombee/hacs/commit/a0ae26cd72f0c4e27ac19abdbc1f8d36cc0bd8b3))
+
 ## [2.17.0](https://github.com/hombee/hacs/compare/v2.16.0...v2.17.0) (2026-12-14)
 
 ### Features
