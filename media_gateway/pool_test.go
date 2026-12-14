@@ -191,6 +191,19 @@ func checkPublishers(t *testing.T, codec string) {
 				t.Error("wrong publication")
 			}
 			n := subs.Add(1)
+			// The SFU cannot offer a remote track before it has seen RTP.
+			if n == 1 {
+				select {
+				case got := <-received:
+					if got != "video/"+codec {
+						t.Errorf("wrong published codec: %s", got)
+					}
+				case <-time.After(2 * time.Second):
+					t.Error("no RTP before subscription")
+					w.WriteHeader(http.StatusGatewayTimeout)
+					return
+				}
+			}
 			if (n%2 == 0) != (in.AudioTicket == "mic") {
 				t.Error("wrong audio subscription")
 			}
@@ -210,14 +223,6 @@ func checkPublishers(t *testing.T, codec string) {
 		check(t, err)
 		_, err = p.handle(ctx, request{Action: "answer", Owner: "owner", Lease: out.Lease, SDP: "answer"}, c)
 		check(t, err)
-	}
-	select {
-	case got := <-received:
-		if got != "video/"+codec {
-			t.Fatalf("wrong published codec: %s", got)
-		}
-	case <-ctx.Done():
-		t.Fatal("no published RTP received by SFU")
 	}
 	p.expire(time.Now().Add(time.Minute))
 	if opens.Load() != 1 || stops.Load() != 1 || pubs.Load() != 2 || subs.Load() != 4 || answers.Load() != 4 {

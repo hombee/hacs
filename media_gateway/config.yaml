@@ -1,5 +1,5 @@
 name: Hombee Media
-version: "1.1.0"
+version: "1.1.1"
 slug: hombee_media
 description: Shared local and remote WebRTC for UniFi Protect cameras
 url: https://github.com/hombee/hacs
