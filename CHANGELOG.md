@@ -1,3 +1,9 @@
+## [2.14.0](https://github.com/hombee/hacs/compare/v2.13.2...v2.14.0) (2026-12-14)
+
+### Features
+
+* **protect:** center PTZ cameras on a point in the live frame ([d9894e9](https://github.com/hombee/hacs/commit/d9894e9d1d521e228bab6d8378de0ecd6fa606bc))
+
 ## [2.13.2](https://github.com/hombee/hacs/compare/v2.13.1...v2.13.2) (2026-12-14)
 
 ### Bug Fixes
