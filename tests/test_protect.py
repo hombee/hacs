@@ -183,6 +183,7 @@ async def test_read_only_access(
     assert not catalog["cameras"][0]["talk"]
     detail = (await request(client, "camera", entityId=_CAMERA))["result"]
     assert not detail["manualPtz"] and not detail["manualZoom"]
+    assert not detail["ptzCenter"]
     assert not (await request(client, "control", entityId=_CAMERA, direction="left"))[
         "success"
     ]
@@ -267,6 +268,14 @@ async def test_controls_validate_permissions_targets_and_values(
     for data in (
         {"slot": 5},
         {"direction": "stop"},
+        {"centerX": 0},
+        {"centerY": 0},
+        {"centerX": -1, "centerY": 500},
+        {"centerX": 500, "centerY": 1001},
+        {"centerX": True, "centerY": 500},
+        {"centerX": 500, "centerY": 1.5},
+        {"centerX": 100, "centerY": 400, "direction": "left"},
+        {"centerX": 100, "centerY": 400, "slot": -1},
         {"direction": "up", "slot": -1},
         {"direction": "up", "controlId": "number.zoom", "value": "20"},
         {"direction": "left", "speed": 100},
@@ -725,6 +734,7 @@ async def test_local_recording_and_manual_ptz_without_public_key(
     assert camera["lastMs"] == 130000
     detail = (await request(client, "camera", entityId=_CAMERA))["result"]
     assert detail["manualPtz"] and detail["manualZoom"]
+    assert detail["ptzCenter"]
     protect.camera.get_ptz_presets.assert_not_called()
     for direction, pan, tilt in (
         ("left", -500, 0),
@@ -750,10 +760,25 @@ async def test_local_recording_and_manual_ptz_without_public_key(
         protect.api.api_request_raw.reset_mock()
 
 
-async def test_failed_pan_is_not_replayed(hass, protect, hass_ws_client):
+@pytest.mark.parametrize(("x", "y"), [(250, 500), (500, 700), (0, 1000), (820, 130)])
+async def test_center_in_current_frame(hass, protect, hass_ws_client, *, x, y):
+    client = await hass_ws_client(hass)
+    result = await request(client, "control", entityId=_CAMERA, centerX=x, centerY=y)
+    assert result["success"]
+    protect.api.api_request_raw.assert_awaited_once_with(
+        "cameras/camera1/move",
+        method="post",
+        json={"type": "center", "payload": {"x": x, "y": y}},
+    )
+
+
+@pytest.mark.parametrize(
+    "command", [{"direction": "left"}, {"centerX": 200, "centerY": 0}]
+)
+async def test_failed_pan_is_not_replayed(hass, protect, hass_ws_client, *, command):
     client = await hass_ws_client(hass)
     protect.api.api_request_raw.side_effect = TimeoutError("private-url")
-    result = await request(client, "control", entityId=_CAMERA, direction="left")
+    result = await request(client, "control", entityId=_CAMERA, **command)
     assert not result["success"]
     assert result["error"] == {"code": "unavailable", "message": "Protect unavailable"}
     protect.api.api_request_raw.assert_awaited_once()
@@ -813,6 +838,9 @@ async def test_manual_ptz_rechecks_access_and_capabilities(
         await request(client, "control", entityId="camera.parcels", direction="up")
     )["success"]
     protect.camera.feature_flags.is_ptz = False
+    assert not (
+        await request(client, "control", entityId=_CAMERA, centerX=5, centerY=10)
+    )["success"]
     assert not (await request(client, "control", entityId=_CAMERA, direction="up"))[
         "success"
     ]
