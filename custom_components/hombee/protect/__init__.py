@@ -10,6 +10,7 @@ from homeassistant.helpers import config_validation as cv
 
 from .cameras import AccessDeniedError, UnavailableError, catalog, protect_errors
 from .controls import apply_control, detail
+from .gateway import gateway, live
 from .history import FILTERS, MAX_RANGE_MS, history
 from .media import SnapshotView, TalkView, ThumbnailView, VideoView
 from .ptz import DIRECTIONS
@@ -26,7 +27,7 @@ _TIME = vol.All(_integer, vol.Range(min=1, max=4_102_444_800_000))
 
 
 def async_setup_protect(hass):
-    for command in (cameras, camera, events, control):
+    for command in (cameras, camera, events, control, gateway, live):
         websocket_api.async_register_command(hass, command)
     for view in (ThumbnailView, SnapshotView, VideoView, TalkView):
         hass.http.register_view(view(hass))

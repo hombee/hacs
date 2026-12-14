@@ -1,6 +1,8 @@
 """Integration with HA's actual registry, users, WS and HTTP request handlers."""
 
 import asyncio
+import hashlib
+import json
 import wave
 from datetime import UTC, datetime, timedelta
 from itertools import count
@@ -10,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -855,3 +858,85 @@ async def test_manual_ptz_rechecks_access_and_capabilities(
         "success"
     ]
     protect.api.api_request_raw.assert_not_called()
+
+
+async def test_live_lease_rechecks_read_and_privacy(hass, protect, hass_ws_client):
+    client = await hass_ws_client(hass)
+    hass.data["hombee"] = {"media_token": "x" * 36}
+    session = Mock()
+    response = AsyncMock()
+    response.status = 200
+    cipher = AESGCM(hashlib.sha256(b"x" * 36).digest())
+
+    async def reply():
+        body = session.post.call_args.kwargs["data"]
+        assert b"nvr" not in body
+        payload = json.loads(cipher.decrypt(body[:12], body[12:], b"request"))
+        assert payload["source"] == "rtsps://nvr/live"
+        result = json.dumps(
+            {"lease": "viewer", "sdp": "answer", "source": "nvr"}
+        ).encode()
+        nonce = b"y" * 12
+        return nonce + cipher.encrypt(nonce, result, b"response" + body[:12])
+
+    response.read.side_effect = reply
+    session.post.return_value.__aenter__ = AsyncMock(return_value=response)
+    session.post.return_value.__aexit__ = AsyncMock(return_value=False)
+    module = "custom_components.hombee.protect.gateway"
+    with (
+        patch(f"{module}.async_get_clientsession", return_value=session),
+        patch(f"{module}.async_get_stream_source", return_value="rtsps://nvr/live"),
+    ):
+        result = await request(
+            client, "live", entityId=_CAMERA, action="local", sdp="offer"
+        )
+        assert result["result"] == {
+            "available": True,
+            "lease": "viewer",
+            "sdp": "answer",
+        }
+        protect.camera.is_privacy_on = True
+        denied = await request(
+            client, "live", entityId=_CAMERA, action="renew", lease="viewer"
+        )
+        assert denied["error"]["code"] == "not_found"
+        protect.camera.is_privacy_on = False
+        protect.camera.can_read_media.return_value = False
+        denied = await request(client, "live", entityId=_CAMERA, action="remote")
+        assert denied["error"]["code"] == "not_found"
+        session.post.assert_called_once()
+
+
+async def test_gateway_installs_only_on_request(hass, protect, hass_ws_client):
+    client = await hass_ws_client(hass)
+    store = AsyncMock()
+    addons = AsyncMock()
+    supervisor = SimpleNamespace(store=store, addons=addons)
+    repo = SimpleNamespace(source="https://github.com/hombee/hacs", slug="abcdef")
+    store.repositories_list.side_effect = [[], [], [], [repo], [repo]]
+    store.addon_info.side_effect = [
+        SimpleNamespace(installed=False),
+        SimpleNamespace(installed=True),
+    ]
+    info = SimpleNamespace(state="stopped", options={})
+    addons.addon_info.return_value = info
+    hass.data["hombee"] = {
+        "doorbells": SimpleNamespace(data={"pairing": {"configured": True}})
+    }
+    hass.config.components.add("hassio")
+    with patch(
+        "custom_components.hombee.protect.gateway._supervisor", return_value=supervisor
+    ):
+        assert (await request(client, "gateway"))["result"]["status"] == "install"
+        store.add_repository.assert_not_awaited()
+        result = await request(client, "gateway", install=True)
+        assert result["result"]["status"] == "installing"
+        assert await hass.data["hombee"]["media_install"]
+        store.install_addon.assert_awaited_once_with("abcdef_hombee_media")
+        addons.start_addon.assert_awaited_once_with("abcdef_hombee_media")
+        options = addons.set_addon_options.await_args.args[1]
+        assert options.boot == "auto"
+        assert len(options.config["token"]) >= 32
+        info.options = options.config
+        info.state = "started"
+        assert (await request(client, "gateway"))["result"]["status"] == "ready"

@@ -17,6 +17,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  media:
+    name: Media gateway
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: media_gateway
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: media_gateway/go.mod
+          cache-dependency-path: media_gateway/go.sum
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race -v ./...
+      - run: CGO_ENABLED=0 GOARCH=arm64 go build -o /tmp/gateway .
+      - run: docker build -t hombee-media .
   python:
     name: Python quality and tests
     runs-on: ubuntu-24.04
