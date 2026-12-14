@@ -229,7 +229,6 @@ func (p *pool) handle(ctx context.Context, r request, c cloud) (response, error)
 		f := v.feed
 		f.mu.Lock()
 		if f.videoPub.publisher != nil {
-			f.video.start(f.videoPub.output)
 			f.video.mu.Lock()
 			f.video.ask()
 			f.video.mu.Unlock()

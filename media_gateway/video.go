@@ -24,6 +24,7 @@ type videoStream struct {
 type output struct {
 	track   *rtc.TrackLocalStaticRTP
 	frames  chan []*rtp.Packet
+	ready   chan struct{}
 	done    chan struct{}
 	waiting bool
 }
@@ -38,7 +39,7 @@ func (v *videoStream) newOutput() (*output, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &output{track: track, frames: make(chan []*rtp.Packet, 16), done: make(chan struct{})}
+	out := &output{track: track, frames: make(chan []*rtp.Packet, 16), ready: make(chan struct{}), done: make(chan struct{})}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.outputs == nil {
@@ -67,6 +68,7 @@ func (v *videoStream) start(o *output) {
 }
 
 func (o *output) run() {
+	ready := o.ready
 	for {
 		select {
 		case <-o.done:
@@ -78,7 +80,10 @@ func (o *output) run() {
 					return
 				default:
 				}
-				_ = o.track.WriteRTP(packet)
+				if err := o.track.WriteRTP(packet); err == nil && ready != nil {
+					close(ready)
+					ready = nil
+				}
 			}
 		}
 	}

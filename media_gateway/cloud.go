@@ -150,6 +150,18 @@ func (f *publication) acquire(ctx context.Context, c cloud, video *videoStream, 
 		return ctx.Err()
 	case <-connected:
 	}
+	// Cloudflare waits for publisher RTP before creating a viewer offer.
+	// Waiting for the viewer's answer here would deadlock the first join.
+	if video != nil {
+		video.start(out)
+		select {
+		case <-out.ready:
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(3 * time.Second):
+			return unavailable
+		}
+	}
 	f.refs++
 	f.publisher = pc
 	f.video = video
