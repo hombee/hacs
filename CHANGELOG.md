@@ -1,3 +1,9 @@
+## [2.13.2](https://github.com/hombee/hacs/compare/v2.13.1...v2.13.2) (2026-12-14)
+
+### Bug Fixes
+
+* **protect:** omit invalid scale from relative PTZ moves ([b7cbabd](https://github.com/hombee/hacs/commit/b7cbabd0e18f29360df80c78a42a569c6936aab3))
+
 ## [2.13.1](https://github.com/hombee/hacs/compare/v2.13.0...v2.13.1) (2026-12-14)
 
 ### Bug Fixes
