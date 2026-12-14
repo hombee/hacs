@@ -13,7 +13,7 @@ from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers import entity_registry as er
 
 PROTECT = "unifiprotect"
-_QUALITY = {"0": "high", "1": "medium", "2": "low", "3": "package"}
+CHANNEL_QUALITY = {"0": "high", "1": "medium", "2": "low", "3": "package"}
 _OFFLINE = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 
 
@@ -67,7 +67,7 @@ class Camera:
 
     @property
     def quality(self):
-        return _QUALITY.get(self.entity.unique_id.rpartition("_")[2], "default")
+        return CHANNEL_QUALITY.get(self.entity.unique_id.rpartition("_")[2], "default")
 
     @property
     def ptz(self):
@@ -245,8 +245,8 @@ def _summary(hass, user, cameras):
             c.quality == "package",
             not c.online,
             (
-                list(_QUALITY.values()).index(c.quality)
-                if c.quality in _QUALITY.values()
+                list(CHANNEL_QUALITY.values()).index(c.quality)
+                if c.quality in CHANNEL_QUALITY.values()
                 else 4
             ),
         )

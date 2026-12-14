@@ -5,21 +5,54 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import secrets
+from datetime import timedelta
 from importlib import import_module
 
 import voluptuous as vol
+from aiohttp import ClientError
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from homeassistant.components import websocket_api
 from homeassistant.components.camera import async_get_stream_source
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from ..const import DOMAIN
 from .cameras import AccessDeniedError, UnavailableError, protect_errors, resolve
+from .profiles import enable_profiles
 
+_LOGGER = logging.getLogger(__name__)
 _REPOSITORY = "https://github.com/hombee/hacs"
 _ENDPOINT = "http://127.0.0.1:19846/"
+
+
+_STAGES = frozenset(
+    {
+        "nvr_address",
+        "nvr_connect",
+        "tls_pin",
+        "rtsp_describe",
+        "rtsp_setup",
+        "rtsp_play",
+        "codec",
+        "audio",
+        "webrtc",
+        "sfu_publish",
+        "sfu_audio",
+        "sfu_subscribe",
+        "sfu_answer",
+        "session",
+    }
+)
+
+
+class _MediaError(UnavailableError):
+    """Only fixed stage names may cross the HA websocket."""
 
 
 def _supervisor(hass):
@@ -62,12 +95,75 @@ async def _install(client):
         await client.addons.restart_addon(slug)
 
 
+async def _sync_profiles(hass, *, installed=False):
+    if not hass.config_entries.async_entries("unifiprotect"):
+        return
+    lock = hass.data.setdefault(DOMAIN, {}).setdefault("media_sync", asyncio.Lock())
+    async with lock:
+        try:
+            with protect_errors():
+                if not installed:
+                    if "hassio" not in hass.config.components:
+                        return
+                    client = _supervisor(hass)
+                    slug = await _slug(client)
+                    if not slug or not (await client.store.addon_info(slug)).installed:
+                        return
+                await enable_profiles(hass)
+        except UnavailableError:
+            _LOGGER.warning("Media profile discovery failed, will retry")
+
+
+def watch_media(hass):
+    """Cover existing installations, Supervisor installs and camera adoption."""
+    pending = None
+
+    @callback
+    def schedule(_event=None):
+        nonlocal pending
+        if pending is None and "hassio" in hass.config.components:
+            pending = async_call_later(hass, 1, sync)
+
+    async def sync(_now):
+        nonlocal pending
+        pending = None
+        await _sync_profiles(hass)
+
+    @callback
+    def created(event):
+        if event.data["action"] != "create":
+            return
+        entity = er.async_get(hass).async_get(event.data["entity_id"])
+        if entity and (
+            (entity.platform == "unifiprotect" and entity.domain == "camera")
+            or (entity.platform == "hassio" and "_hombee_media_" in entity.unique_id)
+        ):
+            schedule()
+
+    unsubscribe = hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, created)
+    cancel = async_track_time_interval(hass, schedule, timedelta(minutes=10))
+
+    @callback
+    def stop(_event):
+        unsubscribe()
+        cancel()
+        if pending:
+            pending()
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop)
+    if hass.is_running:
+        schedule()
+    else:
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, schedule)
+
+
 async def _configure(hass):
     try:
         with protect_errors():
             await _install(_supervisor(hass))
     except UnavailableError:
         return False
+    await _sync_profiles(hass, installed=True)
     return True
 
 
@@ -147,7 +243,11 @@ async def _signal(hass, user, msg):
     action = msg["action"]
     if action != "close":
         _check(camera)
-    token = await _credentials(hass)
+    try:
+        with protect_errors():
+            token = await _credentials(hass)
+    except UnavailableError as exc:
+        raise _MediaError("supervisor") from exc
     if not token:
         return {"available": False}
     payload = {
@@ -158,8 +258,13 @@ async def _signal(hass, user, msg):
         "sdp": msg.get("sdp", ""),
     }
     if action in ("local", "remote"):
-        source = await async_get_stream_source(hass, entity)
+        try:
+            with protect_errors():
+                source = await async_get_stream_source(hass, entity)
+        except UnavailableError as exc:
+            raise _MediaError("stream_source") from exc
         if not source or not source.startswith("rtsps://"):
+            _LOGGER.warning("Media unavailable (rtsps_source)")
             return {"available": False}
         payload["source"] = source
     if action in ("remote", "answer"):
@@ -182,7 +287,9 @@ async def _signal(hass, user, msg):
         if response.status != 200:
             if response.status == 403:
                 hass.data[DOMAIN].pop("media_token", None)
-            raise UnavailableError
+                raise _MediaError("gateway_auth")
+            stage = response.headers.get("X-Hombee-Media-Error")
+            raise _MediaError(stage if stage in _STAGES else "gateway")
         reply = await response.read()
         data = json.loads(cipher.decrypt(reply[:12], reply[12:], b"response" + nonce))
     if action != "close":
@@ -208,7 +315,17 @@ async def live(hass, connection, msg):
                 result = await _signal(hass, connection.user, msg)
     except AccessDeniedError:
         connection.send_error(msg["id"], "not_found", "Camera unavailable")
-    except UnavailableError:
-        connection.send_error(msg["id"], "unavailable", "Media unavailable")
+    except UnavailableError as exc:
+        cause = exc.__cause__
+        if isinstance(cause, _MediaError):
+            stage = str(cause)
+        elif isinstance(cause, TimeoutError):
+            stage = "timeout"
+        elif isinstance(cause, ClientError):
+            stage = "gateway_connect"
+        else:
+            stage = "gateway_response"
+        _LOGGER.warning("Media unavailable (%s)", stage)
+        connection.send_error(msg["id"], "unavailable", f"Media unavailable ({stage})")
     else:
         connection.send_result(msg["id"], result)

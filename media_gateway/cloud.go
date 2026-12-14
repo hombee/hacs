@@ -62,6 +62,8 @@ func (c cloud) close(ticket string) {
 // Publish sound separately so muted subscribers never start or retain it.
 type publication struct {
 	publisher *rtc.PeerConnection
+	video     *videoStream
+	output    *output
 	ticket    string
 	cloud     cloud
 	refs      int
@@ -70,6 +72,10 @@ type publication struct {
 func (f *publication) close() {
 	// Stop sending immediately but let the SFU close the track before ICE ends.
 	pc, c, ticket := f.publisher, f.cloud, f.ticket
+	if f.video != nil {
+		f.video.stop(f.output)
+		f.output = nil
+	}
 	for _, sender := range pc.GetSenders() {
 		_ = sender.ReplaceTrack(nil)
 	}
@@ -87,7 +93,7 @@ func (f *publication) release() {
 	}
 }
 
-func (f *publication) acquire(ctx context.Context, c cloud, track *rtc.TrackLocalStaticRTP) error {
+func (f *publication) acquire(ctx context.Context, c cloud, video *videoStream, track *rtc.TrackLocalStaticRTP) error {
 	if f.publisher != nil && f.publisher.ConnectionState() == rtc.PeerConnectionStateFailed {
 		f.close()
 	}
@@ -95,12 +101,26 @@ func (f *publication) acquire(ctx context.Context, c cloud, track *rtc.TrackLoca
 		f.refs++
 		return nil
 	}
+	var out *output
+	ok := false
+	if video != nil {
+		var err error
+		out, err = video.newOutput()
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if !ok {
+				video.stop(out)
+			}
+		}()
+		track = out.track
+	}
 	pc, sdp, err := negotiate(ctx, track, "", nil)
 	if err != nil {
 		return err
 	}
 	answer, err := c.call(ctx, signal{Action: "publish", SDP: sdp, Audio: track.Kind() == rtc.RTPCodecTypeAudio})
-	ok := false
 	defer func() {
 		if !ok {
 			pc.Close()
@@ -132,6 +152,8 @@ func (f *publication) acquire(ctx context.Context, c cloud, track *rtc.TrackLoca
 	}
 	f.refs++
 	f.publisher = pc
+	f.video = video
+	f.output = out
 	f.ticket = answer.Ticket
 	f.cloud = c
 	ok = true

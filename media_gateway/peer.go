@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"net"
+	"slices"
+	"strings"
 
 	rtc "github.com/pion/webrtc/v4"
 )
@@ -38,6 +40,8 @@ func negotiate(ctx context.Context, track *rtc.TrackLocalStaticRTP, offer string
 		}
 		pt := rtc.PayloadType(106)
 		switch track.Codec().MimeType {
+		case rtc.MimeTypeH265:
+			pt = 116
 		case rtc.MimeTypeOpus:
 			pt = 111
 		case rtc.MimeTypePCMU:
@@ -54,6 +58,13 @@ func negotiate(ctx context.Context, track *rtc.TrackLocalStaticRTP, offer string
 		sender, err = pc.AddTrack(track)
 		if err != nil {
 			return nil, "", err
+		}
+		// Pion otherwise discovers a missing decoder asynchronously after
+		// returning an answer, leaving the viewer waiting for a frame.
+		if !slices.ContainsFunc(sender.GetParameters().Codecs, func(c rtc.RTPCodecParameters) bool {
+			return strings.EqualFold(c.MimeType, track.Codec().MimeType)
+		}) {
+			return nil, "", stage("codec")
 		}
 	}
 	go drain(sender)

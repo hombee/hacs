@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,11 +25,16 @@ func check(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
-func openTestFeed(p *pool, opens, stops *atomic.Int32) {
+func openTestFeed(p *pool, opens, stops *atomic.Int32, hevc bool) {
 	p.open = func(_ string, f *feed, ended func()) (func(), error) {
 		audio, err := rtc.NewTrackLocalStaticRTP(opusCodec, "audio", "camera")
 		if err != nil {
 			return nil, err
+		}
+		f.video.hevc = hevc
+		nal := []byte{0x65}
+		if hevc {
+			nal = []byte{0x26, 1}
 		}
 		f.audio = &sound{track: audio}
 		opens.Add(1)
@@ -41,7 +52,7 @@ func openTestFeed(p *pool, opens, stops *atomic.Int32) {
 					if n%4 == 0 {
 						_ = audio.WriteRTP(&rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: n / 4, Timestamp: uint32(n) * 240}, Payload: []byte{0xf8, 0xff, 0xfe}})
 					}
-					_ = f.track.WriteRTP(&rtp.Packet{Header: rtp.Header{Version: 2, Marker: true, SequenceNumber: n, Timestamp: uint32(n) * 450}, Payload: append([]byte{0x65}, make([]byte, 1100)...)})
+					f.video.write([]*rtp.Packet{{Header: rtp.Header{Version: 2, Marker: true, SequenceNumber: n, Timestamp: uint32(n) * 450}, Payload: append(nal, make([]byte, 1100)...)}}, true)
 				}
 			}
 		}()
@@ -59,7 +70,7 @@ func peer(t *testing.T) *rtc.PeerConnection {
 func TestSharedLAN(t *testing.T) {
 	p := newPool()
 	var opens, stops atomic.Int32
-	openTestFeed(p, &opens, &stops)
+	openTestFeed(p, &opens, &stops, false)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	var lease string
@@ -124,12 +135,25 @@ func TestSharedLAN(t *testing.T) {
 }
 
 func TestSharedRemotePublishers(t *testing.T) {
+	for _, codec := range []string{"H264", "H265"} {
+		t.Run(codec, func(t *testing.T) { checkPublishers(t, codec) })
+	}
+}
+func checkPublishers(t *testing.T, codec string) {
+	hevc := codec == "H265"
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	p := newPool()
 	var opens, stops, pubs, subs, answers atomic.Int32
-	openTestFeed(p, &opens, &stops)
+	openTestFeed(p, &opens, &stops, hevc)
 	video, audio := peer(t), peer(t)
+	received := make(chan string, 1)
+	video.OnTrack(func(track *rtc.TrackRemote, _ *rtc.RTPReceiver) {
+		packet, _, err := track.ReadRTP()
+		if err == nil && len(packet.Payload) > 0 && ((hevc && packet.Payload[0] == 0x26) || (!hevc && packet.Payload[0] == 0x65)) {
+			received <- track.Codec().MimeType
+		}
+	})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in signal
 		if json.NewDecoder(r.Body).Decode(&in) != nil || r.Header.Get("Authorization") != "Bearer secret" {
@@ -143,6 +167,8 @@ func TestSharedRemotePublishers(t *testing.T) {
 			sfu, ticket := video, "publisher"
 			if in.Audio {
 				sfu, ticket = audio, "mic"
+			} else if !strings.Contains(in.SDP, codec+"/90000") {
+				t.Error("missing video codec")
 			}
 			if err := sfu.SetRemoteDescription(rtc.SessionDescription{Type: rtc.SDPTypeOffer, SDP: in.SDP}); err != nil {
 				t.Error(err)
@@ -185,6 +211,14 @@ func TestSharedRemotePublishers(t *testing.T) {
 		_, err = p.handle(ctx, request{Action: "answer", Owner: "owner", Lease: out.Lease, SDP: "answer"}, c)
 		check(t, err)
 	}
+	select {
+	case got := <-received:
+		if got != "video/"+codec {
+			t.Fatalf("wrong published codec: %s", got)
+		}
+	case <-ctx.Done():
+		t.Fatal("no published RTP received by SFU")
+	}
 	p.expire(time.Now().Add(time.Minute))
 	if opens.Load() != 1 || stops.Load() != 1 || pubs.Load() != 2 || subs.Load() != 4 || answers.Load() != 4 {
 		t.Fatal("unexpected fanout")
@@ -195,6 +229,33 @@ func TestRejectInsecureSources(t *testing.T) {
 	for _, url := range []string{"rtsp://192.168.1.1/camera", "rtsps://127.0.0.1:7441/test", "rtsps://192.0.2.1:7441/camera"} {
 		if _, err := openSource(url, nil, func() {}); err == nil {
 			t.Fatal("accepted untrusted URL")
+		}
+	}
+}
+
+func TestOnlySafeFailureStageCrossesGateway(t *testing.T) {
+	token := strings.Repeat("x", 36)
+	key := sha256.Sum256([]byte(token))
+	block, err := aes.NewCipher(key[:])
+	check(t, err)
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	check(t, err)
+	raw, err := json.Marshal(request{Action: "local", Owner: "owner", Source: "camera", SDP: "offer"})
+	check(t, err)
+	for _, test := range []struct {
+		err  error
+		want string
+	}{
+		{stage("rtsp_describe"), "rtsp_describe"},
+		{errors.New("rtsps://sensitive"), "session"},
+	} {
+		p := newPool()
+		p.open = func(string, *feed, func()) (func(), error) { return nil, test.err }
+		sealed := aead.Seal(nil, nil, raw, []byte("request"))
+		w := httptest.NewRecorder()
+		server(p, token)(w, httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(sealed)))
+		if w.Code != 503 || w.Header().Get("X-Hombee-Media-Error") != test.want || w.Body.Len() != 0 || len(p.feeds) != 0 {
+			t.Fatal("wrong diagnostic or retained failed source")
 		}
 	}
 }
