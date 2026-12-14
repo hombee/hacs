@@ -1,3 +1,9 @@
+## [2.17.0](https://github.com/hombee/hacs/compare/v2.16.0...v2.17.0) (2026-12-14)
+
+### Features
+
+* enable Protect profiles and accelerate H.264 and H.265 media startup ([e8d9027](https://github.com/hombee/hacs/commit/e8d9027484f41fb233578c7ee74094205f642499))
+
 ## [2.16.0](https://github.com/hombee/hacs/compare/v2.15.0...v2.16.0) (2026-12-14)
 
 ### Features
