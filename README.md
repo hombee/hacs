@@ -97,7 +97,9 @@ reinstall or reconfigure Hombee. See Home Assistant's
 
 After installation, open the setup page or go to
 **Settings > Devices & services > Add integration** and search for **Hombee**.
-Choose managed lighting, a Hombee Air unit, Hombee Voice, or Household Autopilot.
+Choose **Connect to the Hombee app** to enable the shared integration without adding hardware.
+You can add managed lighting, a Hombee Air unit, Hombee Voice, or Household
+Autopilot separately.
 
 ## Hombee Air
 

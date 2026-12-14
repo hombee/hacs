@@ -4,6 +4,7 @@
       "user": {
         "title": "Set up Hombee",
         "menu_options": {
+          "base": "Connect to the Hombee app",
           "air": "Connect a Hombee Air unit",
           "managed_lighting": "Enable Hombee managed lighting",
           "assist": "Enable Hombee Voice",
