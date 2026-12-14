@@ -1,3 +1,9 @@
+## [2.16.0](https://github.com/hombee/hacs/compare/v2.15.0...v2.16.0) (2026-12-14)
+
+### Features
+
+* share Protect video over local WebRTC and Cloudflare Realtime ([2570dd1](https://github.com/hombee/hacs/commit/2570dd18f6a33ef81080c3f612f87addc179162f))
+
 ## [2.15.0](https://github.com/hombee/hacs/compare/v2.14.0...v2.15.0) (2026-12-14)
 
 ### Features
