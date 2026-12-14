@@ -1,3 +1,9 @@
+## [2.13.1](https://github.com/hombee/hacs/compare/v2.13.0...v2.13.1) (2026-12-14)
+
+### Bug Fixes
+
+* **protect:** omit unavailable camera controls from settings ([9e567a0](https://github.com/hombee/hacs/commit/9e567a0baeeb4ca4ae0e1096d9d9dc42c745a2ae))
+
 ## [2.13.0](https://github.com/hombee/hacs/compare/v2.12.0...v2.13.0) (2026-12-14)
 
 ### Features
