@@ -12,6 +12,7 @@ from .cameras import AccessDeniedError, UnavailableError, catalog, protect_error
 from .controls import apply_control, detail
 from .history import FILTERS, MAX_RANGE_MS, history
 from .media import SnapshotView, TalkView, ThumbnailView, VideoView
+from .ptz import DIRECTIONS
 
 
 def _integer(value):
@@ -89,6 +90,7 @@ async def events(hass, connection, msg):
     {
         vol.Required("type"): "hombee/protect/control",
         _ENTITY: cv.entity_id,
+        vol.Optional("direction"): vol.All(str, vol.In(DIRECTIONS)),
         vol.Optional("slot"): vol.All(_integer, vol.Range(min=-1, max=65535)),
         vol.Inclusive("controlId", "control"): cv.entity_id,
         vol.Inclusive("value", "control"): vol.All(str, vol.Length(min=1, max=256)),
@@ -96,7 +98,7 @@ async def events(hass, connection, msg):
 )
 @websocket_api.async_response
 async def control(hass, connection, msg):
-    if ("slot" in msg) == ("controlId" in msg):
+    if len({"direction", "slot", "controlId"}.intersection(msg)) != 1:
         connection.send_error(msg["id"], "invalid_format", "Choose one control")
         return
     await _reply(connection, msg, apply_control(hass, connection.user, msg))

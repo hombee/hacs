@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.hombee.protect import async_setup_protect
 from custom_components.hombee.protect.cameras import resolve
 
+_LENS = {"featureFlags": {"zoom": {"steps": {"min": 10, "max": 510, "step": 5}}}}
 _IDS = count(1)
 _DOMAIN = "unifiprotect"
 _CAMERA = "camera.entry"
@@ -91,20 +92,19 @@ async def protect(hass):
         use_global=True,
         is_privacy_on=False,
         recording_settings=SimpleNamespace(mode=SimpleNamespace(value="never")),
-        active_recording_settings=SimpleNamespace(mode=SimpleNamespace(value="always")),
         get_ptz_presets=AsyncMock(return_value=[SimpleNamespace(name="Path", slot=3)]),
-        ptz_goto_preset_public=AsyncMock(),
         get_snapshot=AsyncMock(return_value=b"frame"),
         stats=SimpleNamespace(
             video=SimpleNamespace(
                 earliest_recording_start=datetime.fromtimestamp(10, UTC),
-                recording_end=datetime.fromtimestamp(110, UTC),
-                recording_end_lq=datetime.fromtimestamp(130, UTC),
             )
         ),
     )
     nvr = SimpleNamespace(
         display_name="NVR",
+        global_camera_settings=SimpleNamespace(
+            recording_settings=SimpleNamespace(mode=SimpleNamespace(value="always"))
+        ),
         version="7.4",
         storage_stats=SimpleNamespace(capacity=timedelta(days=20)),
         system_info=SimpleNamespace(
@@ -125,6 +125,9 @@ async def protect(hass):
             auth_user=object(),
             nvr=nvr,
         ),
+        ptz_goto_preset_public=AsyncMock(),
+        api_request_raw=AsyncMock(),
+        api_request_obj=AsyncMock(return_value=_LENS),
         api_request_list=AsyncMock(return_value=[]),
         request=AsyncMock(),
         get_event=AsyncMock(return_value=SimpleNamespace(camera_id="camera1")),
@@ -145,7 +148,7 @@ async def test_catalog_uses_effective_recording_and_groups_channels(
     assert camera["entityId"] == _CAMERA
     assert [c["quality"] for c in camera["channels"]] == ["high", "low", "package"]
     assert camera["globalSettings"] and camera["recordingMode"] == "always"
-    assert (camera["firstMs"], camera["lastMs"]) == (10000, 130000)
+    assert camera["firstMs"] == 10000 and "lastMs" not in camera
     assert camera["ptz"] and camera["talk"]
     assert result["identities"]
     (nvr,) = result["recorders"]
@@ -179,10 +182,15 @@ async def test_read_only_access(
     assert not catalog["recorders"] and not catalog["identities"]
     assert not catalog["cameras"][0]["talk"]
     detail = (await request(client, "camera", entityId=_CAMERA))["result"]
+    assert not detail["manualPtz"] and not detail["manualZoom"]
+    assert not (await request(client, "control", entityId=_CAMERA, direction="left"))[
+        "success"
+    ]
+    protect.api.api_request_raw.assert_not_called()
     assert not detail["presets"]
     assert not any(c["enabled"] for c in detail["controls"])
     assert not (await request(client, "control", entityId=_CAMERA, slot=-1))["success"]
-    protect.camera.ptz_goto_preset_public.assert_not_called()
+    protect.api.ptz_goto_preset_public.assert_not_called()
     protect.api.api_request_list.return_value = [_raw()]
     (event,) = (await request(client, "events", **_QUERY))["result"]["events"]
     assert (
@@ -227,9 +235,13 @@ async def test_controls_validate_permissions_targets_and_values(
         assert (await request(client, "control", entityId=_CAMERA, slot=slot))[
             "success"
         ]
-        protect.camera.ptz_goto_preset_public.assert_awaited_with(slot=slot)
+        protect.api.ptz_goto_preset_public.assert_awaited_with("camera1", slot=slot)
     for data in (
         {"slot": 5},
+        {"direction": "stop"},
+        {"direction": "up", "slot": -1},
+        {"direction": "up", "controlId": "number.zoom", "value": "20"},
+        {"direction": "left", "speed": 100},
         {"slot": -1, "controlId": "number.zoom", "value": "20"},
         {"controlId": "switch.unsafe", "value": "on"},
         {"controlId": "switch.tracking", "value": "on"},
@@ -242,7 +254,7 @@ async def test_controls_validate_permissions_targets_and_values(
         assert not (await request(client, "control", entityId=_CAMERA, **data))[
             "success"
         ]
-    assert protect.camera.ptz_goto_preset_public.await_count == 2
+    assert protect.api.ptz_goto_preset_public.await_count == 2
 
 
 @pytest.mark.parametrize(
@@ -656,7 +668,7 @@ async def test_recheck_permission_after_network_wait(hass, protect, hass_ws_clie
 
     protect.camera.get_ptz_presets.side_effect = positions
     assert not (await request(client, "control", entityId=_CAMERA, slot=3))["success"]
-    protect.camera.ptz_goto_preset_public.assert_not_called()
+    protect.api.ptz_goto_preset_public.assert_not_called()
     protect.api.api_request_list.side_effect = read_page
     assert not (await request(client, "events", **_QUERY))["success"]
 
@@ -670,3 +682,112 @@ async def test_unknown_optional_detection_data_keeps_events(
     ]
     (event,) = (await request(client, "events", **_QUERY))["result"]["events"]
     assert event["labels"] == event["matches"] == []
+
+
+async def test_local_recording_and_manual_ptz_without_public_key(
+    hass, protect, hass_ws_client
+):
+    client = await hass_ws_client(hass)
+    protect.camera.stats.video.recording_end = datetime.fromtimestamp(110, UTC)
+    protect.camera.stats.video.recording_end_lq = datetime.fromtimestamp(130, UTC)
+    protect.camera.use_global = False
+    protect.api.is_api_key_set = lambda: False
+    (camera,) = (await request(client, "cameras"))["result"]["cameras"]
+    assert camera["recordingMode"] == "never" and not camera["ptz"]
+    assert camera["lastMs"] == 130000
+    detail = (await request(client, "camera", entityId=_CAMERA))["result"]
+    assert detail["manualPtz"] and detail["manualZoom"]
+    protect.camera.get_ptz_presets.assert_not_called()
+    for direction, pan, tilt in (
+        ("left", -500, 0),
+        ("right", 500, 0),
+        ("up", 0, 500),
+        ("down", 0, -500),
+    ):
+        result = await request(client, "control", entityId=_CAMERA, direction=direction)
+        assert result["success"]
+        protect.api.api_request_raw.assert_awaited_once_with(
+            "cameras/camera1/move",
+            method="post",
+            json={
+                "type": "relative",
+                "payload": {
+                    "panPos": pan,
+                    "tiltPos": tilt,
+                    "panSpeed": 50,
+                    "tiltSpeed": 50,
+                    "scale": 0,
+                },
+            },
+        )
+        protect.api.api_request_raw.reset_mock()
+
+
+@pytest.mark.parametrize(
+    ("direction", "current", "expected"),
+    [
+        ("zoomIn", 110, 160),
+        ("zoomOut", 110, 60),
+        ("zoomIn", 505, 510),
+        ("zoomOut", 25, 10),
+    ],
+)
+async def test_zoom_uses_native_range(
+    hass, protect, hass_ws_client, *, direction, current, expected
+):
+    client = await hass_ws_client(hass)
+    protect.api.api_request_obj.side_effect = [_LENS, {"steps": {"zoom": current}}]
+    assert (await request(client, "control", entityId=_CAMERA, direction=direction))[
+        "success"
+    ]
+    assert [call.args[0] for call in protect.api.api_request_obj.await_args_list] == [
+        "cameras/camera1",
+        "cameras/camera1/ptz/position",
+    ]
+    protect.api.api_request_raw.assert_awaited_once_with(
+        "cameras/camera1/move",
+        method="post",
+        json={"type": "zoom", "payload": {"zoomPos": expected, "zoomSpeed": 50}},
+    )
+
+
+async def test_manual_ptz_rechecks_access_and_capabilities(
+    hass, protect, hass_ws_client
+):
+    client = await hass_ws_client(hass)
+
+    async def lookup(path):
+        if path.endswith("/position"):
+            protect.camera.can_write.return_value = False
+            return {"steps": {"zoom": 100}}
+        return _LENS
+
+    protect.api.api_request_obj.side_effect = lookup
+    assert not (
+        await request(client, "control", entityId=_CAMERA, direction="zoomOut")
+    )["success"]
+    protect.camera.can_write.return_value = True
+    protect.api.api_request_obj.side_effect = RuntimeError("private-url")
+    detail = (await request(client, "camera", entityId=_CAMERA))["result"]
+    assert detail["manualPtz"] and not detail["manualZoom"]
+    assert not (await request(client, "control", entityId=_CAMERA, direction="zoomIn"))[
+        "success"
+    ]
+    assert not (
+        await request(client, "control", entityId="camera.parcels", direction="up")
+    )["success"]
+    protect.camera.feature_flags.is_ptz = False
+    assert not (await request(client, "control", entityId=_CAMERA, direction="up"))[
+        "success"
+    ]
+    protect.camera.feature_flags.is_ptz = True
+    hass.states.async_set(_CAMERA, "unavailable")
+    assert not (await request(client, "control", entityId=_CAMERA, direction="up"))[
+        "success"
+    ]
+    protect.api.is_public_only = True
+    hass.states.async_set(_CAMERA, "idle")
+    assert not (await request(client, "control", entityId=_CAMERA, direction="up"))[
+        "success"
+    ]
+    protect.api.api_request_raw.assert_not_called()

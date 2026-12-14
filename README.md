@@ -440,6 +440,9 @@ with no additional Protect login in the app or gateway pairing.
 - Recording history requires the local Protect account and permission to read
   media. API-key-only connections retain Home Assistant streams and controls.
   Recording status follows the effective settings, including NVR-wide defaults.
+- With a local Protect account and control permission, each arrow press moves
+  a PTZ camera one step. Optical zoom buttons appear when Protect reports the
+  lens range. Manual controls use the local Protect API and require no presets.
 - Presets and voice replies also require the Protect API key and a compatible
   camera. Save positions in Protect. Enable the speaker entity for replies.
   Each reply lasts up to 12 seconds. The temporary audio file is removed after
