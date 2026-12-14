@@ -13,7 +13,10 @@ import (
 	"time"
 )
 
-type request struct{ Action, Owner, Source, SDP, Lease, Instance, Token string }
+type request struct {
+	Audio                                              bool
+	Action, Owner, Source, SDP, Lease, Instance, Token string
+}
 type response struct {
 	SDP   string `json:"sdp,omitempty"`
 	Lease string `json:"lease,omitempty"`

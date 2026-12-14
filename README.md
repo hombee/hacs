@@ -469,8 +469,11 @@ connection per active profile and repackages the compressed video for
 WebRTC. It does not transcode video. Local viewers connect on the private
 network. Remote viewers share a Cloudflare Realtime SFU publication per
 active profile. The last viewer leaving stops the publication. Abandoned
-sessions expire after 45 seconds. With audio enabled or an incompatible
-source the client uses Home Assistant playback.
+sessions expire after 45 seconds. Sound is opt-in on both routes.
+Opus and G.711 pass through. For AAC, the gateway shares one audio-only
+Opus encoder per profile while someone is listening. Remote listeners
+share a separate audio publication that stops with the last listener.
+Incompatible sources use Home Assistant playback.
 
 The app pins the recorder certificate at first use. If the certificate
 changes, verify the replacement on the NVR before clearing the app data

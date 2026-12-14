@@ -14,29 +14,28 @@ import (
 func digest(value string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(value))) }
 
 type feed struct {
-	mu           sync.Mutex
-	track        *rtc.TrackLocalStaticRTP
-	stop         func()
-	refs, remote int
-	publisher    *rtc.PeerConnection
-	ticket       string
-	cloud        cloud
+	mu                 sync.Mutex
+	track              *rtc.TrackLocalStaticRTP
+	stop               func()
+	refs               int
+	audio              *sound
+	videoPub, audioPub publication
 }
 
 type viewer struct {
-	remote     bool
-	owner, key string
-	feed       *feed
-	pc         *rtc.PeerConnection
-	ticket     string
-	expires    time.Time
+	remote, listening, subscribed bool
+	owner, key                    string
+	feed                          *feed
+	pc                            *rtc.PeerConnection
+	ticket                        string
+	expires                       time.Time
 }
 
 type pool struct {
 	mu      sync.Mutex
 	feeds   map[string]*feed
 	viewers map[string]*viewer
-	open    func(string, *rtc.TrackLocalStaticRTP, func()) (func(), error)
+	open    func(string, *feed, func()) (func(), error)
 }
 
 func newPool() *pool {
@@ -63,14 +62,15 @@ func (p *pool) release(v *viewer) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if v.subscribed {
+		f.audioPub.release()
+	}
 	if v.remote {
-		go f.cloud.close(v.ticket)
-		f.remote--
-		if f.remote == 0 && f.publisher != nil {
-			f.publisher.Close()
-			go f.cloud.close(f.ticket)
-			f.publisher = nil
-		}
+		go f.videoPub.cloud.close(v.ticket)
+		f.videoPub.release()
+	}
+	if v.listening {
+		f.audio.release()
 	}
 	p.mu.Lock()
 	f.refs--
@@ -98,7 +98,7 @@ func (p *pool) start(ctx context.Context, r request, c cloud) (response, error) 
 		track, err := rtc.NewTrackLocalStaticRTP(rtc.RTPCodecCapability{MimeType: rtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"}, "video", "camera")
 		if err == nil {
 			f.track = track
-			f.stop, err = p.open(r.Source, track, func() {
+			f.stop, err = p.open(r.Source, f, func() {
 				p.mu.Lock()
 				if p.feeds[v.key] == f {
 					delete(p.feeds, v.key)
@@ -111,34 +111,48 @@ func (p *pool) start(ctx context.Context, r request, c cloud) (response, error) 
 			return response{}, err
 		}
 	}
-	if r.Action == "remote" && f.publisher != nil && f.publisher.ConnectionState() == rtc.PeerConnectionStateFailed {
-		f.publisher.Close()
-		go f.cloud.close(f.ticket)
-		f.publisher = nil
-	}
-	if r.Action == "remote" && f.publisher == nil {
-		if err := f.publish(ctx, c); err != nil {
+	var audio *rtc.TrackLocalStaticRTP
+	if r.Audio {
+		if f.audio == nil {
+			f.mu.Unlock()
+			return response{}, unavailable
+		}
+		if err := f.audio.acquire(); err != nil {
 			f.mu.Unlock()
 			return response{}, err
 		}
+		v.listening = true
+		audio = f.audio.track
 	}
-	pub := f.ticket
+	sub := signal{Action: "subscribe"}
 	if r.Action == "remote" {
+		if err := f.videoPub.acquire(ctx, c, f.track); err != nil {
+			f.mu.Unlock()
+			return response{}, err
+		}
 		v.remote = true
-		f.remote++
+		sub.Ticket = f.videoPub.ticket
+		if audio != nil {
+			if err := f.audioPub.acquire(ctx, c, audio); err != nil {
+				f.mu.Unlock()
+				return response{}, err
+			}
+			v.subscribed = true
+			sub.AudioTicket = f.audioPub.ticket
+		}
 	}
 	f.mu.Unlock()
 	var out response
 	var err error
 	if r.Action == "remote" {
-		result, e := c.call(ctx, signal{Action: "subscribe", Ticket: pub})
+		result, e := c.call(ctx, sub)
 		v.ticket = result.Ticket
 		if e != nil || v.ticket == "" {
 			return out, unavailable
 		}
 		out.SDP = result.SDP
 	} else {
-		v.pc, out.SDP, err = negotiate(ctx, f.track, r.SDP)
+		v.pc, out.SDP, err = negotiate(ctx, f.track, r.SDP, audio)
 		if err != nil {
 			return out, err
 		}
@@ -171,7 +185,7 @@ func (p *pool) handle(ctx context.Context, r request, c cloud) (response, error)
 		p.mu.Unlock()
 		return response{}, unavailable
 	}
-	if r.Action == "renew" && p.feeds[v.key] != v.feed {
+	if r.Action == "renew" && (p.feeds[v.key] != v.feed || (v.listening && v.feed.audio.aac && v.feed.audio.pipe.Load() == nil)) {
 		p.mu.Unlock()
 		return response{}, unavailable
 	}

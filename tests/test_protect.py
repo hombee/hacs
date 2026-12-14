@@ -873,6 +873,7 @@ async def test_live_lease_rechecks_read_and_privacy(hass, protect, hass_ws_clien
         assert b"nvr" not in body
         payload = json.loads(cipher.decrypt(body[:12], body[12:], b"request"))
         assert payload["source"] == "rtsps://nvr/live"
+        assert payload["audio"] is True
         result = json.dumps(
             {"lease": "viewer", "sdp": "answer", "source": "nvr"}
         ).encode()
@@ -888,7 +889,7 @@ async def test_live_lease_rechecks_read_and_privacy(hass, protect, hass_ws_clien
         patch(f"{module}.async_get_stream_source", return_value="rtsps://nvr/live"),
     ):
         result = await request(
-            client, "live", entityId=_CAMERA, action="local", sdp="offer"
+            client, "live", entityId=_CAMERA, action="local", sdp="offer", audio=True
         )
         assert result["result"] == {
             "available": True,

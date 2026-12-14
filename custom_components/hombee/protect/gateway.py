@@ -154,6 +154,7 @@ async def _signal(hass, user, msg):
         "owner": f"{user.id}/{camera.entity.id}/{entity}",
         "action": action,
         "lease": msg.get("lease", ""),
+        "audio": msg["audio"],
         "sdp": msg.get("sdp", ""),
     }
     if action in ("local", "remote"):
@@ -195,6 +196,7 @@ async def _signal(hass, user, msg):
         vol.Required("entityId"): cv.entity_id,
         vol.Required("action"): vol.In(("local", "remote", "answer", "renew", "close")),
         vol.Optional("lease"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Optional("audio", default=False): bool,
         vol.Optional("sdp"): vol.All(str, vol.Length(min=1, max=65536)),
     }
 )

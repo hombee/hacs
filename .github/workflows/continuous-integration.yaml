@@ -33,6 +33,7 @@ jobs:
           go-version-file: media_gateway/go.mod
           cache-dependency-path: media_gateway/go.sum
       - run: test -z "$(gofmt -l .)"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: go vet ./...
       - run: go test -race -v ./...
       - run: CGO_ENABLED=0 GOARCH=arm64 go build -o /tmp/gateway .

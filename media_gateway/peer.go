@@ -8,8 +8,8 @@ import (
 )
 
 // An empty offer selects an outbound SFU publication. LAN viewers offer
-// recvonly video and never need a public ICE server.
-func negotiate(ctx context.Context, track *rtc.TrackLocalStaticRTP, offer string) (*rtc.PeerConnection, string, error) {
+// recvonly tracks and never need a public ICE server.
+func negotiate(ctx context.Context, track *rtc.TrackLocalStaticRTP, offer string, audio *rtc.TrackLocalStaticRTP) (*rtc.PeerConnection, string, error) {
 	var settings rtc.SettingEngine
 	settings.SetIPFilter(func(ip net.IP) bool { return ip.IsPrivate() })
 	if offer != "" {
@@ -36,7 +36,16 @@ func negotiate(ctx context.Context, track *rtc.TrackLocalStaticRTP, offer string
 		if e != nil {
 			return nil, "", e
 		}
-		codecs := []rtc.RTPCodecParameters{{RTPCodecCapability: track.Codec(), PayloadType: 106}}
+		pt := rtc.PayloadType(106)
+		switch track.Codec().MimeType {
+		case rtc.MimeTypeOpus:
+			pt = 111
+		case rtc.MimeTypePCMU:
+			pt = 0
+		case rtc.MimeTypePCMA:
+			pt = 8
+		}
+		codecs := []rtc.RTPCodecParameters{{RTPCodecCapability: track.Codec(), PayloadType: pt}}
 		if e = tx.SetCodecPreferences(codecs); e != nil {
 			return nil, "", e
 		}
@@ -48,6 +57,13 @@ func negotiate(ctx context.Context, track *rtc.TrackLocalStaticRTP, offer string
 		}
 	}
 	go drain(sender)
+	if audio != nil {
+		sound, err := pc.AddTrack(audio)
+		if err != nil {
+			return nil, "", err
+		}
+		go drain(sound)
+	}
 	var local rtc.SessionDescription
 	if offer == "" {
 		local, err = pc.CreateOffer(nil)

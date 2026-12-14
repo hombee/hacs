@@ -15,7 +15,6 @@ import (
 	"github.com/bluenviron/gortsplib/v5/pkg/format"
 	"github.com/bluenviron/gortsplib/v5/pkg/format/rtph264"
 	"github.com/pion/rtp"
-	rtc "github.com/pion/webrtc/v4"
 )
 
 var unavailable = errors.New("media unavailable")
@@ -38,7 +37,7 @@ func pin(host string, state tls.ConnectionState) error {
 	return nil
 }
 
-func openSource(url string, track *rtc.TrackLocalStaticRTP, ended func()) (func(), error) {
+func openSource(url string, f *feed, ended func()) (func(), error) {
 	u, err := base.ParseURL(url)
 	if err != nil || u.Scheme != "rtsps" {
 		return nil, unavailable
@@ -88,11 +87,12 @@ func openSource(url string, track *rtc.TrackLocalStaticRTP, ended func()) (func(
 	if _, err = c.Setup(desc.BaseURL, media, 0, 0); err != nil {
 		return nil, err
 	}
-	forward, err := repacketize(avc, track.WriteRTP)
+	forward, err := repacketize(avc, f.track.WriteRTP)
 	if err != nil {
 		return nil, err
 	}
 	c.OnPacketRTP(media, avc, forward)
+	f.audio = setupAudio(c, desc)
 	if _, err = c.Play(nil); err != nil {
 		return nil, err
 	}

@@ -12,9 +12,11 @@ import (
 )
 
 type signal struct {
-	Action string `json:"action"`
-	SDP    string `json:"sdp,omitempty"`
-	Ticket string `json:"ticket,omitempty"`
+	Audio       bool   `json:"audio,omitempty"`
+	AudioTicket string `json:"audioTicket,omitempty"`
+	Action      string `json:"action"`
+	SDP         string `json:"sdp,omitempty"`
+	Ticket      string `json:"ticket,omitempty"`
 }
 
 type cloud struct {
@@ -57,12 +59,47 @@ func (c cloud) close(ticket string) {
 	_, _ = c.call(ctx, signal{Action: "close", Ticket: ticket})
 }
 
-func (f *feed) publish(ctx context.Context, c cloud) error {
-	pc, sdp, err := negotiate(ctx, f.track, "")
+// Publish sound separately so muted subscribers never start or retain it.
+type publication struct {
+	publisher *rtc.PeerConnection
+	ticket    string
+	cloud     cloud
+	refs      int
+}
+
+func (f *publication) close() {
+	// Stop sending immediately but let the SFU close the track before ICE ends.
+	pc, c, ticket := f.publisher, f.cloud, f.ticket
+	for _, sender := range pc.GetSenders() {
+		_ = sender.ReplaceTrack(nil)
+	}
+	go func() {
+		c.close(ticket)
+		pc.Close()
+	}()
+	f.publisher = nil
+}
+
+func (f *publication) release() {
+	f.refs--
+	if f.refs == 0 && f.publisher != nil {
+		f.close()
+	}
+}
+
+func (f *publication) acquire(ctx context.Context, c cloud, track *rtc.TrackLocalStaticRTP) error {
+	if f.publisher != nil && f.publisher.ConnectionState() == rtc.PeerConnectionStateFailed {
+		f.close()
+	}
+	if f.publisher != nil {
+		f.refs++
+		return nil
+	}
+	pc, sdp, err := negotiate(ctx, track, "", nil)
 	if err != nil {
 		return err
 	}
-	answer, err := c.call(ctx, signal{Action: "publish", SDP: sdp})
+	answer, err := c.call(ctx, signal{Action: "publish", SDP: sdp, Audio: track.Kind() == rtc.RTPCodecTypeAudio})
 	ok := false
 	defer func() {
 		if !ok {
@@ -72,6 +109,9 @@ func (f *feed) publish(ctx context.Context, c cloud) error {
 	}()
 	if err != nil {
 		return err
+	}
+	if answer.Ticket == "" {
+		return unavailable
 	}
 	connected := make(chan struct{}, 1)
 	pc.OnConnectionStateChange(func(state rtc.PeerConnectionState) {
@@ -90,6 +130,7 @@ func (f *feed) publish(ctx context.Context, c cloud) error {
 		return ctx.Err()
 	case <-connected:
 	}
+	f.refs++
 	f.publisher = pc
 	f.ticket = answer.Ticket
 	f.cloud = c
