@@ -2,8 +2,8 @@
 
 from .cameras import AccessDeniedError, UnavailableError
 
-# Protect relative moves use native motor steps. Never start a continuous move
-# that would depend on a second message arriving to stop the camera.
+# Omit the optional scale for native motor steps. Protect 7 rejects numeric
+# scales, and "normalized" would change the distance of each move.
 _PAN_TILT = {"left": (-500, 0), "right": (500, 0), "up": (0, 500), "down": (0, -500)}
 _ZOOM = {"zoomIn": 1, "zoomOut": -1}
 DIRECTIONS = _PAN_TILT.keys() | _ZOOM.keys()
@@ -54,7 +54,6 @@ async def move(hass, user, camera, direction):
                 "tiltPos": tilt,
                 "panSpeed": 50,
                 "tiltSpeed": 50,
-                "scale": 0,
             },
         }
     await camera.api.api_request_raw(

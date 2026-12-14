@@ -744,11 +744,19 @@ async def test_local_recording_and_manual_ptz_without_public_key(
                     "tiltPos": tilt,
                     "panSpeed": 50,
                     "tiltSpeed": 50,
-                    "scale": 0,
                 },
             },
         )
         protect.api.api_request_raw.reset_mock()
+
+
+async def test_failed_pan_is_not_replayed(hass, protect, hass_ws_client):
+    client = await hass_ws_client(hass)
+    protect.api.api_request_raw.side_effect = TimeoutError("private-url")
+    result = await request(client, "control", entityId=_CAMERA, direction="left")
+    assert not result["success"]
+    assert result["error"] == {"code": "unavailable", "message": "Protect unavailable"}
+    protect.api.api_request_raw.assert_awaited_once()
 
 
 @pytest.mark.parametrize(
