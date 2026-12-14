@@ -1,3 +1,9 @@
+## [2.12.0](https://github.com/hombee/hacs/compare/v2.11.0...v2.12.0) (2026-12-14)
+
+### Features
+
+* **protect:** add camera controls, event history and private playback ([9d9913f](https://github.com/hombee/hacs/commit/9d9913f12520b857f595edd95f1251de6ceb5cfa))
+
 ## [2.11.0](https://github.com/hombee/hacs/compare/v2.10.3...v2.11.0) (2026-12-08)
 
 ### Features
