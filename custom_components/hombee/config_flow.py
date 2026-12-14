@@ -23,6 +23,7 @@ from .const import (
     DOMAIN,
     ENTRY_KIND_AIR,
     ENTRY_KIND_AUTOPILOT,
+    ENTRY_KIND_BASE,
     ENTRY_KIND_MANAGED_LIGHTING,
     MANAGED_LIGHTING_UNIQUE_ID,
     installation_slug,
@@ -52,6 +53,11 @@ class HombeeConfigFlow(CapabilitySteps, ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        return config_entry.data.get(CONF_ENTRY_KIND) != ENTRY_KIND_BASE
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
@@ -68,11 +74,20 @@ class HombeeConfigFlow(CapabilitySteps, ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(
             step_id="user",
             menu_options=[
+                ENTRY_KIND_BASE,
                 ENTRY_KIND_AIR,
                 ENTRY_KIND_MANAGED_LIGHTING,
                 ASSIST_ENTRY_KIND,
                 ENTRY_KIND_AUTOPILOT,
             ],
+        )
+
+    async def async_step_base(self, user_input=None) -> ConfigFlowResult:
+        """Load the shared APIs without configuring optional features."""
+        await self.async_set_unique_id("hombee_base")
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title="Hombee", data={CONF_ENTRY_KIND: ENTRY_KIND_BASE}
         )
 
     async def async_step_assist(self, user_input=None) -> ConfigFlowResult:

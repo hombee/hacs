@@ -13,6 +13,7 @@ CONF_INSTALLATION_ID = "installation_id"
 CONF_ENTRY_KIND = "entry_kind"
 ENTRY_KIND_AUTOPILOT = "autopilot"
 
+ENTRY_KIND_BASE = "base"
 ENTRY_KIND_AIR = "air"
 ENTRY_KIND_MANAGED_LIGHTING = "managed_lighting"
 MANAGED_LIGHTING_UNIQUE_ID = "managed_lighting"

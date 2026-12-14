@@ -20,6 +20,7 @@ from .const import (
     DOMAIN,
     ENTRY_KIND_AIR,
     ENTRY_KIND_AUTOPILOT,
+    ENTRY_KIND_BASE,
     ENTRY_KIND_MANAGED_LIGHTING,
     installation_slug,
 )
@@ -91,6 +92,9 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Sets up a Hombee feature from a config entry."""
     entry_kind = entry.data.get(CONF_ENTRY_KIND, ENTRY_KIND_AIR)
+    if entry_kind == ENTRY_KIND_BASE:
+        # Installation-level APIs are registered once by async_setup.
+        return True
     if entry_kind == ENTRY_KIND_AUTOPILOT:
         return await autopilot.async_setup_entry(hass, entry)
     if entry_kind == ASSIST_ENTRY_KIND:
@@ -145,6 +149,8 @@ async def _async_setup_air_entry(
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unloads one Hombee config entry."""
+    if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_BASE:
+        return True
     if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_AUTOPILOT:
         return await autopilot.async_unload_entry(hass, entry)
     if entry.data.get(CONF_ENTRY_KIND) == ASSIST_ENTRY_KIND:
