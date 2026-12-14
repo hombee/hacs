@@ -15,7 +15,9 @@ func digest(value string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte
 
 type feed struct {
 	mu                 sync.Mutex
-	track              *rtc.TrackLocalStaticRTP
+	video              videoStream
+	idleUntil          time.Time
+	served             bool
 	stop               func()
 	refs               int
 	audio              *sound
@@ -27,6 +29,7 @@ type viewer struct {
 	owner, key                    string
 	feed                          *feed
 	pc                            *rtc.PeerConnection
+	output                        *output
 	ticket                        string
 	expires                       time.Time
 }
@@ -52,11 +55,13 @@ func (p *pool) acquire(r request) *viewer {
 		p.feeds[key] = f
 	}
 	f.refs++
+	f.idleUntil = time.Time{}
 	return &viewer{key: key, owner: r.Owner, feed: f}
 }
 
 func (p *pool) release(v *viewer) {
 	f := v.feed
+	f.video.stop(v.output)
 	if v.pc != nil {
 		v.pc.Close()
 	}
@@ -75,6 +80,10 @@ func (p *pool) release(v *viewer) {
 	p.mu.Lock()
 	f.refs--
 	last := f.refs == 0
+	if last && f.served && p.feeds[v.key] == f {
+		f.idleUntil = time.Now().Add(10 * time.Second)
+		last = false
+	}
 	if last && p.feeds[v.key] == f {
 		delete(p.feeds, v.key)
 	}
@@ -95,17 +104,14 @@ func (p *pool) start(ctx context.Context, r request, c cloud) (response, error) 
 	f := v.feed
 	f.mu.Lock()
 	if f.stop == nil {
-		track, err := rtc.NewTrackLocalStaticRTP(rtc.RTPCodecCapability{MimeType: rtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"}, "video", "camera")
-		if err == nil {
-			f.track = track
-			f.stop, err = p.open(r.Source, f, func() {
-				p.mu.Lock()
-				if p.feeds[v.key] == f {
-					delete(p.feeds, v.key)
-				}
-				p.mu.Unlock()
-			})
-		}
+		var err error
+		f.stop, err = p.open(r.Source, f, func() {
+			p.mu.Lock()
+			if p.feeds[v.key] == f {
+				delete(p.feeds, v.key)
+			}
+			p.mu.Unlock()
+		})
 		if err != nil {
 			f.mu.Unlock()
 			return response{}, err
@@ -115,27 +121,27 @@ func (p *pool) start(ctx context.Context, r request, c cloud) (response, error) 
 	if r.Audio {
 		if f.audio == nil {
 			f.mu.Unlock()
-			return response{}, unavailable
+			return response{}, stage("audio")
 		}
 		if err := f.audio.acquire(); err != nil {
 			f.mu.Unlock()
-			return response{}, err
+			return response{}, stage("audio")
 		}
 		v.listening = true
 		audio = f.audio.track
 	}
 	sub := signal{Action: "subscribe"}
 	if r.Action == "remote" {
-		if err := f.videoPub.acquire(ctx, c, f.track); err != nil {
+		if err := f.videoPub.acquire(ctx, c, &f.video, nil); err != nil {
 			f.mu.Unlock()
-			return response{}, err
+			return response{}, stage("sfu_publish")
 		}
 		v.remote = true
 		sub.Ticket = f.videoPub.ticket
 		if audio != nil {
-			if err := f.audioPub.acquire(ctx, c, audio); err != nil {
+			if err := f.audioPub.acquire(ctx, c, nil, audio); err != nil {
 				f.mu.Unlock()
-				return response{}, err
+				return response{}, stage("sfu_audio")
 			}
 			v.subscribed = true
 			sub.AudioTicket = f.audioPub.ticket
@@ -148,14 +154,26 @@ func (p *pool) start(ctx context.Context, r request, c cloud) (response, error) 
 		result, e := c.call(ctx, sub)
 		v.ticket = result.Ticket
 		if e != nil || v.ticket == "" {
-			return out, unavailable
+			return out, stage("sfu_subscribe")
 		}
 		out.SDP = result.SDP
 	} else {
-		v.pc, out.SDP, err = negotiate(ctx, f.track, r.SDP, audio)
+		v.output, err = f.video.newOutput()
 		if err != nil {
+			return out, stage("codec")
+		}
+		v.pc, out.SDP, err = negotiate(ctx, v.output.track, r.SDP, audio)
+		if err == stage("codec") {
 			return out, err
 		}
+		if err != nil {
+			return out, stage("webrtc")
+		}
+		v.pc.OnConnectionStateChange(func(state rtc.PeerConnectionState) {
+			if state == rtc.PeerConnectionStateConnected {
+				f.video.start(v.output)
+			}
+		})
 	}
 	if ctx.Err() != nil {
 		return out, ctx.Err()
@@ -163,6 +181,7 @@ func (p *pool) start(ctx context.Context, r request, c cloud) (response, error) 
 	out.Lease = rand.Text()
 	v.expires = time.Now().Add(45 * time.Second)
 	p.mu.Lock()
+	f.served = true
 	p.viewers[out.Lease] = v
 	p.mu.Unlock()
 	ok = true
@@ -204,7 +223,18 @@ func (p *pool) handle(ctx context.Context, r request, c cloud) (response, error)
 			return response{}, unavailable
 		}
 		_, err := c.call(ctx, signal{Action: "answer", Ticket: v.ticket, SDP: r.SDP})
-		return response{}, err
+		if err != nil {
+			return response{}, stage("sfu_answer")
+		}
+		f := v.feed
+		f.mu.Lock()
+		if f.videoPub.publisher != nil {
+			f.video.start(f.videoPub.output)
+			f.video.mu.Lock()
+			f.video.ask()
+			f.video.mu.Unlock()
+		}
+		f.mu.Unlock()
 	default:
 		return response{}, unavailable
 	}
@@ -223,5 +253,18 @@ func (p *pool) expire(now time.Time) {
 	p.mu.Unlock()
 	for _, v := range expired {
 		p.release(v)
+	}
+
+	var idle []*feed
+	p.mu.Lock()
+	for key, f := range p.feeds {
+		if f.refs == 0 && !f.idleUntil.IsZero() && !f.idleUntil.After(now) {
+			delete(p.feeds, key)
+			idle = append(idle, f)
+		}
+	}
+	p.mu.Unlock()
+	for _, f := range idle {
+		f.stop()
 	}
 }

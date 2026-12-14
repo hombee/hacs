@@ -18,10 +18,14 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.hombee.protect import async_setup_protect
 from custom_components.hombee.protect.cameras import resolve
+from custom_components.hombee.protect.gateway import _configure, _sync_profiles
 
 _LENS = {"featureFlags": {"zoom": {"steps": {"min": 10, "max": 510, "step": 5}}}}
 _IDS = count(1)
@@ -941,3 +945,207 @@ async def test_gateway_installs_only_on_request(hass, protect, hass_ws_client):
         info.options = options.config
         info.state = "started"
         assert (await request(client, "gateway"))["result"]["status"] == "ready"
+
+
+def _profiles(hass, protect):
+    public = SimpleNamespace(
+        id=protect.camera.id,
+        mac="mac",
+        hardware_stream_qualities=lambda: ["high", "medium", "low", "package"],
+        rtsps_streams=SimpleNamespace(get_active_stream_qualities=lambda: ["high"]),
+    )
+    protect.camera.mac = public.mac
+    protect.camera.is_third_party_camera = False
+    data = protect.entry.runtime_data
+    data.disable_stream = False
+    data.channels_signal = "discover"
+    data.get_public_cameras = lambda: [(public, protect.camera)]
+    data.get_rtsps_streams = lambda _: public.rtsps_streams
+    protect.api.get_camera_rtsps_streams = AsyncMock(
+        side_effect=[
+            public.rtsps_streams,
+            SimpleNamespace(
+                get_active_stream_qualities=public.hardware_stream_qualities
+            ),
+        ]
+    )
+    protect.api.create_camera_rtsps_streams = AsyncMock()
+    registry = er.async_get(hass)
+    registry.async_update_entity(
+        "camera.substream", disabled_by=er.RegistryEntryDisabler.INTEGRATION
+    )
+    registry.async_update_entity(
+        "camera.parcels", disabled_by=er.RegistryEntryDisabler.USER
+    )
+    return public
+
+
+async def test_media_install_activates_missing_profiles_and_discovers_entities(
+    hass, protect
+):
+
+    public = _profiles(hass, protect)
+    registry = er.async_get(hass)
+    module = "custom_components.hombee.protect.gateway"
+    with (
+        patch(f"{module}._supervisor"),
+        patch(f"{module}._install", new_callable=AsyncMock),
+        patch(
+            "custom_components.hombee.protect.profiles.async_dispatcher_send"
+        ) as send,
+    ):
+        assert await _configure(hass)
+        send.assert_called_once_with(hass, "discover", public)
+        medium = registry.async_get_or_create(
+            "camera",
+            _DOMAIN,
+            "mac_1",
+            config_entry=protect.entry,
+            disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+        )
+        await _sync_profiles(hass, installed=True)
+        assert not registry.async_get(medium.entity_id).disabled
+        assert not registry.async_get("camera.substream").disabled
+        assert (
+            registry.async_get("camera.parcels").disabled_by
+            is er.RegistryEntryDisabler.USER
+        )
+        protect.api.create_camera_rtsps_streams.assert_awaited_once_with(
+            public.id, ["medium", "low", "package"]
+        )
+
+
+async def test_existing_media_only_activates_after_install_and_respects_privacy(
+    hass, protect
+):
+    public = _profiles(hass, protect)
+    hass.config.components.add("hassio")
+    store = AsyncMock()
+    store.repositories_list.return_value = [
+        SimpleNamespace(source="https://github.com/hombee/hacs", slug="abc")
+    ]
+    info = SimpleNamespace(installed=False)
+    store.addon_info.return_value = info
+    with patch(
+        "custom_components.hombee.protect.gateway._supervisor",
+        return_value=SimpleNamespace(store=store),
+    ):
+        await _sync_profiles(hass)
+        info.installed = True
+        protect.camera.is_privacy_on = True
+        await _sync_profiles(hass)
+        protect.camera.is_privacy_on = False
+        protect.entry.runtime_data.disable_stream = True
+        await _sync_profiles(hass)
+        protect.api.get_camera_rtsps_streams.assert_not_called()
+        protect.entry.runtime_data.disable_stream = False
+        await _sync_profiles(hass)
+        protect.api.create_camera_rtsps_streams.assert_awaited_once_with(
+            public.id, ["medium", "low", "package"]
+        )
+
+
+@pytest.mark.parametrize(
+    ("stage", "expected"),
+    [
+        ("codec", "codec"),
+        ("rtsp_describe", "rtsp_describe"),
+        ("rtsps://private", "gateway"),
+    ],
+)
+async def test_gateway_only_reports_known_stages(
+    hass, protect, hass_ws_client, stage, expected
+):
+    client = await hass_ws_client(hass)
+    hass.data["hombee"] = {"media_token": "x" * 36}
+    session = Mock()
+    response = SimpleNamespace(status=503, headers={"X-Hombee-Media-Error": stage})
+    session.post.return_value.__aenter__ = AsyncMock(return_value=response)
+    session.post.return_value.__aexit__ = AsyncMock(return_value=False)
+    module = "custom_components.hombee.protect.gateway"
+    with (
+        patch(f"{module}.async_get_clientsession", return_value=session),
+        patch(f"{module}.async_get_stream_source", return_value="rtsps://nvr/live"),
+    ):
+        result = await request(
+            client, "live", entityId=_CAMERA, action="local", sdp="offer"
+        )
+        assert result["error"]["message"] == f"Media unavailable ({expected})"
+
+
+async def test_supervisor_install_triggers_profile_discovery(hass, protect):
+    public = _profiles(hass, protect)
+    await hass.async_block_till_done()
+    hass.config.components.add("hassio")
+    store = AsyncMock()
+    store.repositories_list.return_value = [
+        SimpleNamespace(source="https://github.com/hombee/hacs", slug="abc")
+    ]
+    store.addon_info.return_value = SimpleNamespace(installed=True)
+    with patch(
+        "custom_components.hombee.protect.gateway._supervisor",
+        return_value=SimpleNamespace(store=store),
+    ):
+        for suffix in ("version", "running"):
+            er.async_get(hass).async_get_or_create(
+                "sensor", "hassio", f"abc_hombee_media_{suffix}"
+            )
+        await hass.async_block_till_done()
+        async_fire_time_changed(hass, datetime.now(UTC) + timedelta(seconds=2))
+        await hass.async_block_till_done()
+        store.addon_info.assert_awaited_once_with("abc_hombee_media")
+        protect.api.create_camera_rtsps_streams.assert_awaited_once_with(
+            public.id, ["medium", "low", "package"]
+        )
+
+
+async def test_failed_refresh_preserves_working_urls_and_other_cameras(hass, protect):
+    public = _profiles(hass, protect)
+    data = protect.entry.runtime_data
+    before = public.rtsps_streams
+    other = SimpleNamespace(**vars(public))
+    other.id = "second"
+    other.mac = "second"
+    other_device = SimpleNamespace(**vars(protect.camera))
+    other_device.mac = other.mac
+    data.get_public_cameras = lambda: [(public, protect.camera), (other, other_device)]
+    data.get_rtsps_streams = lambda key: (
+        public if key == public.id else other
+    ).rtsps_streams
+    complete = SimpleNamespace(
+        get_active_stream_qualities=public.hardware_stream_qualities
+    )
+    protect.api.get_camera_rtsps_streams.side_effect = [
+        before,
+        TimeoutError(),
+        before,
+        complete,
+    ]
+
+    def write_partial(camera_id, _tiers):
+        if camera_id == public.id:
+            public.rtsps_streams = SimpleNamespace(
+                get_active_stream_qualities=lambda: ["low"]
+            )
+
+    protect.api.create_camera_rtsps_streams.side_effect = write_partial
+    await _sync_profiles(hass, installed=True)
+    assert public.rtsps_streams is before
+    assert other.rtsps_streams is complete
+    assert protect.api.create_camera_rtsps_streams.await_count == 2
+
+
+async def test_public_only_connected_camera_enables_all_main_tiers(hass, protect):
+    public = _profiles(hass, protect)
+    public.hardware_stream_qualities = lambda: ["high", "medium", "low"]
+    public.state = "DISCONNECTED"
+    protect.api.is_public_only = True
+    protect.entry.runtime_data.get_public_cameras = lambda: [(public, None)]
+    await _sync_profiles(hass, installed=True)
+    protect.api.get_camera_rtsps_streams.assert_not_called()
+    public.state = "CONNECTED"
+    await _sync_profiles(hass, installed=True)
+    protect.api.create_camera_rtsps_streams.assert_awaited_once_with(
+        public.id, ["medium", "low"]
+    )
+    assert not er.async_get(hass).async_get("camera.substream").disabled

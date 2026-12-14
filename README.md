@@ -463,13 +463,21 @@ with no additional Protect login in the app or gateway pairing.
 On Home Assistant OS (amd64 or aarch64), an administrator can enable Hombee
 Media from the Hombee update screen. Supervisor installs this repository's
 app, sets a private key and starts it automatically. App updates appear
-alongside other Supervisor updates. Enable RTSPS and H.264 in Protect for
-each resolution you want to use. The gateway shares one encrypted NVR
-connection per active profile and repackages the compressed video for
-WebRTC. It does not transcode video. Local viewers connect on the private
+alongside other Supervisor updates. When Media is installed, Hombee enables
+all supported RTSPS tiers in Protect and the corresponding camera entities
+disabled by default in Home Assistant. This requires a Protect API key with
+permission to enable streams. Discovery also runs at startup and when cameras
+are added. Explicit Home Assistant entity disables, disabled streaming and
+privacy mode are respected. Enabling a tier does not open a connection.
+
+The gateway shares one encrypted NVR connection per active profile and
+repackages H.264 or H.265 for WebRTC without transcoding video. The viewer
+needs a compatible decoder. Local viewers connect on the private
 network. Remote viewers share a Cloudflare Realtime SFU publication per
-active profile. The last viewer leaving stops the publication. Abandoned
-sessions expire after 45 seconds. Sound is opt-in on both routes.
+active profile. The last viewer leaving stops the publication. The gateway
+keeps the NVR connection warm for 10 to 15 seconds and holds up to 4 MiB of
+recent compressed video per profile in memory for quick rejoining.
+Abandoned sessions expire after 45 seconds. Sound is opt-in on both routes.
 Opus and G.711 pass through. For AAC, the gateway shares one audio-only
 Opus encoder per profile while someone is listening. Remote listeners
 share a separate audio publication that stops with the last listener.

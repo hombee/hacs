@@ -6,12 +6,18 @@ import (
 	"crypto/cipher"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
 	"time"
 )
+
+type stage string
+
+func (s stage) Error() string { return string(s) }
 
 type request struct {
 	Audio                                              bool
@@ -59,6 +65,12 @@ func server(p *pool, token string) http.HandlerFunc {
 		defer cancel()
 		result, err := p.handle(ctx, input, c)
 		if err != nil {
+			var failure stage
+			if !errors.As(err, &failure) {
+				failure = "session"
+			}
+			log.Printf("Media unavailable (%s)", failure)
+			w.Header().Set("X-Hombee-Media-Error", string(failure))
 			w.WriteHeader(503)
 			return
 		}
