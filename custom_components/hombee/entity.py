@@ -9,6 +9,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .air_panel import AirPanelCoordinator, PanelPoint
 from .const import DOMAIN, MANUFACTURER, MODEL, OPTIMISTIC_HOLD_SECONDS
 from .coordinator import HombeeAirCoordinator, HombeeAirRuntime
 from .modbus_client import HombeeAirModbusError
@@ -128,3 +129,23 @@ def _entity_category(register: HombeeAirRegister) -> EntityCategory | None:
     ):
         return EntityCategory.DIAGNOSTIC
     return None
+
+
+class AirPanelEntity(CoordinatorEntity[AirPanelCoordinator]):
+    """Optional diagnostic on the same device as the Modbus entities."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self, panel: AirPanelCoordinator, point: PanelPoint, slug: str, title: str
+    ) -> None:
+        super().__init__(panel)
+        self._point = point
+        self._attr_translation_key = f"panel_{point.key}"
+        self._attr_unique_id = f"{DOMAIN}_{slug}_panel_{point.key}"
+        self._attr_device_info = device_info(slug, title)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.value(self._point) is not None

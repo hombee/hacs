@@ -109,21 +109,30 @@ Choose **Hombee Air** when adding the integration, then enter the controller's
 host or IP address, display name, installation ID, and TCP port (default `502`).
 The integration checks that the controller responds before adding it. Each unit
 has its own entry and device; use a distinct installation ID for each unit.
-The Modbus device address is `1`.
+The Modbus device address is `1`. If the controller is unreachable at startup,
+Home Assistant retries setup automatically.
 
 ### Climate controls
 
-The main `climate` entity provides these controls and readings:
+The main `climate` entity provides the following controls and readings.
 
 | Feature | Behavior |
 | --- | --- |
 | Programs | `off`, `economy`, `comfort`, `comfort_plus`, and `manual`, selected through presets |
 | Power | Standard `climate.turn_on` and `climate.turn_off`; turning on restores the last active program remembered during the current runtime, with comfort as the initial default |
-| Temperature | Current room temperature and target temperature; target range 5–35 °C in 0.1 °C steps |
-| Humidity | Current room humidity and target humidity; target range 0–100% in steps of 1 percentage point |
+| Temperature | Control temperature and target (5–35 °C in 0.1 °C steps) |
+| Humidity | Control humidity and target (0–100% in steps of 1 percentage point) |
 | Fan gear | `1`, `2`, or `3` through `climate.set_fan_mode`; changes the active program's fan gear, or the manual supply fan gear in manual mode |
 | Operating state | `auto` while an active program is selected and `off` when stopped |
 | Current action | Heating, cooling, drying, fan operation, idle, or off, based on controller demand signals |
+
+The controller selects the temperature and humidity sources independently.
+With room control, the climate entity keeps the room probe readings. With
+return or supply control, it reports the controller's regulation values
+(input registers 256 and 257). If feedback is missing or carries the invalid
+reading marker, the corresponding selected probe supplies the reading.
+Zero is a valid measurement. Changing the lead sensor changes which measurement
+the climate entity reports. It does not rename the individual probe entities.
 
 Select a program using `climate.set_preset_mode`. The climate entity exposes
 `auto` as its selectable HVAC mode; heating and cooling are resolved by the
@@ -212,6 +221,25 @@ Home Assistant's entity settings. Read-only alarm and advanced diagnostic
 entities are categorized as diagnostics. For the complete list of keys,
 addresses, scales, options, and access tiers, see the
 [register catalog](custom_components/hombee/registers.py).
+
+### Optional Smart Controls diagnostics
+
+On a compatible unit, open **Settings → Devices & services → Hombee**, select
+**Configure** for the Air entry, and enable **Read local Smart Controls
+diagnostics**. This option defaults to off. It requires the unit's own HTTP
+panel on port 80 of the Modbus host. No panel credentials are stored or sent.
+
+The integration reads selected variables once per minute. The additional
+diagnostic entities include sensor enable flags, operation permission,
+humidity control flags, pressure switches, filter contacts, alarm inputs,
+analog output commands and three configurable sensor inputs.
+External inputs report raw controller states. Disabled channels and unassigned
+additional sensors show as unavailable. Where the panel explicitly marks a
+Modbus probe disabled, the probe entity also shows as unavailable.
+
+Panel failure leaves Modbus polling and controls running. Panel-only heat
+pump and UV alarms appear as problem sensors. Repairs use the coded Modbus
+alarm catalog. See [Air measurement sources and panel coverage](docs/air.md).
 
 ### Alarms, clock, and communication
 

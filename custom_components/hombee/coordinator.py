@@ -21,7 +21,13 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
-from .const import DOMAIN, FAST_SCAN_INTERVAL, SLOW_SCAN_INTERVAL
+from .air_panel import AirPanelCoordinator
+from .const import (
+    CONF_PANEL_DIAGNOSTICS,
+    DOMAIN,
+    FAST_SCAN_INTERVAL,
+    SLOW_SCAN_INTERVAL,
+)
 from .modbus_client import (
     HombeeAirModbusClient,
     HombeeAirModbusError,
@@ -81,6 +87,7 @@ class HombeeAirRuntime:
     client: HombeeAirModbusClient
     fast: HombeeAirCoordinator
     slow: HombeeAirCoordinator
+    panel: AirPanelCoordinator | None = None
     alarm_issue_remove_listener: Callable[[], None] | None = None
     controller_time_remove_listener: Callable[[], None] | None = None
     controller_time_sync_task: asyncio.Task[None] | None = None
@@ -122,6 +129,11 @@ def create_runtime(
     return HombeeAirRuntime(
         slug=slug,
         client=client,
+        panel=(
+            AirPanelCoordinator(hass, entry)
+            if entry.options.get(CONF_PANEL_DIAGNOSTICS)
+            else None
+        ),
         fast=HombeeAirCoordinator(
             hass,
             entry,

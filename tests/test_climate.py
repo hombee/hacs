@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.components.climate import ClimateEntityFeature
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -16,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.hombee import controller_time
-from custom_components.hombee.const import DOMAIN
+from custom_components.hombee.const import CONF_PANEL_DIAGNOSTICS, DOMAIN
 from custom_components.hombee.modbus_client import HombeeAirModbusError
 from custom_components.hombee.registers import REGISTERS_BY_KEY, HombeeAirRegister
 from custom_components.hombee.repairs import active_alarm_issue_id
@@ -24,6 +25,8 @@ from custom_components.hombee.repairs import active_alarm_issue_id
 CLIMATE_ENTITY = "climate.hombee_air"
 
 _BASE_RAW: dict[str, int | bool] = {
+    "temperature_lead_sensor": 2,
+    "humidity_lead_sensor": 1,
     "room_temperature": 219,
     "room_humidity": 455,
     "current_temperature_setpoint": 240,
@@ -89,7 +92,10 @@ async def mock_client(hass: HomeAssistant) -> MockModbusClient:
 
 
 async def _setup_mock_client(
-    hass: HomeAssistant, raw_overrides: dict[str, int | bool] | None = None
+    hass: HomeAssistant,
+    raw_overrides: dict[str, int | bool] | None = None,
+    *,
+    panel: bool = False,
 ) -> tuple[MockModbusClient, MockConfigEntry]:
     client = MockModbusClient("127.0.0.1", 502)
     if raw_overrides is not None:
@@ -97,6 +103,7 @@ async def _setup_mock_client(
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="test_unit",
+        options={CONF_PANEL_DIAGNOSTICS: panel},
         title="Hombee Air",
         data={
             "host": "127.0.0.1",
@@ -734,3 +741,146 @@ def _alarm_issue(hass: HomeAssistant, key: str) -> ir.IssueEntry | None:
     return ir.async_get(hass).async_get_issue(
         DOMAIN, active_alarm_issue_id("test_unit", register)
     )
+
+
+@pytest.mark.parametrize(
+    ("temp_lead", "hum_lead", "feedback", "expected"),
+    [
+        (1, 0, (168, 463), (16.8, 46.3)),
+        (0, 1, (0, 463), (0, 45.5)),
+        (2, 0, (168, 0), (21.9, 0)),
+        (0, 0, (-32768, -32768), (17.6, 46.4)),
+        (1, 0, (-32768, -32768), (16.7, 46.4)),
+    ],
+)
+async def test_independent_regulation_inputs(
+    hass: HomeAssistant, temp_lead, hum_lead, feedback, expected
+) -> None:
+    await _setup_mock_client(
+        hass,
+        {
+            "temperature_lead_sensor": temp_lead,
+            "humidity_lead_sensor": hum_lead,
+            "room_temperature": 219 if temp_lead == 2 else 0,
+            "room_humidity": 455 if hum_lead == 1 else 0,
+            "return_temperature": 167,
+            "supply_temperature": 176,
+            "return_humidity": 464,
+            "temp_to_regulation": feedback[0],
+            "hum_to_regulation": feedback[1],
+        },
+    )
+    attributes = hass.states.get(CLIMATE_ENTITY).attributes
+    assert (
+        attributes["current_temperature"],
+        attributes["current_humidity"],
+    ) == expected
+
+
+async def test_startup_network_failure_retries_and_closes(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"installation_id": "test-unit", "host": "127.0.0.1"},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.hombee.modbus_client.AsyncModbusTcpClient") as tcp:
+        tcp.return_value.connected = False
+        tcp.return_value.connect = AsyncMock(return_value=False)
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        tcp.return_value.close.assert_called_once()
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+def _panel_state(hass, domain, key):
+    entity_id = er.async_get(hass).async_get_entity_id(
+        domain, DOMAIN, f"hombee_test_unit_panel_{key}"
+    )
+    assert entity_id
+    return hass.states.get(entity_id)
+
+
+async def test_panel_diagnostics(hass, aioclient_mock):
+    aioclient_mock.get(
+        "http://127.0.0.1/getvar.csv",
+        text="""name,id,desc,type,access,val
+"AIN_RoomTemp.Enabled",441,"Room, sensor",BOOL,R,"0"
+"AIN_FreeSensor1.Index",318,"",DINT,RW,"6"
+"FreeSensorUnit[1]",3333,"",USINT,RW,"1"
+"AIN_FreeSensor2.Index",325,"",DINT,RW,"0"
+"AIN_FreeSensor3.Index",332,"",DINT,RW,"999"
+"BIn[6].Enable",1884,"",BOOL,RW,"1"
+"BIn[6].RealVal",1879,"",REAL,R,"17.26"
+"AO_SupplyFanAOUT.Enabled",1,"",BOOL,R,"1"
+"AO_SupplyFanAOUT.Val",2,"",REAL,R,"75.00"
+"DIN_HepaFiltr1.Enabled",3,"",BOOL,R,"0"
+"DIN_HepaFiltr1.Val",4,"",BOOL,R,"0"
+"Al_LampUV.Active",1043,"",BOOL,RW,"1"
+"UnitWorkPermit",5,"",BOOL,R,"1"
+"En_HumReg",6,"",BOOL,R,"NaN"
+"Unknown",7,"",INT,R,"42"
+""",
+    )
+    with patch("custom_components.hombee.async_start_controller_time_sync"):
+        client, entry = await _setup_mock_client(hass, panel=True)
+    assert not client.writes
+    panel = entry.runtime_data.panel
+    room = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, "hombee_test_unit_room_temperature"
+    )
+    assert hass.states.get(room).state == "unavailable"
+    alarm = _panel_state(hass, "binary_sensor", "uv_alarm")
+    assert alarm.state == "on"
+    assert alarm.attributes["device_class"] == "problem"
+    assert "Unknown" not in panel.data
+    assert "En_HumReg" not in panel.data
+    assert (
+        _panel_state(hass, "binary_sensor", "room_temperature_enabled").state == "off"
+    )
+    assert _panel_state(hass, "binary_sensor", "work_permit").state == "on"
+    assert _panel_state(hass, "binary_sensor", "hepa_filter_1").state == "unavailable"
+    free = _panel_state(hass, "sensor", "free_input_1")
+    assert float(free.state) == 17.26
+    assert free.attributes["unit_of_measurement"] == "°C"
+    assert _panel_state(hass, "sensor", "free_input_2").state == "unavailable"
+    assert float(_panel_state(hass, "sensor", "supply_fan_output").state) == 75
+    for method, url, *_ in aioclient_mock.mock_calls:
+        assert method == "GET"
+        assert url.path == "/getvar.csv"
+        assert set(url.query) == {"name"}
+        assert not any(
+            "BIn[0]" in name or "BIn[999]" in name for name in url.query.values()
+        )
+    panel.async_set_updated_data({**panel.data, "BIn[6].Enable": 0.0})
+    assert _panel_state(hass, "sensor", "free_input_1").state == "unavailable"
+
+
+async def test_optional_panel_failure_does_not_break_modbus(hass, aioclient_mock):
+    aioclient_mock.get("http://127.0.0.1/getvar.csv", status=401)
+    _, entry = await _setup_mock_client(hass, panel=True)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(CLIMATE_ENTITY).state == "auto"
+    assert _panel_state(hass, "binary_sensor", "work_permit").state == "unavailable"
+    entry.runtime_data.panel.async_set_updated_data({"UnitWorkPermit": 1.0})
+    assert _panel_state(hass, "binary_sensor", "work_permit").state == "on"
+
+
+async def test_legacy_air_options_default_to_modbus_only(hass, aioclient_mock):
+    _, entry = await _setup_mock_client(hass)
+    assert entry.runtime_data.panel is None
+    assert not aioclient_mock.mock_calls
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "air"
+    assert not result["data_schema"]({})[CONF_PANEL_DIAGNOSTICS]
+    aioclient_mock.get("http://127.0.0.1/getvar.csv", status=401)
+    with patch(
+        "custom_components.hombee.HombeeAirModbusClient",
+        return_value=entry.runtime_data.client,
+    ):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_PANEL_DIAGNOSTICS: True}
+        )
+        await hass.async_block_till_done()
+    assert entry.runtime_data.panel is not None
+    assert entry.state is ConfigEntryState.LOADED

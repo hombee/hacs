@@ -117,11 +117,29 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
 
     @property
     def current_temperature(self) -> float | None:
+        lead = self._raw("temperature_lead_sensor")
+        if lead in (0, 1):
+            return self._regulation_value(
+                "temp_to_regulation",
+                "supply_temperature" if lead == 0 else "return_temperature",
+            )
         return self._numeric(KEY_ROOM_TEMPERATURE)
 
     @property
     def current_humidity(self) -> float | None:
+        if self._raw("humidity_lead_sensor") == 0:
+            return self._regulation_value("hum_to_regulation", "return_humidity")
         return self._numeric(KEY_ROOM_HUMIDITY)
+
+    def _regulation_value(self, key: str, fallback: str) -> float | None:
+        """Prefer the controller feedback, retaining real zero readings."""
+        for source in (key, fallback):
+            if (
+                self._raw(source) != -32768
+                and (value := self._numeric(source)) is not None
+            ):
+                return value
+        return None
 
     @property
     def target_temperature(self) -> float | None:

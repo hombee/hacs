@@ -10,11 +10,12 @@ from homeassistant.components.sensor import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .air_panel import FREE_INPUTS, PANEL_OUTPUTS, PANEL_SENSORS, PROBE_ENABLE
 from .autopilot import sensor as autopilot_sensor
 from .catalog_translations import OPTION_STATE_KEYS
 from .const import CONF_ENTRY_KIND, ENTRY_KIND_AUTOPILOT
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
-from .entity import HombeeAirRegisterEntity, is_writable
+from .entity import AirPanelEntity, HombeeAirRegisterEntity, is_writable
 from .registers import REGISTERS, HombeeAirRegister
 
 
@@ -28,6 +29,11 @@ async def async_setup_entry(
         await autopilot_sensor.async_setup_entry(hass, entry, async_add_entities)
         return
     runtime = entry.runtime_data
+    if runtime.panel is not None:
+        async_add_entities(
+            PanelSensor(runtime.panel, point, runtime.slug, entry.title)
+            for point in PANEL_SENSORS
+        )
     async_add_entities(
         HombeeAirSensor(runtime, register, entry.title)
         for register in REGISTERS
@@ -55,6 +61,14 @@ class HombeeAirSensor(HombeeAirRegisterEntity, SensorEntity):
             self._attr_device_class = _device_class(register)
             self._attr_state_class = _state_class(register)
             self._attr_suggested_display_precision = register.precision
+
+    @property
+    def available(self) -> bool:
+        panel = self._runtime.panel
+        flag = PROBE_ENABLE.get(self._register.key)
+        if panel is not None and flag and panel.data.get(flag) == 0:
+            return False
+        return super().available
 
     @property
     def native_value(self) -> float | str | None:
@@ -89,3 +103,19 @@ def _state_class(register: HombeeAirRegister) -> SensorStateClass | None:
         return SensorStateClass(register.state_class)
     except ValueError:
         return None
+
+
+class PanelSensor(AirPanelEntity, SensorEntity):
+    """Analog output or a user-assigned analog input."""
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        if self._point in PANEL_OUTPUTS:
+            return "%"
+        number = FREE_INPUTS.index(self._point) + 1
+        code = self.coordinator.data.get(f"FreeSensorUnit[{number}]")
+        return {1: "°C", 2: "%", 3: "Pa", 4: "m³/h", 5: "ppm"}.get(code)
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.value(self._point)
