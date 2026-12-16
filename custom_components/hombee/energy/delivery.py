@@ -6,9 +6,10 @@ import asyncio
 import time
 from email.utils import parsedate_to_datetime
 
-from aiohttp import ClientError, ClientTimeout
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from aiohttp import ClientError
 from homeassistant.helpers.storage import Store
+
+from ..backend import ENERGY
 
 AUTHORIZATION_LEASE_SECONDS = 24 * 60 * 60
 
@@ -123,15 +124,15 @@ class EnergyDelivery:
         return min(3600, max(0, seconds))
 
     def current(self, publisher):
-        """HTTP authority is exactly the token, generation, and config revision."""
+        """Publisher authority is exactly the token, generation, and config revision."""
         current = self.runtime.data.get("publisher")
         return current is not None and all(
             current[key] == publisher[key]
             for key in ("token", "generation", "bindingRevision")
         )
 
-    async def drain(self):  # noqa: PLR0912
-        """One in-flight POST; failures never queue unbounded work or leak tokens."""
+    async def drain(self):
+        """One in-flight request; failures never queue unbounded work or leak tokens."""
         if self.lock.locked():
             return
         async with self.lock:
@@ -143,7 +144,6 @@ class EnergyDelivery:
                 or time.time() < self.data["nextAttempt"]
             ):
                 return
-            session = async_get_clientsession(self.hass)
             for binding_id, job in sorted(
                 self.data["jobs"].items(), key=lambda item: item[1]["sequence"]
             ):
@@ -156,60 +156,52 @@ class EnergyDelivery:
                     continue
                 retry = 0
                 try:
-                    async with session.post(
-                        f'{publisher["url"]}/api/energy/local/instances/{self.runtime.instance_id}/observations',
-                        json=job,
-                        headers={"Authorization": f'Bearer {publisher["token"]}'},
-                        timeout=ClientTimeout(total=8),
-                        allow_redirects=False,
-                    ) as response:
-                        # Config can change while HTTP is in flight. A response
-                        # for the old token or revision cannot affect its successor.
-                        if not self.current(publisher):
-                            self.data["jobs"].pop(binding_id, None)
-                            continue
-                        if response.status == 409:
-                            try:
-                                payload = await response.json()
-                            except ValueError, ClientError:
-                                payload = {}
-                            if not self.current(publisher):
-                                self.data["jobs"].pop(binding_id, None)
-                                continue
-                            if (
-                                isinstance(payload, dict)
-                                and payload.get("error") == "binding_obsolete"
-                            ):
-                                self.data["bindings"][binding_id] = {
-                                    "authorizedUntil": 0,
-                                    "revoked": True,
-                                }
-                                self.diagnostic = (
-                                    f"{binding_id}:binding_authorization_required"
-                                )
-                            self.data["jobs"].pop(binding_id, None)
-                            continue
-                        if response.status in (200, 202, 204):
-                            self.data["jobs"].pop(binding_id, None)
-                            self.data.update(attempts=0, nextAttempt=0)
-                            self.data["bindings"].setdefault(
-                                binding_id, {"revoked": False}
-                            )["authorizedUntil"] = (
-                                time.time() + AUTHORIZATION_LEASE_SECONDS
+                    response = await ENERGY.request(
+                        self.hass,
+                        publisher["url"],
+                        self.runtime.instance_id,
+                        publisher["token"],
+                        action="observations",
+                        payload=job,
+                    )
+                    # A reply for an old grant cannot affect its successor.
+                    if not self.current(publisher):
+                        self.data["jobs"].pop(binding_id, None)
+                        continue
+                    if response.status == 409:
+                        payload = response.body
+                        if (
+                            isinstance(payload, dict)
+                            and payload.get("error") == "binding_obsolete"
+                        ):
+                            self.data["bindings"][binding_id] = {
+                                "authorizedUntil": 0,
+                                "revoked": True,
+                            }
+                            self.diagnostic = (
+                                f"{binding_id}:binding_authorization_required"
                             )
-                            self.diagnostic = None
-                            continue
-                        if response.status in (401, 403):
-                            self.data.update(revoked=True, jobs={})
-                            self.diagnostic = "publisher_authorization_required"
-                            break
-                        self.diagnostic = f"publisher_http_{response.status}"
-                        if response.status not in (408, 429) and response.status < 500:
-                            self.data["jobs"].pop(binding_id, None)
-                            continue
-                        retry = self.retry_after(
-                            response.headers.get("Retry-After"), time.time()
+                        self.data["jobs"].pop(binding_id, None)
+                        continue
+                    if response.status in (200, 202, 204):
+                        self.data["jobs"].pop(binding_id, None)
+                        self.data.update(attempts=0, nextAttempt=0)
+                        self.data["bindings"].setdefault(
+                            binding_id, {"revoked": False}
+                        )["authorizedUntil"] = (
+                            time.time() + AUTHORIZATION_LEASE_SECONDS
                         )
+                        self.diagnostic = None
+                        continue
+                    if response.status in (401, 403):
+                        self.data.update(revoked=True, jobs={})
+                        self.diagnostic = "publisher_authorization_required"
+                        break
+                    self.diagnostic = f"publisher_http_{response.status}"
+                    if response.status not in (408, 429) and response.status < 500:
+                        self.data["jobs"].pop(binding_id, None)
+                        continue
+                    retry = self.retry_after(response.retry_after, time.time())
                 except TimeoutError, ClientError, OSError:
                     self.diagnostic = "publisher_connection_unavailable"
                 self.data["attempts"] = min(10, self.data["attempts"] + 1)

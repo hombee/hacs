@@ -162,6 +162,8 @@ class Executor:
         state: dict | None = None,
     ):
         self.port = port
+        self.local_controller = None
+        self.advised = set()
         self.installation_id = installation_id
         self.executor_id = executor_id
         for mapping in mappings:
@@ -282,6 +284,7 @@ class Executor:
 
     async def execute(self, plan: dict) -> list[dict]:
         self.validate_plan(plan)
+        self.advised.clear()
         requested = {
             action["device_id"] + ":" + action["kind"] for action in plan["actions"]
         }
@@ -373,6 +376,10 @@ class Executor:
                 raise RejectedError("Action ID payload changed")
             observed = self.fresh(await self.port.read(mapping, kind))
             owned = self.state["owned"].get(key)
+            if self.local_controller and not owned:
+                control = self.local_controller(mapping)
+                if control is not None:
+                    return await self._advise_air(control, mapping, action)
             if (
                 owned
                 and not self.equal(observed, owned["value"])
@@ -388,23 +395,7 @@ class Executor:
             if kind == "ev_current":
                 await self._check_vehicle_action(mapping, action, observed, owned=owned)
             if journal:
-                # Never blindly replay an ambiguous write across reconnects.
-                if self.equal(observed, value):
-                    journal["status"] = "verified"
-                    self.state["owned"][key] = {
-                        "value": value,
-                        "fallback": owned["fallback"] if owned else observed,
-                        "solar_only": action.get("solar_only") is True,
-                        "connection_id": action.get("connection_id"),
-                        "limits": {
-                            k: action[k] for k in EV_CONTROL_LIMITS if k in action
-                        },
-                    }
-                    await self.save()
-                    return dict(result, status="verified", observed_value=observed)
-                raise RejectedError(
-                    "Previous action not verified; a new plan is required"
-                )
+                await self._reconcile(action, observed, owned, journal)
             if self.equal(observed, value):
                 if owned and kind == "ev_current":
                     owned["limits"] = {
@@ -418,6 +409,55 @@ class Executor:
             return dict(result, status="verified", observed_value=actual)
         except (RejectedError, ValueError, KeyError, TypeError, RuntimeError) as error:
             return dict(result, message=str(error))
+
+    async def _reconcile(self, action, observed, owned, journal):
+        # Never blindly replay an ambiguous write across reconnects.
+        if not self.equal(observed, action["value"]):
+            raise RejectedError("Previous action not verified; a new plan is required")
+        journal["status"] = "verified"
+        key = action["device_id"] + ":" + action["kind"]
+        self.state["owned"][key] = {
+            "value": action["value"],
+            "fallback": owned["fallback"] if owned else observed,
+            "solar_only": action.get("solar_only") is True,
+            "connection_id": action.get("connection_id"),
+            "limits": {k: action[k] for k in EV_CONTROL_LIMITS if k in action},
+        }
+        await self.save()
+
+    async def _advise_air(self, control, mapping, action):
+        """Delegate without acquiring an independent setpoint restoration journal."""
+        kind, value = action["kind"], action["value"]
+        if not control.enabled:
+            raise RejectedError("Hombee Air Intelligence is disabled")
+        if not (
+            (kind == "climate_temperature" and mapping.kind == "climate")
+            or (
+                kind == "modbus_register"
+                and mapping.kind == "air_register"
+                and mapping.settings["address"] == 20
+            )
+        ):
+            raise RejectedError("Hombee Air accepts only a temperature objective")
+        # A renewal can keep its existing objective during dwell. It cannot
+        # initiate a second move. All protection and power checks still run.
+        renewing = control.renewing(self, mapping, value)
+        await self.bounds(mapping, kind, value, restoring=renewing)
+        expires = min(self.last_expires, number(action["expires_at"]))
+        observed, moved = await control.advise(self, mapping, value, expires)
+        if control.renewing(self, mapping, value):
+            self.advised.add(action["action_id"])
+        else:
+            self.state["reservations"].pop(mapping.device_id, None)
+        if moved:
+            self.state["last_write"][mapping.device_id] = self.port.now()
+        await self.save()
+        result = {"action_id": action["action_id"], "status": "failed"}
+        if observed is not None:
+            result["observed_value"] = observed
+            if self.equal(observed, value) and self.port.now() < expires:
+                return dict(result, status="verified")
+        return dict(result, message="Requested setpoint not confirmed by Hombee Air")
 
     async def _check_vehicle_action(self, mapping, action, observed, *, owned):
         value = action["value"]

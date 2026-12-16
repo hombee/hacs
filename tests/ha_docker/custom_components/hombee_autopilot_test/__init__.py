@@ -63,20 +63,15 @@ async def assert_adapter_contract(hass):
     envelope = {"plan": None}
     offline = False
 
-    async def fixed_transport(self, method, endpoint, payload=None):
-        calls.append((method, endpoint))
-        if (method, endpoint) == ("GET", "/plan"):
+    async def fixed_transport(self, action, payload=None):
+        calls.append(action)
+        if action == "plan":
             if offline:
                 raise ClientConnectionError("Synthetic offline connection")
             return envelope
-        if method == "POST" and endpoint in (
-            "/ack",
-            "/telemetry",
-            "/report",
-            "/thermal",
-        ):
+        if action in ("ack", "telemetry", "report", "thermal"):
             return {}
-        raise AssertionError((method, endpoint))
+        raise AssertionError(action)
 
     Runner.request = fixed_transport
     entry = await _async_add_autopilot(hass)
@@ -122,7 +117,7 @@ async def assert_adapter_contract(hass):
     assert writes == [70.0], writes
     assert hass.states.get(sensor_id).attributes["sequence"] == 1
     await _assert_persisted_journal(hass, entry)
-    assert ("POST", "/ack") in calls
+    assert "ack" in calls
 
     # Deterministically expire the owned lease while the transport is offline.
     offline = True

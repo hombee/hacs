@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import datetime, timedelta
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 from uuid import uuid4
 
-from aiohttp import ClientError, ClientTimeout
+from aiohttp import ClientError
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_custom_components
 
+from ..backend import HOUSEHOLD
 from .adapter import HaPort
 from .config_flow import CONF_LEGACY_ENTRY_ID, LEGACY_DOMAIN
 from .engine import Executor, Mapping, RejectedError
@@ -102,6 +101,7 @@ async def async_unload_entry(hass, entry):
     runner.active = False
     async with runner.lock:
         runner.restoring = True
+        await runner.release_air()
         runner.health["fallback"] = await runner.engine.fallback()
     if await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         hass.data[RUNTIME_KEY].pop(entry.entry_id)
@@ -130,14 +130,11 @@ class Runner:
         }
         self.next_fetch = 0
         self.current_forecast = []
+        self.engine.local_controller = self.air_control
         self.evidence = EvidenceCollector(engine.state, config["installation_id"])
         # A physical swap during HA downtime cannot be disproved by restored
         # switch state. Require a new association after local executor restart.
         self.engine.state["connections"] = {}
-        self.session = async_get_clientsession(hass)
-        self.path = "/api/energy/household-executor/home-assistant/" + quote(
-            config["installation_id"], safe=""
-        )
         origin = urlsplit(config["endpoint"])
         if (
             origin.scheme != "https"
@@ -149,6 +146,23 @@ class Runner:
             or origin.path not in ("", "/")
         ):
             raise RejectedError("Executor endpoint must be a secure origin")
+
+    def air_controls(self):
+        return (
+            getattr(self.hass, "data", {}).get("hombee_air_intelligence", {}).values()
+        )
+
+    def air_control(self, mapping):
+        if mapping.kind == "ev":
+            return None
+        return next(
+            (control for control in self.air_controls() if control.matches(mapping)),
+            None,
+        )
+
+    async def release_air(self, actions=()):
+        for control in list(self.air_controls()):
+            await control.withdraw(self.engine, actions)
 
     def connection(self, mapping):
         sample = self.port.sample(mapping.settings.get("connected_entity", ""))
@@ -288,30 +302,23 @@ class Runner:
                     await self.engine.manual_override(mapping.device_id)
                     break
 
-    async def request(self, method, suffix, payload=None):
-        # Redirects are disabled so scoped credentials never follow another
-        # origin. HA's session verifies the operating system's CA trust.
-        async with self.session.request(
-            method,
-            self.config["endpoint"] + self.path + suffix,
-            headers={"Authorization": "Bearer " + self.config["token"]},
-            json=payload,
-            allow_redirects=False,
-            timeout=ClientTimeout(total=10),
-        ) as response:
-            if response.status == 204:
-                return None
-            if response.status != 200:
-                raise RejectedError(
-                    f"Executor endpoint rejected request ({response.status})"
-                )
-            # Bound untrusted responses before JSON decoding.
-            raw = bytearray()
-            while chunk := await response.content.read(65536):
-                raw.extend(chunk)
-                if len(raw) > 262144:
-                    raise RejectedError("Executor response exceeds size limit")
-            return json.loads(raw)
+    async def request(self, action, payload=None):
+        response = await HOUSEHOLD.request(
+            self.hass,
+            self.config["endpoint"],
+            self.config["installation_id"],
+            self.config["token"],
+            action=action,
+            payload=payload or {},
+            deadline_seconds=10,
+        )
+        if response.status == 204:
+            return None
+        if response.status != 200:
+            raise RejectedError(
+                f"Executor endpoint rejected request ({response.status})"
+            )
+        return response.body
 
     async def tick(self, _now=None):
         if not self.active:
@@ -325,7 +332,7 @@ class Runner:
         async with self.fetch_lock:
             self.next_fetch = self.port.now() + 15
             try:
-                envelope = await self.request("GET", "/plan")
+                envelope = await self.request("plan")
                 if (
                     not isinstance(envelope, dict)
                     or "plan" not in envelope
@@ -346,10 +353,12 @@ class Runner:
                     if not self.active:
                         return
                     if plan is None:
+                        await self.release_air()
                         self.health["fallback"] = await self.engine.fallback()
                         self.health["state"] = "idle"
                     else:
                         results = await self.engine.execute(plan)
+                        await self.release_air(plan["actions"])
                         self.health.update(
                             state=(
                                 "active"
@@ -360,8 +369,7 @@ class Runner:
                         )
                 if plan is not None:
                     await self.request(
-                        "POST",
-                        "/ack",
+                        "ack",
                         {
                             "plan_id": plan["plan_id"],
                             "sequence": plan["sequence"],
@@ -394,6 +402,8 @@ class Runner:
                     self.health["local_safety"] = (
                         await self.engine.enforce_local_safety()
                     )
+                    if self.port.now() >= self.engine.last_expires:
+                        await self.release_air()
                     self.current_forecast = await self.forecast_rows()
                     self.collect_evidence()
                     await self.engine.save()
@@ -417,7 +427,7 @@ class Runner:
             if not self.active:
                 return
             item = self.evidence.state["pending"][0]
-            await self.request("POST", item["route"], item["payload"])
+            await self.request(item["route"].removeprefix("/"), item["payload"])
             # A concurrent sample may replace a pending daily report.
             if item in self.evidence.state["pending"]:
                 self.evidence.state["pending"].remove(item)
@@ -794,12 +804,21 @@ class Runner:
             self.current_forecast = await self.forecast_rows()
             if self.current_forecast:
                 payload["forecast"] = self.current_forecast
-            await self.request("POST", "/telemetry", payload)
+            await self.request("telemetry", payload)
 
     def _add_climate_telemetry(self, mapping, device):
         mode = self.port.sample(mapping.entity_id)
         if mode.available and 0 <= self.port.now() - mode.updated_at <= 90:
             device["hvac_mode"] = mode.value
+            if (control := self.air_control(mapping)) is not None:
+                if not control.enabled or control.status != "active":
+                    device["available"] = False
+                elif mode.value == "auto":
+                    device["hvac_mode"] = (
+                        "heat"
+                        if control.runtime.raw_value("unit_cool_heat_mode")
+                        else "cool"
+                    )
         temperature = self.port.temperature(mapping.entity_id, "current_temperature")
         if (
             temperature.available
@@ -891,6 +910,20 @@ class Runner:
                 ready = await self.port.read(mapping, "air_ready")
                 if not ready.available or ready.value is not True:
                     available = []
+            if (control := self.air_control(mapping)) is not None:
+                available = [
+                    kind
+                    for kind in available
+                    if control.enabled
+                    and control.status == "active"
+                    and (
+                        kind == "climate_temperature"
+                        or (
+                            kind == "modbus_register"
+                            and mapping.settings.get("address") == 20
+                        )
+                    )
+                ]
             capabilities.append(
                 {"device_id": mapping.device_id, "kinds": available, "confirmed": True}
             )

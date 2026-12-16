@@ -36,6 +36,8 @@ from .coordinator import (
 from .doorbell_api import async_setup_doorbells
 from .energy.api import async_setup_energy
 from .entity import device_info, is_writable
+from .intelligence import telemetry
+from .intelligence.controller import AirIntelligence, async_remove_state
 from .invitation_api import async_setup_invitations
 from .lighting_api import async_register_lighting_api
 from .managed_lighting import ManagedLightingManager
@@ -85,6 +87,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     await async_setup_doorbells(hass)
     async_setup_protect(hass)
     await async_setup_energy(hass)
+    await telemetry.async_setup(hass)
     await async_setup_shelly_api(hass)
     return True
 
@@ -149,7 +152,13 @@ async def _async_setup_air_entry(
         config_entry_id=entry.entry_id, **device_info(slug, entry.title)
     )
 
-    await hass.config_entries.async_forward_entry_setups(entry, AIR_PLATFORMS)
+    runtime.intelligence = AirIntelligence(hass, entry, runtime)
+    try:
+        await runtime.intelligence.async_start()
+        await hass.config_entries.async_forward_entry_setups(entry, AIR_PLATFORMS)
+    except BaseException:
+        await _close_air(hass, runtime)
+        raise
     _async_register_services(hass)
     return True
 
@@ -182,10 +191,17 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     unloaded = await hass.config_entries.async_unload_platforms(entry, AIR_PLATFORMS)
     if unloaded:
-        async_stop_alarm_issues(hass, runtime)
-        await async_stop_controller_time_sync(runtime)
-        await runtime.client.async_close()
+        await _close_air(hass, runtime)
     return unloaded
+
+
+async def _close_air(hass, runtime):
+    async_stop_alarm_issues(hass, runtime)
+    await async_stop_controller_time_sync(runtime)
+    try:
+        await runtime.intelligence.async_close()
+    finally:
+        await runtime.client.async_close()
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -194,6 +210,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         manager = ManagedLightingManager(hass, entry)
         await manager.async_load()
         await manager.async_remove()
+    elif entry.data.get(CONF_ENTRY_KIND, ENTRY_KIND_AIR) == ENTRY_KIND_AIR:
+        await telemetry.async_remove_telemetry(hass, entry)
+        await async_remove_state(hass, entry)
 
 
 def _async_register_services(hass: HomeAssistant) -> None:

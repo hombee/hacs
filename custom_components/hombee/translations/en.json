@@ -282,7 +282,39 @@
       },
       "air": {
         "title": "Hombee Air",
+        "description": "The Hombee Air Intelligence device switch enables local control and sends measurement, energy and decision history to Hombee. Sensors are optional. Leave meters blank to detect them on the Air device.",
         "data": {
+          "direct_outputs": "Direct control (verify PLC interlock priority and automatic mode at 101 first)",
+          "air_diffuser_entity": "Diffuser command (%), verify PLC interlocks first",
+          "aux_reg_1_entity": "AUX 1 (%), verify role and PLC interlocks",
+          "aux_reg_2_entity": "AUX 2 (%), verify role and PLC interlocks",
+          "aux_reg_3_entity": "AUX 3 (%), verify role and PLC interlocks",
+          "aux_reg_4_entity": "AUX 4 (%), verify role and PLC interlocks",
+          "aux_reg_5_entity": "AUX 5 (%), verify role and PLC interlocks",
+          "aux_reg_6_entity": "AUX 6 (%), verify role and PLC interlocks",
+          "comfort_band": "Temperature tolerance (±°C)",
+          "co2_target": "CO₂ target (ppm)",
+          "min_gear": "Verified minimum fan speed (1-3, defaults to program speed)",
+          "power_entity": "Combined or unit power",
+          "energy_entity": "Combined or unit energy",
+          "pump_power_entity": "Heat pump power (separate meter only)",
+          "pump_energy_entity": "Heat pump energy (separate meter only)",
+          "temperature_entity": "Indoor temperature (°C)",
+          "humidity_entity": "Indoor humidity (%)",
+          "co2_entity": "CO₂ concentration (ppm)",
+          "outdoor_humidity_entity": "Outdoor humidity (%)",
+          "defrost_entity": "Heat pump defrost (optional HA signal)",
+          "supply_flow_entity": "Supply flow instead of PLC reading (m³/h)",
+          "defrost_supply_target": "Minimum supply temperature during defrost (°C)",
+          "defrost_max_kw": "Allowed peak backup power (kW, default 0)",
+          "heater_1_kw": "Resistance heater 1 rated power (kW)",
+          "heater_2_kw": "Resistance heater 2 rated power (kW)",
+          "heater_3_kw": "Resistance heater 3 rated power (kW)",
+          "heater_4_kw": "Resistance heater 4 rated power (kW)",
+          "fresh_air_entity": "Measured outdoor air flow (m³/h)",
+          "occupied_entity": "Occupancy",
+          "window_entity": "Open window",
+          "price_entity": "Purchase price per kWh",
           "panel_diagnostics": "Read local Smart Controls diagnostics (HTTP, port 80)"
         }
       }
@@ -297,6 +329,25 @@
       "manage_in_hombee": "Manage this instance, subscription and cloud allowance in Hombee > Pro configuration. Select exposed devices in Home Assistant > Settings > Voice assistants.",
       "lighting_not_loaded": "Load Hombee managed lighting before editing its settings.",
       "no_lights": "No managed lamps are available."
+    }
+  },
+  "selector": {
+    "air_outputs": {
+      "options": {
+        "fans": "Supply and return fan speeds",
+        "heating_cooling": "Hydronic heating and cooling coil",
+        "heat_exchanger": "Heat recovery",
+        "humidifier": "Humidifier",
+        "mix_damper": "Mixing (higher = more outdoor air)",
+        "on_off_damper": "Isolation damper (100% = open)",
+        "cooler_1": "Cooler 1",
+        "cooler_2": "Cooler 2",
+        "cooler_3": "Cooler 3",
+        "cooler_4": "Cooler 4",
+        "heat_pump_1": "Heat pump 1",
+        "heat_pump_2": "Heat pump 2",
+        "heat_pump_3": "Heat pump 3"
+      }
     }
   },
   "entity": {
@@ -1457,6 +1508,50 @@
           "friday": "Friday",
           "saturday": "Saturday",
           "sunday": "Sunday"
+        }
+      },
+      "intelligence_coil_type": {
+        "name": "Reversible coil type",
+        "state": {
+          "unconfigured": "Unconfigured",
+          "air_to_air": "Air-to-air heat pump",
+          "air_to_water": "Air-to-water heat pump"
+        }
+      },
+      "intelligence_heater_1_type": {
+        "name": "Heater 1 type",
+        "state": {
+          "unconfigured": "Unconfigured",
+          "air_to_air": "Air-to-air heat pump",
+          "air_to_water": "Air-to-water heat pump",
+          "resistive": "Resistance heater"
+        }
+      },
+      "intelligence_heater_2_type": {
+        "name": "Heater 2 type",
+        "state": {
+          "unconfigured": "Unconfigured",
+          "air_to_air": "Air-to-air heat pump",
+          "air_to_water": "Air-to-water heat pump",
+          "resistive": "Resistance heater"
+        }
+      },
+      "intelligence_heater_3_type": {
+        "name": "Heater 3 type",
+        "state": {
+          "unconfigured": "Unconfigured",
+          "air_to_air": "Air-to-air heat pump",
+          "air_to_water": "Air-to-water heat pump",
+          "resistive": "Resistance heater"
+        }
+      },
+      "intelligence_heater_4_type": {
+        "name": "Heater 4 type",
+        "state": {
+          "unconfigured": "Unconfigured",
+          "air_to_air": "Air-to-air heat pump",
+          "air_to_water": "Air-to-water heat pump",
+          "resistive": "Resistance heater"
         }
       },
       "lighting_activity": {
@@ -2885,6 +2980,18 @@
           "off": "Off",
           "on": "On"
         }
+      },
+      "intelligence_heater_1": {
+        "name": "Allow Intelligence to adjust heater 1"
+      },
+      "intelligence_heater_2": {
+        "name": "Allow Intelligence to adjust heater 2"
+      },
+      "intelligence_heater_3": {
+        "name": "Allow Intelligence to adjust heater 3"
+      },
+      "intelligence_heater_4": {
+        "name": "Allow Intelligence to adjust heater 4"
       },
       "circadian_lighting": {
         "name": "Circadian lighting"

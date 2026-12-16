@@ -8,14 +8,15 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .brightness import ACTIVITIES, DEFAULT_PROFILE
 from .catalog_translations import OPTION_STATE_KEYS
 from .const import DOMAIN, LIGHTING_UPDATED
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
-from .entity import HombeeAirRegisterEntity, is_writable
+from .entity import HombeeAirRegisterEntity, device_info, is_writable
+from .intelligence.defrost import TYPE_OPTIONS
 from .managed_lighting import ManagedLightingManager
 from .registers import REGISTERS, HombeeAirRegister
 
@@ -50,11 +51,43 @@ async def async_setup_entry(
         )
         add_rooms()
         return
+    async_add_entities(AirHeaterType(runtime, entry.title, key) for key in TYPE_OPTIONS)
     async_add_entities(
         HombeeAirSelect(runtime, register, entry.title)
         for register in REGISTERS
         if is_writable(register) and not register.is_binary and register.options
     )
+
+
+class AirHeaterType(SelectEntity):
+    """Classify a heat source without changing PLC hardware settings."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:heat-pump"
+
+    def __init__(self, runtime, title, key):
+        self.control = runtime.intelligence
+        self.key = key
+        self._attr_device_info = device_info(runtime.slug, title)
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_{key}"
+        self._attr_options = list(TYPE_OPTIONS[key])
+
+    async def async_added_to_hass(self):
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self.control.signal, self.async_write_ha_state
+            )
+        )
+
+    @property
+    def current_option(self):
+        return self.control.heater_types.get(self.key, "unconfigured")
+
+    async def async_select_option(self, option):
+        await self.control.async_set_heater_type(self.key, option)
 
 
 class HombeeAirSelect(HombeeAirRegisterEntity, SelectEntity):

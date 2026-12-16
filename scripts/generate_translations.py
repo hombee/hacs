@@ -100,6 +100,35 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
             entities[platform][f"panel_{point.key}"] = {
                 "name": point.polish if language == "pl" else point.english
             }
+    pl = language == "pl"
+    pumps = {
+        "unconfigured": "Nie ustawiono" if pl else "Unconfigured",
+        "air_to_air": (
+            "Pompa ciepła powietrze-powietrze" if pl else "Air-to-air heat pump"
+        ),
+        "air_to_water": (
+            "Pompa ciepła powietrze-woda" if pl else "Air-to-water heat pump"
+        ),
+    }
+    entities["select"]["intelligence_coil_type"] = {
+        "name": "Typ chłodnico-nagrzewnicy" if pl else "Reversible coil type",
+        "state": pumps,
+    }
+    for n in range(1, 5):
+        entities["select"][f"intelligence_heater_{n}_type"] = {
+            "name": f"Typ nagrzewnicy {n}" if pl else f"Heater {n} type",
+            "state": {
+                **pumps,
+                "resistive": "Nagrzewnica oporowa" if pl else "Resistance heater",
+            },
+        }
+        entities["switch"][f"intelligence_heater_{n}"] = {
+            "name": (
+                f"Zezwól Intelligence na regulację nagrzewnicy {n}"
+                if language == "pl"
+                else f"Allow Intelligence to adjust heater {n}"
+            )
+        }
     return entities
 
 
@@ -131,14 +160,166 @@ def _with_generated_sections(
         updated["entity"].setdefault(platform, {}).update(entries)
     # Lighting owns its translations. Keep the other features' option flows.
     options = updated.setdefault("options", {})
+    pl = language == "pl"
+    updated.setdefault("selector", {})["air_outputs"] = {
+        "options": {
+            "fans": (
+                "Nawiew i wywiew (prędkość)" if pl else "Supply and return fan speeds"
+            ),
+            "heating_cooling": (
+                "Wodna chłodnico-nagrzewnica"
+                if pl
+                else "Hydronic heating and cooling coil"
+            ),
+            "heat_exchanger": "Odzysk ciepła" if pl else "Heat recovery",
+            "humidifier": "Nawilżacz" if pl else "Humidifier",
+            "mix_damper": (
+                "Mieszanie (więcej = więcej świeżego powietrza)"
+                if pl
+                else "Mixing (higher = more outdoor air)"
+            ),
+            "on_off_damper": (
+                "Przepustnica odcinająca (100% = otwarta)"
+                if pl
+                else "Isolation damper (100% = open)"
+            ),
+            **{
+                f"cooler_{i}": f"Chłodnica {i}" if pl else f"Cooler {i}"
+                for i in range(1, 5)
+            },
+            **{
+                f"heat_pump_{i}": f"Pompa ciepła {i}" if pl else f"Heat pump {i}"
+                for i in range(1, 4)
+            },
+        }
+    }
     options.setdefault("step", {})["air"] = {
         "title": "Hombee Air",
+        "description": (
+            "Przełącznik Hombee Air Intelligence na urządzeniu włącza lokalne "
+            "sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji "
+            "do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, "
+            "aby wykryć je na urządzeniu centrali."
+            if language == "pl"
+            else "The Hombee Air Intelligence device switch enables local control and "
+            "sends measurement, energy and decision history to Hombee. Sensors "
+            "are optional. Leave meters blank to detect them on the Air device."
+        ),
         "data": {
+            "direct_outputs": (
+                "Sterowanie bezpośrednie (tylko po potwierdzeniu pierwszeństwa "
+                "zabezpieczeń PLC i powrotu do automatu przy 101)"
+                if pl
+                else "Direct control (verify PLC interlock priority "
+                "and automatic mode at 101 first)"
+            ),
+            "air_diffuser_entity": (
+                "Sterowanie nawiewnikiem (%), tylko po weryfikacji zabezpieczeń PLC"
+                if pl
+                else "Diffuser command (%), verify PLC interlocks first"
+            ),
+            **{
+                f"aux_reg_{i}_entity": (
+                    f"AUX {i} (%), sprawdź funkcję i zabezpieczenia PLC"
+                    if pl
+                    else f"AUX {i} (%), verify role and PLC interlocks"
+                )
+                for i in range(1, 7)
+            },
+            "comfort_band": (
+                "Tolerancja temperatury (±°C)"
+                if language == "pl"
+                else "Temperature tolerance (±°C)"
+            ),
+            "co2_target": ("Cel CO₂ (ppm)" if language == "pl" else "CO₂ target (ppm)"),
+            "min_gear": (
+                "Zweryfikowany minimalny bieg wentylacji (1-3, domyślnie bieg programu)"
+                if language == "pl"
+                else "Verified minimum fan speed (1-3, defaults to program speed)"
+            ),
+            "power_entity": (
+                "Moc wspólna lub centrali"
+                if language == "pl"
+                else "Combined or unit power"
+            ),
+            "energy_entity": (
+                "Energia wspólna lub centrali"
+                if language == "pl"
+                else "Combined or unit energy"
+            ),
+            "pump_power_entity": (
+                "Moc pompy (tylko osobny pomiar)"
+                if language == "pl"
+                else "Heat pump power (separate meter only)"
+            ),
+            "pump_energy_entity": (
+                "Energia pompy (tylko osobny pomiar)"
+                if language == "pl"
+                else "Heat pump energy (separate meter only)"
+            ),
+            "temperature_entity": (
+                "Temperatura w domu (°C)"
+                if language == "pl"
+                else "Indoor temperature (°C)"
+            ),
+            "humidity_entity": (
+                "Wilgotność w domu (%)" if language == "pl" else "Indoor humidity (%)"
+            ),
+            "co2_entity": (
+                "Stężenie CO₂ (ppm)" if language == "pl" else "CO₂ concentration (ppm)"
+            ),
+            "outdoor_humidity_entity": (
+                "Wilgotność na zewnątrz (%)"
+                if language == "pl"
+                else "Outdoor humidity (%)"
+            ),
+            "defrost_entity": (
+                "Odszranianie pompy (opcjonalny sygnał z HA)"
+                if language == "pl"
+                else "Heat pump defrost (optional HA signal)"
+            ),
+            "supply_flow_entity": (
+                "Przepływ nawiewu zamiast odczytu PLC (m³/h)"
+                if language == "pl"
+                else "Supply flow instead of PLC reading (m³/h)"
+            ),
+            "defrost_supply_target": (
+                "Minimalna temperatura nawiewu podczas odszraniania (°C)"
+                if language == "pl"
+                else "Minimum supply temperature during defrost (°C)"
+            ),
+            "defrost_max_kw": (
+                "Dopuszczalna moc szczytowa dogrzewania (kW, domyślnie 0)"
+                if language == "pl"
+                else "Allowed peak backup power (kW, default 0)"
+            ),
+            **{
+                f"heater_{n}_kw": (
+                    f"Moc znamionowa nagrzewnicy oporowej {n} (kW)"
+                    if language == "pl"
+                    else f"Resistance heater {n} rated power (kW)"
+                )
+                for n in range(1, 5)
+            },
+            "fresh_air_entity": (
+                "Zmierzony przepływ świeżego powietrza (m³/h)"
+                if language == "pl"
+                else "Measured outdoor air flow (m³/h)"
+            ),
+            "occupied_entity": (
+                "Obecność domowników" if language == "pl" else "Occupancy"
+            ),
+            "window_entity": ("Otwarte okno" if language == "pl" else "Open window"),
+            "price_entity": (
+                "Cena zakupu energii za kWh"
+                if language == "pl"
+                else "Purchase price per kWh"
+            ),
             "panel_diagnostics": (
                 "Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)"
                 if language == "pl"
                 else "Read local Smart Controls diagnostics (HTTP, port 80)"
-            )
+            ),
         },
     }
     for section, labels in lighting["options"].items():
@@ -146,7 +327,7 @@ def _with_generated_sections(
     updated.setdefault("services", {}).update(lighting["services"])
     return {
         key: updated[key]
-        for key in ("config", "options", "entity", "issues", "services")
+        for key in ("config", "options", "selector", "entity", "issues", "services")
         if key in updated
     }
 

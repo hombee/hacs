@@ -1,12 +1,13 @@
 """Bound multi-step conversation transport by the reserved turn's expiry."""
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.hombee.assist_client import HombeeAssistClient, _Turn
+from custom_components.hombee.backend import Reply
 
 
 def _client(hass):
@@ -37,36 +38,27 @@ async def test_transport_deadlines_follow_turn_lifetime_only_for_conversation(
     hass, stage, remaining, expected
 ):
     client = _client(hass)
-    response = SimpleNamespace(status=200, json=AsyncMock(return_value={"ok": True}))
-    session = MagicMock()
-    session.post.return_value.__aenter__ = AsyncMock(return_value=response)
+    request = AsyncMock(return_value=Reply(200, {"ok": True}))
     with (
         patch("custom_components.hombee.assist_client.time", return_value=1000),
-        patch(
-            "custom_components.hombee.assist_client.async_get_clientsession",
-            return_value=session,
-        ),
+        patch("custom_components.hombee.backend.Endpoint.request", new=request),
     ):
         assert await client._send(
             stage, {}, "request-1", turn=_Turn("turn-1", expires_at=1000 + remaining)
         ) == {"ok": True}
-    session.post.assert_called_once()
-    timeout = session.post.call_args.kwargs["timeout"]
-    assert timeout.total == expected
-    if stage == "conversation":
-        assert timeout.ceil_threshold == float("inf")
+    request.assert_awaited_once()
+    assert request.await_args.kwargs["deadline_seconds"] == expected
+    assert request.await_args.kwargs["request_id"] == "request-1"
+    assert request.await_args.kwargs["turn"] == "turn-1"
 
 
 @pytest.mark.parametrize("remaining", [0, -1])
 async def test_expired_conversation_never_opens_transport(hass, remaining):
     client = _client(hass)
-    session = MagicMock()
+    request = AsyncMock()
     with (
         patch("custom_components.hombee.assist_client.time", return_value=1000),
-        patch(
-            "custom_components.hombee.assist_client.async_get_clientsession",
-            return_value=session,
-        ),
+        patch("custom_components.hombee.backend.Endpoint.request", new=request),
         pytest.raises(HomeAssistantError),
     ):
         await client._send(
@@ -75,26 +67,22 @@ async def test_expired_conversation_never_opens_transport(hass, remaining):
             "request-1",
             turn=_Turn("turn-1", expires_at=1000 + remaining),
         )
-    session.post.assert_not_called()
+    request.assert_not_awaited()
     assert client.diagnostic["code"] == "turn_expired"
 
 
 async def test_conversation_transport_timeout_releases_turn_without_retry(hass):
     client = _client(hass)
-    session = MagicMock()
-    session.post.return_value.__aenter__ = AsyncMock(side_effect=TimeoutError)
+    request = AsyncMock(side_effect=TimeoutError)
     with (
         patch("custom_components.hombee.assist_client.time", return_value=1000),
-        patch(
-            "custom_components.hombee.assist_client.async_get_clientsession",
-            return_value=session,
-        ),
+        patch("custom_components.hombee.backend.Endpoint.request", new=request),
         patch.object(client, "_begin", return_value=_Turn("turn-1", expires_at=1200)),
         patch.object(client, "finish", new=AsyncMock()) as finish,
         pytest.raises(HomeAssistantError),
     ):
         await client.request("conversation", {"messages": []})
-    session.post.assert_called_once()
+    request.assert_awaited_once()
     finish.assert_awaited_once()
 
 

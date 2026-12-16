@@ -49,9 +49,31 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     english = _load_translation(COMPONENT_PATH / "translations/en.json")
     polish = _load_translation(COMPONENT_PATH / "translations/pl.json")
 
-    expected = len(REGISTERS) + len(PANEL_SENSORS) + len(PANEL_FLAGS) + 4
+    permissions = {f"intelligence_heater_{n}" for n in range(1, 5)}
+    expected = (
+        len(REGISTERS)
+        + len(PANEL_SENSORS)
+        + len(PANEL_FLAGS)
+        + 4
+        + len(permissions)
+        + 5
+    )
     for translation in (strings, english, polish):
         assert _entity_count(translation) == expected
+        selects = translation["entity"]["select"]
+        pumps = {"unconfigured", "air_to_air", "air_to_water"}
+        assert set(selects["intelligence_coil_type"]["state"]) == pumps
+        for key in permissions:
+            assert set(selects[key + "_type"]["state"]) == pumps | {"resistive"}
+        switches = translation["entity"]["switch"]
+        assert permissions <= switches.keys()
+        for key in permissions:
+            n = key[-1]
+            assert switches[key]["name"] == (
+                f"Zezwól Intelligence na regulację nagrzewnicy {n}"
+                if translation is polish
+                else f"Allow Intelligence to adjust heater {n}"
+            )
         for platform, points in (
             ("sensor", PANEL_SENSORS),
             ("binary_sensor", PANEL_FLAGS),
