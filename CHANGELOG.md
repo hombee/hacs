@@ -1,3 +1,9 @@
+## [2.18.0](https://github.com/hombee/hacs/compare/v2.17.1...v2.18.0) (2026-12-16)
+
+### Features
+
+* **air:** follow controller lead sensors and add optional panel diagnostics ([0dcda7b](https://github.com/hombee/hacs/commit/0dcda7bbb779f3f0e7c015bc5af2a4b9b8292551))
+
 ## [2.17.1](https://github.com/hombee/hacs/compare/v2.17.0...v2.17.1) (2026-12-14)
 
 ### Bug Fixes
