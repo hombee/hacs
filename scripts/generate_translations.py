@@ -8,6 +8,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from custom_components.hombee.air_panel import PANEL_FLAGS, PANEL_SENSORS  # noqa: E402
 from custom_components.hombee.catalog_translations import (  # noqa: E402
     OPTION_STATE_KEYS,
     POLISH_ENTITY_NAMES,
@@ -94,6 +95,11 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
             name,
             option_states,
         )
+    for platform, points in (("sensor", PANEL_SENSORS), ("binary_sensor", PANEL_FLAGS)):
+        for point in points:
+            entities[platform][f"panel_{point.key}"] = {
+                "name": point.polish if language == "pl" else point.english
+            }
     return entities
 
 
@@ -125,6 +131,16 @@ def _with_generated_sections(
         updated["entity"].setdefault(platform, {}).update(entries)
     # Lighting owns its translations. Keep the other features' option flows.
     options = updated.setdefault("options", {})
+    options.setdefault("step", {})["air"] = {
+        "title": "Hombee Air",
+        "data": {
+            "panel_diagnostics": (
+                "Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)"
+                if language == "pl"
+                else "Read local Smart Controls diagnostics (HTTP, port 80)"
+            )
+        },
+    }
     for section, labels in lighting["options"].items():
         options.setdefault(section, {}).update(labels)
     updated.setdefault("services", {}).update(lighting["services"])

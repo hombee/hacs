@@ -279,6 +279,12 @@
           "add_another": "Dodaj kolejne urządzenie",
           "confirm_control": "Potwierdzam te przypisania i zezwalam na lokalne sterowanie przez Autopilot"
         }
+      },
+      "air": {
+        "title": "Hombee Air",
+        "data": {
+          "panel_diagnostics": "Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)"
+        }
       }
     },
     "error": {
@@ -534,7 +540,7 @@
         "name": "Aktualne wysterowanie nagrzewnico/chłodnicy"
       },
       "temp_to_regulation": {
-        "name": "Temp to regulation"
+        "name": "Aktualna temperatura do regulacji"
       },
       "hum_to_regulation": {
         "name": "Aktualna wilgotność do regulacji"
@@ -574,6 +580,33 @@
       },
       "work_counter3_work_hrs": {
         "name": "Work counter3 work hrs"
+      },
+      "panel_supply_fan_output": {
+        "name": "Wyjście wentylatora nawiewu"
+      },
+      "panel_return_fan_output": {
+        "name": "Wyjście wentylatora wywiewu"
+      },
+      "panel_heat_recovery_output": {
+        "name": "Wyjście odzysku ciepła"
+      },
+      "panel_mix_damper_output": {
+        "name": "Wyjście przepustnicy mieszającej"
+      },
+      "panel_heater_output": {
+        "name": "Wyjście nagrzewnicy 1"
+      },
+      "panel_humidifier_output": {
+        "name": "Wyjście nawilżacza"
+      },
+      "panel_free_input_1": {
+        "name": "Wejście czujnika dodatkowego 1"
+      },
+      "panel_free_input_2": {
+        "name": "Wejście czujnika dodatkowego 2"
+      },
+      "panel_free_input_3": {
+        "name": "Wejście czujnika dodatkowego 3"
       }
     },
     "number": {
@@ -2605,6 +2638,87 @@
       },
       "do_mix_damp3_thr_val": {
         "name": "Wyjscie sterujące 3 progu komory mieszania"
+      },
+      "panel_heat_pump_alarm": {
+        "name": "Alarm pompy ciepła ON/OFF"
+      },
+      "panel_heat_pump_high_pressure": {
+        "name": "Alarm wysokiego ciśnienia pompy ciepła"
+      },
+      "panel_heat_pump_low_pressure_1": {
+        "name": "Alarm niskiego ciśnienia pompy ciepła SP1"
+      },
+      "panel_heat_pump_low_pressure_2": {
+        "name": "Alarm niskiego ciśnienia pompy ciepła SP2"
+      },
+      "panel_uv_alarm": {
+        "name": "Alarm lampy UV z panelu"
+      },
+      "panel_room_temperature_enabled": {
+        "name": "Włączony czujnik temperatury pomieszczenia"
+      },
+      "panel_room_humidity_enabled": {
+        "name": "Włączony czujnik wilgotności pomieszczenia"
+      },
+      "panel_co2_enabled": {
+        "name": "Włączony czujnik CO₂"
+      },
+      "panel_work_permit": {
+        "name": "Zezwolenie na pracę centrali"
+      },
+      "panel_humidity_control": {
+        "name": "Włączona regulacja wilgotności"
+      },
+      "panel_dehumidification_control": {
+        "name": "Włączona regulacja osuszania"
+      },
+      "panel_supply_pressure_switch": {
+        "name": "Wejście presostatu nawiewu"
+      },
+      "panel_return_pressure_switch": {
+        "name": "Wejście presostatu wywiewu"
+      },
+      "panel_frost_thermostat": {
+        "name": "Wejście termostatu przeciwzamrożeniowego"
+      },
+      "panel_heater_overload": {
+        "name": "Wejście przegrzania nagrzewnicy"
+      },
+      "panel_cooler_alarm": {
+        "name": "Wejście alarmu agregatu 1"
+      },
+      "panel_fire_alarm": {
+        "name": "Wejście alarmu pożarowego"
+      },
+      "panel_supply_filter_1": {
+        "name": "Wejście filtra nawiewu 1"
+      },
+      "panel_supply_filter_2": {
+        "name": "Wejście filtra nawiewu 2"
+      },
+      "panel_return_filter_1": {
+        "name": "Wejście filtra wywiewu 1"
+      },
+      "panel_return_filter_2": {
+        "name": "Wejście filtra wywiewu 2"
+      },
+      "panel_hepa_filter_1": {
+        "name": "Wejście filtra HEPA 1"
+      },
+      "panel_hepa_filter_2": {
+        "name": "Wejście filtra HEPA 2"
+      },
+      "panel_hepa_filter_3": {
+        "name": "Wejście filtra HEPA 3"
+      },
+      "panel_hepa_filter_4": {
+        "name": "Wejście filtra HEPA 4"
+      },
+      "panel_hepa_filter_5": {
+        "name": "Wejście filtra HEPA 5"
+      },
+      "panel_hepa_filter_6": {
+        "name": "Wejście filtra HEPA 6"
       }
     },
     "switch": {

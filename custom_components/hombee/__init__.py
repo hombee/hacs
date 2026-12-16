@@ -129,10 +129,17 @@ async def _async_setup_air_entry(
     client = HombeeAirModbusClient(
         entry.data[CONF_HOST], entry.data.get(CONF_PORT, DEFAULT_PORT)
     )
-    await client.async_connect()
     runtime = create_runtime(hass, entry, slug, client)
-    await runtime.fast.async_config_entry_first_refresh()
-    await runtime.slow.async_config_entry_first_refresh()
+    try:
+        # The first paced read connects. Let HA retry setup on network errors.
+        await runtime.fast.async_config_entry_first_refresh()
+        await runtime.slow.async_config_entry_first_refresh()
+        if runtime.panel is not None:
+            # Optional HTTP diagnostics must never gate Modbus availability.
+            await runtime.panel.async_refresh()
+    except BaseException:
+        await client.async_close()
+        raise
     entry.runtime_data = runtime
     async_start_controller_time_sync(hass, runtime)
     async_start_alarm_issues(hass, runtime, entry.title)

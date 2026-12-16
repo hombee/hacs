@@ -279,6 +279,12 @@
           "add_another": "Add another device",
           "confirm_control": "I confirm these mappings and allow local Autopilot control"
         }
+      },
+      "air": {
+        "title": "Hombee Air",
+        "data": {
+          "panel_diagnostics": "Read local Smart Controls diagnostics (HTTP, port 80)"
+        }
       }
     },
     "error": {
@@ -574,6 +580,33 @@
       },
       "work_counter3_work_hrs": {
         "name": "Work counter3 work hrs"
+      },
+      "panel_supply_fan_output": {
+        "name": "Supply fan output"
+      },
+      "panel_return_fan_output": {
+        "name": "Return fan output"
+      },
+      "panel_heat_recovery_output": {
+        "name": "Heat recovery output"
+      },
+      "panel_mix_damper_output": {
+        "name": "Mixing damper output"
+      },
+      "panel_heater_output": {
+        "name": "Heater 1 output"
+      },
+      "panel_humidifier_output": {
+        "name": "Humidifier output"
+      },
+      "panel_free_input_1": {
+        "name": "Additional sensor 1 input"
+      },
+      "panel_free_input_2": {
+        "name": "Additional sensor 2 input"
+      },
+      "panel_free_input_3": {
+        "name": "Additional sensor 3 input"
       }
     },
     "number": {
@@ -2605,6 +2638,87 @@
       },
       "do_mix_damp3_thr_val": {
         "name": "DO mix damp3 thr"
+      },
+      "panel_heat_pump_alarm": {
+        "name": "On/off heat pump alarm"
+      },
+      "panel_heat_pump_high_pressure": {
+        "name": "Heat pump high pressure alarm"
+      },
+      "panel_heat_pump_low_pressure_1": {
+        "name": "Heat pump low pressure alarm SP1"
+      },
+      "panel_heat_pump_low_pressure_2": {
+        "name": "Heat pump low pressure alarm SP2"
+      },
+      "panel_uv_alarm": {
+        "name": "UV lamp alarm input"
+      },
+      "panel_room_temperature_enabled": {
+        "name": "Room temperature sensor enabled"
+      },
+      "panel_room_humidity_enabled": {
+        "name": "Room humidity sensor enabled"
+      },
+      "panel_co2_enabled": {
+        "name": "CO₂ sensor enabled"
+      },
+      "panel_work_permit": {
+        "name": "Unit operation permitted"
+      },
+      "panel_humidity_control": {
+        "name": "Humidity control enabled"
+      },
+      "panel_dehumidification_control": {
+        "name": "Dehumidification control enabled"
+      },
+      "panel_supply_pressure_switch": {
+        "name": "Supply fan pressure switch input"
+      },
+      "panel_return_pressure_switch": {
+        "name": "Return fan pressure switch input"
+      },
+      "panel_frost_thermostat": {
+        "name": "Frost thermostat input"
+      },
+      "panel_heater_overload": {
+        "name": "Heater overload input"
+      },
+      "panel_cooler_alarm": {
+        "name": "Cooler 1 alarm input"
+      },
+      "panel_fire_alarm": {
+        "name": "Fire alarm input"
+      },
+      "panel_supply_filter_1": {
+        "name": "Supply filter 1 input"
+      },
+      "panel_supply_filter_2": {
+        "name": "Supply filter 2 input"
+      },
+      "panel_return_filter_1": {
+        "name": "Return filter 1 input"
+      },
+      "panel_return_filter_2": {
+        "name": "Return filter 2 input"
+      },
+      "panel_hepa_filter_1": {
+        "name": "HEPA filter 1 input"
+      },
+      "panel_hepa_filter_2": {
+        "name": "HEPA filter 2 input"
+      },
+      "panel_hepa_filter_3": {
+        "name": "HEPA filter 3 input"
+      },
+      "panel_hepa_filter_4": {
+        "name": "HEPA filter 4 input"
+      },
+      "panel_hepa_filter_5": {
+        "name": "HEPA filter 5 input"
+      },
+      "panel_hepa_filter_6": {
+        "name": "HEPA filter 6 input"
       }
     },
     "switch": {

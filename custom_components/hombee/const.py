@@ -10,6 +10,7 @@ DOMAIN = "hombee"
 LIGHTING_UPDATED = f"{DOMAIN}_lighting_updated"
 
 CONF_INSTALLATION_ID = "installation_id"
+CONF_PANEL_DIAGNOSTICS = "panel_diagnostics"
 CONF_ENTRY_KIND = "entry_kind"
 ENTRY_KIND_AUTOPILOT = "autopilot"
 

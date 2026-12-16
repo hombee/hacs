@@ -701,7 +701,7 @@ POLISH_ENTITY_NAMES: dict[str, str] = {
     "supply_humidity": "Wilgotność nawiewu",
     "supply_pressure_deadband": "Strefa martwa regulatora ciśnienia nawiewu",
     "supply_temperature": "Temperatura nawiewu",
-    "temp_to_regulation": "Temp to regulation",
+    "temp_to_regulation": "Aktualna temperatura do regulacji",
     "temperature_heat_deadband": "Strefa martwa regulatora temperatury - grzanie",
     "temperature_heat_pid_kp": "Wzmocnienie regulatora temperatury - grzanie",
     "temperature_heat_pid_td": "Czas różniczkowania regulatora temperatury - grzanie",

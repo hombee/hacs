@@ -10,6 +10,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
@@ -19,6 +20,7 @@ from .autopilot.config_flow import CapabilitySteps, HombeeAutopilotOptions
 from .const import (
     CONF_ENTRY_KIND,
     CONF_INSTALLATION_ID,
+    CONF_PANEL_DIAGNOSTICS,
     DEFAULT_PORT,
     DOMAIN,
     ENTRY_KIND_AIR,
@@ -65,6 +67,8 @@ class HombeeConfigFlow(CapabilitySteps, ConfigFlow, domain=DOMAIN):
             return HombeeAutopilotOptions()
         if config_entry.data.get(CONF_ENTRY_KIND) == ASSIST_ENTRY_KIND:
             return HombeeAssistOptionsFlow()
+        if config_entry.data.get(CONF_ENTRY_KIND, ENTRY_KIND_AIR) == ENTRY_KIND_AIR:
+            return HombeeAirOptionsFlow()
         return HombeeLightingOptionsFlow()
 
     async def async_step_user(
@@ -138,6 +142,26 @@ class HombeeConfigFlow(CapabilitySteps, ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title="Hombee managed lighting",
             data={CONF_ENTRY_KIND: ENTRY_KIND_MANAGED_LIGHTING},
+        )
+
+
+class HombeeAirOptionsFlow(OptionsFlowWithReload):
+    """Enable optional local Smart Controls diagnostics per controller."""
+
+    async def async_step_init(self, user_input=None) -> ConfigFlowResult:
+        return await self.async_step_air(user_input)
+
+    async def async_step_air(self, user_input=None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                title="", data={**self.config_entry.options, **user_input}
+            )
+        enabled = self.config_entry.options.get(CONF_PANEL_DIAGNOSTICS, False)
+        return self.async_show_form(
+            step_id="air",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_PANEL_DIAGNOSTICS, default=enabled): bool}
+            ),
         )
 
 

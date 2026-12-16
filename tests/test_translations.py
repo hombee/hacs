@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.icon import async_get_icons
 from homeassistant.helpers.translation import async_get_translations
 
+from custom_components.hombee.air_panel import PANEL_FLAGS, PANEL_SENSORS
 from custom_components.hombee.catalog_translations import (
     OPTION_STATE_KEYS,
     POLISH_ENTITY_NAMES,
@@ -48,9 +49,19 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     english = _load_translation(COMPONENT_PATH / "translations/en.json")
     polish = _load_translation(COMPONENT_PATH / "translations/pl.json")
 
-    assert _entity_count(strings) == len(REGISTERS) + 4
-    assert _entity_count(english) == len(REGISTERS) + 4
-    assert _entity_count(polish) == len(REGISTERS) + 4
+    expected = len(REGISTERS) + len(PANEL_SENSORS) + len(PANEL_FLAGS) + 4
+    for translation in (strings, english, polish):
+        assert _entity_count(translation) == expected
+        for platform, points in (
+            ("sensor", PANEL_SENSORS),
+            ("binary_sensor", PANEL_FLAGS),
+        ):
+            for point in points:
+                name = point.polish if translation is polish else point.english
+                assert (
+                    translation["entity"][platform][f"panel_{point.key}"]["name"]
+                    == name
+                )
     assert set(POLISH_ENTITY_NAMES) == {register.key for register in REGISTERS}
 
     for register in REGISTERS:
