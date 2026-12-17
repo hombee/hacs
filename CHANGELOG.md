@@ -1,3 +1,9 @@
+## [2.23.0](https://github.com/hombee/hacs/compare/v2.22.1...v2.23.0) (2026-12-17)
+
+### Features
+
+* **air:** coordinate quarter-hour HVAC demand with Autopilot ([424b484](https://github.com/hombee/hacs/commit/424b484dc3885935e5191953bac78f82f6844b09))
+
 ## [2.22.1](https://github.com/hombee/hacs/compare/v2.22.0...v2.22.1) (2026-12-17)
 
 ### Bug Fixes
