@@ -100,3 +100,34 @@ def test_measured_airflows_set_both_sides_of_the_balance():
     assert decision.fresh == 120
     calibrated.update(fresh_air_m3h=0)
     assert live_mix(calibrated, PLAN).fresh == 0
+
+
+@pytest.mark.parametrize("kind", ["air_to_air", "air_to_water"])
+def test_dispatch_price_and_headroom_shift_first_hour_without_co2(kind):
+    def projection(price, limit):
+        inputs = commissioned(
+            coil_type=kind,
+            autopilot={"site_id": 3},
+            now=18000,
+            co2=None,
+            forecast=[
+                {
+                    "start": 18000 + 900 * i,
+                    "price": 1.6,
+                    "marginal_price": price if i < 4 else 0.6,
+                    "storage_kw": 5,
+                    "headroom_kw": limit if i < 4 else 6,
+                    "outdoor_temperature": -6 + i / 10,
+                }
+                for i in range(96)
+            ],
+        )
+        decision, _ = decide(inputs, {})
+        rows = decision["flexibility"]
+        assert all(1.15 <= row["cop"] <= 6 for row in rows)
+        assert any(row["maxKw"] > row["minKw"] for row in rows)
+        return sum(row["plannedKw"] for row in rows[:4]) / 4
+
+    cheap = projection(0, 6)
+    assert projection(1.6, 6) < cheap
+    assert projection(0, 0.2) < cheap

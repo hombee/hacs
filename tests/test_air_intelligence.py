@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from time import time
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from autopilot.ha_autopilot_support import SimulatedPort, action, climate, plan
-from homeassistant.core import Context
+from homeassistant.core import Context, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from test_climate import _setup_mock_client
@@ -533,3 +533,109 @@ async def test_invalid_plan_never_reaches_an_output(hass, unit, changes):
     ):
         await _switch(hass, True)
     assert control.status == "error" and not client.writes
+
+
+async def test_same_site_plan_replans_only_on_material_changes(hass, unit, ws_gateway):
+    client, control = unit
+    runtime = hass.data["hombee_linked_autopilot"]
+    url = f"wss://hombee.app/api/energy/local/instances/{runtime.instance}/ws"
+    action = "linked-autopilot"
+    body = _live_forecast()
+    for slot in body["plan"]["slots"]:
+        slot.update(
+            headroomKw=4, storageKw=1.5, marginalPrice=0.15, surplusKw=0, curtailedKw=0
+        )
+    ws_gateway.reply(url, action, body=body)
+    await runtime.refresh()
+    await _switch(hass, True)
+    await _settle(hass, client, control)
+    with patch.object(control, "solve", wraps=control.solve) as solve:
+        body["plan"]["planId"] += 1
+        body["plan"]["expiresAtMs"] += 1000
+        ws_gateway.reply(url, action, body=body)
+        await runtime.refresh()
+        await hass.async_block_till_done()
+        solve.assert_not_awaited()
+        payload = ws_gateway.calls[-1]["payload"]
+        assert payload["siteId"] == body["siteId"]
+        assert len(payload["offers"][0]) == 96
+        assert payload["offers"][0][0]["startMs"] == body["plan"]["slots"][0]["startMs"]
+        body["plan"]["slots"][0]["marginalPrice"] = 0.95
+        ws_gateway.reply(url, action, body=body)
+        await runtime.refresh()
+        await hass.async_block_till_done()
+        solve.assert_awaited_once()
+        assert control.last_decision["diagnostics"]["marginal_price"] == 0.95
+        assert control.last_decision["diagnostics"]["forecast_slots"] == 96
+    await _switch(hass, False)
+    assert runtime.payload() == {}
+
+
+async def test_changed_during_solve_rejects_stale_result(hass, unit):
+    _, control = unit
+    runtime = hass.data["hombee_linked_autopilot"]
+    body = _live_forecast()
+    original = linked.decode(body, time())
+    body["plan"]["slots"][1]["gridChargeKw"] = 5
+    runtime.plan = linked.decode(body, time())
+    with patch.object(
+        hass,
+        "async_add_executor_job",
+        new_callable=AsyncMock,
+        return_value=({"reason": "stale"}, {"unsafe": True}),
+    ):
+        assert await control.solve({}, original) == (None, [])
+    assert "unsafe" not in control.model
+    assert control.next_cycle == 0
+
+
+async def test_weather_conversion_and_shared_site_budgets(hass, unit):
+    runtime = hass.data["hombee_linked_autopilot"]
+    plan = linked.decode(_live_forecast(), time())
+    point = {"datetime": plan.rows[0]["start"], "temperature": 50, "humidity": 74}
+    hass.states.async_set(
+        "weather.site", "cloudy", {"supported_features": 2, "temperature_unit": "°F"}
+    )
+
+    async def weather(call):
+        assert call.data["type"] == "hourly"
+        return {"weather.site": {"forecast": [point]}}
+
+    hass.services.async_register(
+        "weather", "get_forecasts", weather, supports_response=SupportsResponse.ONLY
+    )
+    result = await runtime.with_weather(plan)
+    assert result.rows[0]["outdoorTemperatureC"] == pytest.approx(10)
+    assert result.rows[3]["outdoorHumidity"] == 74
+    assert "outdoorTemperatureC" not in result.rows[4]
+    runtime.plan = result
+    start = int(time() // 900) * 900
+    for device, cop in (("slow", 2), ("fast", 4)):
+        linked.publish(
+            hass,
+            device,
+            result,
+            [
+                {
+                    "startMs": 1000 * start,
+                    "minKw": 0.2,
+                    "maxKw": 2,
+                    "cop": cop,
+                    "comfortBandC": 0.5,
+                }
+            ],
+        )
+    slot = {
+        "start": start,
+        "headroom_kw": 1.6,
+        "solar_kw": 0.2,
+        "curtailed_kw": 0.1,
+        "storage_kw": 0.4,
+    }
+    slow, fast = (
+        linked.allocate(hass, key, [slot.copy()])[0] for key in ("slow", "fast")
+    )
+    for key in slot.keys() - {"start"}:
+        assert slow[key] + fast[key] == pytest.approx(slot[key])
+    assert slow["headroom_kw"] == pytest.approx(0.6)
+    assert fast["headroom_kw"] == pytest.approx(1.0)

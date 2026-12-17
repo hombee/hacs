@@ -95,32 +95,41 @@ def external_value(hass, options, now, name, unit, *, default=None, max_age=900)
     return value if math.isfinite(value) else None
 
 
-def hourly_forecast(rows, now):
-    """Align the Autopilot quarter-hour data with local planning hours."""
-    buckets = [{} for _ in range(24)]
-    for row in rows:
-        start = datetime.fromisoformat(row["start"].replace("Z", "+00:00")).timestamp()
-        if start + 900 <= now:
+def quarter_forecast(rows, plan, now):
+    """Match UTC slots, including the partial first quarter."""
+    first = int(now // 900) * 900
+    slots = {}
+    for row in (*rows, *(plan.rows if plan else ())):
+        start = int(
+            datetime.fromisoformat(row["start"].replace("Z", "+00:00")).timestamp()
+        )
+        if start % 900 or not first <= start < first + 86400:
             continue
-        index = int(max(0, start - now) // 3600)
-        if not 0 <= index < 24:
-            continue
+        slot = slots.setdefault(start, {"start": start})
         for key, source in (
             ("price", "buyPrice"),
             ("export_price", "sellPrice"),
-            ("solar_kw", "pvKw"),
             ("outdoor_temperature", "outdoorTemperatureC"),
+            ("outdoor_humidity", "outdoorHumidity"),
+            ("marginal_price", "marginalPrice"),
+            ("storage_kw", "storageKw"),
+            ("headroom_kw", "headroomKw"),
+            ("curtailed_kw", "curtailedKw"),
         ):
             value = row.get(source)
-            if key == "solar_kw" and value is not None:
-                value = max(
-                    0, value - row.get("baseLoadKw", 0) - row.get("solarChargeKw", 0)
-                )
             if type(value) in (float, int) and math.isfinite(value):
-                buckets[index].setdefault(key, []).append(value)
-    while buckets and not buckets[-1]:
-        buckets.pop()
-    return [{k: sum(v) / len(v) for k, v in bucket.items()} for bucket in buckets]
+                slot[key] = value
+        if "pvKw" in row:
+            slot["solar_kw"] = row.get(
+                "surplusKw",
+                max(
+                    0,
+                    row["pvKw"]
+                    - row.get("baseLoadKw", 0)
+                    - row.get("solarChargeKw", 0),
+                ),
+            )
+    return [slots[start] for start in sorted(slots)]
 
 
 def make_sample(

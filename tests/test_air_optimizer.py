@@ -7,7 +7,7 @@ from math import nan, sin
 import pytest
 
 from custom_components.hombee.intelligence.model import correction, estimate
-from custom_components.hombee.intelligence.optimizer import _weather, decide
+from custom_components.hombee.intelligence.optimizer import _cost, _weather, decide
 from custom_components.hombee.intelligence.psychrometrics import (
     dew_point,
     enthalpy,
@@ -220,3 +220,41 @@ def test_native_precision_and_fan_slew():
     assert decision["fan_gear"] == 2
     decision, _ = decide({**data, "min_gear": 3}, {})
     assert decision["hold"]
+
+
+def test_quarter_dispatch_accounts_for_storage_export_and_partial_slot():
+
+    forecast = [
+        {
+            "start": 9900 + 900 * i,
+            "price": (2 if i % 2 else -0.5),
+            "outdoor_temperature": i / 2,
+            "export_price": 0.3,
+            "marginal_price": 0.8,
+            "storage_kw": 1.5,
+            "solar_kw": 0.5,
+            "curtailed_kw": 0.2,
+            "headroom_kw": 4,
+        }
+        for i in range(96)
+    ]
+    data = sample(forecast=forecast, autopilot={"site_id": 7})
+    steps = list(_weather(data, {}))
+    assert sum(step.hours for step in steps) == pytest.approx(24)
+    assert sum(step.hours for step in steps if step.now < 10800) == pytest.approx(
+        800 / 3600
+    )
+    assert steps[3].now == 10800 and steps[3].price == 2
+    assert steps[3].outdoor == 0.5
+    assert _cost(steps[3], 3.2) == pytest.approx(
+        (0.5 * 0.3 + 1.5 * 0.8 + 2) * steps[3].hours
+    )
+    assert _cost(steps[3], 0.2) == 0
+    assert steps[-1].now == 96300 and steps[-1].marginal is None
+    decision, _ = decide(data, {})
+    offers = decision["flexibility"]
+    assert len(offers) == 96
+    assert offers[0]["startMs"] == 9900000
+    assert all(0 <= row["minKw"] <= row["plannedKw"] <= row["maxKw"] for row in offers)
+    assert any(row["baselineKw"] != row["plannedKw"] for row in offers)
+    assert decision["diagnostics"]["co2_available"] is False

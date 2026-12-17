@@ -1,7 +1,7 @@
 """Pure local supervisory control. Only the first local demand is actionable.
 
 Approximate robust hybrid MPC via bounded beam search, with a five-minute
-near horizon, quarter-hour intermediate horizon and hourly tail. Comfort
+near horizon and quarter-hour tariffs. Offline, the tail can use hourly steps. Comfort
 penalties use the worst of three simultaneous weather/load scenarios.
 Power and cost are estimates, never a dispatch guarantee or proof of savings.
 """
@@ -212,6 +212,39 @@ class _Weather:
     export_price: float
     solar: float
     spread: float
+    marginal: float | None = None
+    storage: float = 0
+    headroom: float | None = None
+    curtailed: float = 0
+
+
+def _intervals(now, forecast):
+    if (
+        not isinstance(forecast, list)
+        or not forecast
+        or not isinstance(forecast[0], dict)
+        or "start" not in forecast[0]
+    ):
+        minutes = 0
+        for step in _STEPS:
+            hour = minutes // 60
+            row = (
+                forecast[hour]
+                if isinstance(forecast, list) and hour < len(forecast)
+                else {}
+            )
+            yield now + minutes * 60, step / 60, row if isinstance(row, dict) else {}
+            minutes += step
+        return
+    rows = {r["start"]: r for r in forecast if isinstance(r, dict) and "start" in r}
+    at = now
+    while at < now + 86400:
+        slot = int(at // 900) * 900
+        end = min(slot + 900, now + 86400)
+        if at < now + 1800:
+            end = min(at + 300, end)
+        yield at, (end - at) / 3600, rows.get(slot, {})
+        at = end
 
 
 def _weather(sample: dict, request: dict):
@@ -219,29 +252,24 @@ def _weather(sample: dict, request: dict):
     price = _get(request, "price", -100, 100, _get(sample, "price", -100, 100, 1.0))
     outdoor = sample["outdoor_temperature"]
     humidity = _get(sample, "outdoor_humidity", 1, 100)
-    minutes = 0
-    for step in _STEPS:
-        hour = minutes // 60
-        row = {}
-        if (
-            isinstance(forecast, list)
-            and hour < len(forecast)
-            and isinstance(forecast[hour], dict)
-        ):
-            row = forecast[hour]
+    for at, hours, row in _intervals(sample["now"], forecast):
+        hour = int((at - sample["now"]) // 3600)
         external = _get(row, "outdoor_temperature", -60, 65, outdoor)
         rh = _get(row, "outdoor_humidity", 1, 100, humidity)
         yield _Weather(
-            sample["now"] + minutes * 60,
-            step / 60,
+            at,
+            hours,
             external,
             humidity_ratio(external, rh) if rh is not None else None,
             _get(row, "price", -100, 100, price),
             _get(row, "export_price", -100, 100, 0),
             _get(row, "solar_kw", 0, 1000, 0),
             0.5 + hour * 0.1,
+            _get(row, "marginal_price", -100, 100),
+            _get(row, "storage_kw", 0, 1e6, 0),
+            _get(row, "headroom_kw", 0, 1e6),
+            _get(row, "curtailed_kw", 0, 1e6, 0),
         )
-        minutes += step
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,6 +286,7 @@ class _Path:
     score: float = 0
     kwh: float = 0
     cost: float = 0
+    actions: tuple = ()
 
 
 def _passive(plant, air, mass, outside):
@@ -378,6 +407,21 @@ def _transition(
     return (next_air, next_mass, moisture, terminal, end), discomfort, kw
 
 
+def _cost(interval, kw):
+    # The first tranche would be curtailed. The next forgoes an export,
+    # then comes available storage, then uncompensated grid import.
+    demand = max(0, kw - interval.curtailed)
+    solar = min(demand, interval.solar)
+    stored = (
+        min(demand - solar, interval.storage) if interval.marginal is not None else 0
+    )
+    return interval.hours * (
+        solar * interval.export_price
+        + stored * (interval.marginal or 0)
+        + (demand - solar - stored) * interval.price
+    )
+
+
 def _advance(plant: _Plant, interval: _Weather, path: _Path, action: _Action) -> _Path:
     states = []
     worst = nominal = maximum = 0.0
@@ -388,12 +432,11 @@ def _advance(plant: _Plant, interval: _Weather, path: _Path, action: _Action) ->
         maximum = max(maximum, kw)
         if scenario == 0:
             nominal = kw
-    excess = 0 if plant.cap is None else max(0, maximum - plant.cap)
-    # Self-consumption forgoes the sale of the unreserved solar energy.
-    solar = min(nominal, interval.solar)
-    cost = (
-        interval.price * (nominal - solar) + interval.export_price * solar
-    ) * interval.hours
+    cap = min(
+        (v for v in (plant.cap, interval.headroom) if v is not None), default=maximum
+    )
+    excess = max(0, maximum - cap)
+    cost = _cost(interval, nominal)
     move = abs(action.temperature - path.action.temperature)
     switch = abs(action.humidity - path.action.humidity)
     score = (
@@ -411,6 +454,7 @@ def _advance(plant: _Plant, interval: _Weather, path: _Path, action: _Action) ->
         score,
         path.kwh + nominal * interval.hours,
         path.cost + cost,
+        (*path.actions, action),
     )
 
 
@@ -481,6 +525,78 @@ def _plan(sample: dict, plant: _Plant, request: dict) -> _Path:
     return paths[0]
 
 
+def _flexibility(sample, plant, request, path):
+    """Replay the plan and fixed comfort reference through the same plant."""
+    state = (
+        plant.model["air"],
+        plant.model["mass"],
+        plant.ratio,
+        plant.pump.initial if plant.pump else 0,
+        plant.pump.initial if plant.pump else 0,
+    )
+    baseline = state
+    reference = _Action(sample["target_temperature"], sample["target_humidity"])
+    previous = _Path(
+        (state,) * 3,
+        _Action(sample["previous_temperature"], sample["previous_humidity"]),
+    )
+    slots = {}
+    starts = {row["start"] for row in sample["forecast"]}
+    for step, action in zip(_weather(sample, request), path.actions, strict=True):
+        start = int(step.now // 900) * 900
+        if start not in starts:
+            break
+        baseline, _, base_kw = _transition(plant, step, baseline, reference, 0)
+        updated, _, planned = _transition(plant, step, state, action, 0)
+        powers = [planned]
+        # If the room is already too dry or humid, allow alternatives that
+        # improve humidity at least as much as the chosen trajectory.
+        rh_limit = max(
+            5, abs(relative_humidity(updated[0], updated[2]) - plant.humidity)
+        )
+        for alternative in _actions(sample, plant, previous, step):
+            candidate, _, power = _transition(plant, step, state, alternative, 0)
+            if (
+                abs(candidate[0] - sample["target_temperature"]) <= plant.band
+                and abs(relative_humidity(candidate[0], candidate[2]) - plant.humidity)
+                <= rh_limit
+            ):
+                powers.append(power)
+        row = slots.setdefault(
+            start,
+            {
+                "hours": 0,
+                "baselineKw": 0,
+                "plannedKw": 0,
+                "minKw": 0,
+                "maxKw": 0,
+                "cop": 0,
+            },
+        )
+        row["hours"] += step.hours
+        for key, value in (
+            ("baselineKw", base_kw),
+            ("plannedKw", planned),
+            ("minKw", min(powers)),
+            ("maxKw", max(powers)),
+            ("cop", plant.pump.cop(step.outdoor, updated[4]) if plant.pump else 0),
+        ):
+            row[key] += value * step.hours
+        state = updated
+        previous = _Path((state,) * 3, action, path.first)
+    result = []
+    for start, row in slots.items():
+        hours = row.pop("hours")
+        result.append(
+            {
+                "startMs": start * 1000,
+                "comfortBandC": plant.band,
+                **{key: round(value / hours, 4) for key, value in row.items()},
+            }
+        )
+    return result
+
+
 def decide(sample: dict, model: dict) -> tuple[dict, dict]:
     """Return a proposal and new bounded JSON model without mutating inputs."""
     fault = sample_fault(sample)
@@ -508,6 +624,12 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
     path = _plan(sample, plant, request)
     action = path.first
     forecast = sample.get("forecast")
+    quarters = (
+        isinstance(forecast, list)
+        and bool(forecast)
+        and isinstance(forecast[0], dict)
+        and "start" in forecast[0]
+    )
     diagnostics = {
         "dew_point": round(dew_point(sample["temperature"], sample["humidity"]), 2),
         "humidity_ratio": round(plant.ratio, 3),
@@ -521,7 +643,15 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "estimated_kwh": round(path.kwh, 3),
         "estimated_cost": round(path.cost, 3),
         "horizon_hours": 24,
-        "forecast_hours": min(24, len(forecast)) if isinstance(forecast, list) else 0,
+        "forecast_hours": (
+            min(24, len(forecast) / (4 if quarters else 1))
+            if isinstance(forecast, list)
+            else 0
+        ),
+        "forecast_slots": len(forecast) if quarters else 0,
+        "applied_plan_id": request.get("plan_id"),
+        "marginal_price": forecast[0].get("marginal_price") if quarters else None,
+        "headroom_kw": forecast[0].get("headroom_kw") if quarters else None,
         "ventilation_floor": sample["min_gear"],
         "supply_flow_m3h": round(plant.flow, 1),
         "supply_coupling": updated["physics"][1],
@@ -549,6 +679,11 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "source": "autopilot" if request else "local",
     }
     return {
+        **(
+            {"flexibility": _flexibility(sample, plant, request, path)}
+            if quarters and request.get("site_id")
+            else {}
+        ),
         "temperature": action.temperature,
         "humidity": action.humidity,
         "fan_gear": gear,

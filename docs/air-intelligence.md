@@ -315,7 +315,9 @@ counter resets separately when calculating consumption from cumulative values.
 ## Local model and Autopilot
 
 Home Assistant runs the optimizer in a worker thread. Every five minutes it
-searches a 24-hour horizon over five-minute, quarter-hour and hourly steps.
+searches a 24-hour horizon. With a linked plan it splits the first half hour
+into steps of up to five minutes, cutting steps at UTC quarter boundaries.
+The rest uses individual quarters. Offline the tail can use hourly steps.
 A bounded beam search scores energy, cost, comfort, changes of setting and
 peak power across three scenarios. Only the first move is executed. A
 two-node thermal model, Kalman filter, recursive least squares and Bayesian
@@ -333,14 +335,27 @@ over WebSocket every 20 seconds. The client keeps its credential and plan
 in memory. Restarting HA triggers new enrollment at the next discovery.
 This works independently of history delivery and the app can stay closed.
 
-Air Intelligence uses the plan's purchase and sale prices and median PV and
-load estimates. It subtracts planned solar battery charging before estimating
-surplus, and counts the lost sale value of solar consumed locally. Check
-`autopilot_site` and `autopilot_plan` on the switch. Turning off Autopilot,
-unlinking the site or losing access withdraws the forecast on the next read.
-A failed read drops the forecast. Advice expires within one minute even if
-refreshes stop. The local controller remains subject to manual changes,
-comfort limits and PLC interlocks. Linking grants no actuator authority.
+HAI distinguishes curtailed generation, foregone export revenue, energy
+available from storage and grid purchases. The battery solver estimates the
+opportunity cost of storage from later imports, sales, replenishment prices,
+conversion losses and terminal energy value. It computes a soft power budget
+using the planned grid flow, charging, inverter limits and energy above
+reserves. The budget is an estimate. Electrical protection remains local.
+
+With thermal control active, the same WebSocket sends up to 96 quarters of
+expected HVAC power, minimum and maximum demand, estimated COP, comfort
+band and a fixed-comfort reference. The next live battery solve adds only
+the difference from that reference to each whole-site scenario. Several
+units share the site budget, prioritizing their comfort floors. The server
+forgets unrefreshed inputs after one minute. No new actuator lease is issued.
+
+Material changes trigger a fresh local solve. Renewing the same advice
+does not. Check `autopilot_site` and `autopilot_plan` on the switch.
+Turning off Autopilot, unlinking the site or losing access withdraws the
+forecast on the next read. A failed read drops the forecast. Advice expires
+within one minute even if refreshes stop. HA uses an unambiguous hourly
+weather source if available and local observations for missing periods.
+Manual changes, comfort limits and PLC interlocks retain priority.
 
 For separate household temperature objectives, confirm the Air climate entity as a thermostat
 in Autopilot, including its power sensor, maximum electrical input and phases.
@@ -351,8 +366,6 @@ decline a target outside local constraints. Verification confirms the leased
 objective displayed by the HA climate entity. It does not confirm that a
 room has reached the target. An Air climate objective requires an active
 thermal output. Direct program register actions are rejected for HAI units.
-Autopilot forecasts supply prices, excess PV and outdoor temperatures when
-available. Missing forecast slots use local inputs.
 
 ## History delivery
 

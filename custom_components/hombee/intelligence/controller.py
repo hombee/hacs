@@ -25,8 +25,8 @@ from .inputs import (
     DEFAULT_TARGETS,
     OVERRIDES,
     guard,
-    hourly_forecast,
     make_sample,
+    quarter_forecast,
     valid_target,
 )
 from .meters import read_meters
@@ -118,7 +118,7 @@ class AirIntelligence:
         self.profile = None
         self.lock = asyncio.Lock()
         self.closed = False
-        self.linked_site = None
+        self.applied_plan = None
         self.hint = {}
         self.source = None
         self.previous = {}
@@ -244,13 +244,26 @@ class AirIntelligence:
         ] = self
         self.unsubscribe = self.runtime.fast.async_add_listener(self.tick)
         self.unsubscribe_plan = async_dispatcher_connect(
-            self.hass, linked.SIGNAL, self.tick
+            self.hass, linked.SIGNAL, self.plan_changed
         )
         self.stop_listener = self.hass.bus.async_listen_once(
             EVENT_HOMEASSISTANT_STOP, self.stop
         )
         if self.enabled or self.owned:
             await self.run(force=True)
+
+    @callback
+    def plan_changed(self):
+        if (
+            not self.enabled
+            or self.closed
+            or not linked.changed(self.applied_plan, linked.current(self.hass))
+        ):
+            return
+        if self._task and not self._task.done():
+            self._task.add_done_callback(lambda _: self.plan_changed())
+        else:
+            self.tick()
 
     @callback
     def tick(self):
@@ -531,6 +544,7 @@ class AirIntelligence:
         await self.runtime.slow.async_request_refresh()
 
     async def handback(self, reason):
+        linked.publish(self.hass, self.entry.entry_id, None, [])
         self.status = "hold" if self.enabled else "off"
         self.reason = reason
         return await self.restore(self.owned)
@@ -816,25 +830,44 @@ class AirIntelligence:
             (runner.current_forecast for runner, _ in self.mapped() if runner.active),
             [],
         )
-        forecast = hourly_forecast(rows, now)
-        if linked_plan:
-            for index, slot in enumerate(hourly_forecast(linked_plan.rows, now)):
-                if index == len(forecast):
-                    forecast.append({})
-                forecast[index].update(slot)
-        return forecast
+        slots = quarter_forecast(rows, linked_plan, now)
+        return (
+            linked.allocate(self.hass, self.entry.entry_id, slots)
+            if linked_plan
+            else slots
+        )
+
+    def publish_offer(self, plan, slots):
+        linked.publish(
+            self.hass, self.entry.entry_id, plan, slots if self.thermal_control else []
+        )
+
+    async def solve(self, sample, plan):
+        decision, model = await self.hass.async_add_executor_job(
+            decide, sample, self.model
+        )
+        if linked.changed(plan, linked.current(self.hass)):
+            self.next_cycle = 0
+            return None, []
+        if model:
+            self.model = model
+        flexibility = decision.pop("flexibility", [])
+        return decision, flexibility
+
+    def expire_hint(self, now):
+        if self.hint and now >= self.hint["expires_at"]:
+            self.clear_hint()
+            return True
+        return False
 
     async def cycle(self, force):
         now = time()
-        if self.hint and now >= self.hint["expires_at"]:
-            self.clear_hint()
-            force = True
+        force = self.expire_hint(now) or force
         linked_plan = linked.current(self.hass)
-        site = linked_plan.site if linked_plan else None
         raw, reason, planning = await self.observe(
-            force or site != self.linked_site, now
+            force or linked.changed(self.applied_plan, linked_plan), now
         )
-        self.linked_site = site
+        flexibility = []
         active = self.defrost_active(raw, now)
         planning = planning or bool(active) or self.reason == "defrost"
         if not planning and not (
@@ -867,14 +900,11 @@ class AirIntelligence:
         elif not planning:
             decision = self.last_decision
         else:
-            decision, model = await self.hass.async_add_executor_job(
-                decide, sample, self.model
-            )
-            if site != linked.site_id(self.hass):
-                self.next_cycle = 0
+            decision, flexibility = await self.solve(sample, linked_plan)
+            if decision is None:
                 return
-            if model:
-                self.model = model
+        if planning:
+            self.applied_plan = linked_plan
         self.last_decision = decision
         self.reason = decision["reason"]
         if decision.get("hold"):
@@ -884,6 +914,8 @@ class AirIntelligence:
         else:
             self.status = "active"
             writes = await self.dispatch(raw, sample, active=active)
+            if planning:
+                self.publish_offer(linked_plan, flexibility)
             self.trim.observe(active, now, raw, self.last_decision)
             decision = self.last_decision
         if planning or self.status != "active":

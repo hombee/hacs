@@ -1,4 +1,4 @@
-"""One read-only, memory-only energy plan for the whole HA installation."""
+"""One advisory, memory-only energy exchange for the whole HA installation."""
 
 from __future__ import annotations
 
@@ -12,11 +12,14 @@ from time import time
 import voluptuous as vol
 from aiohttp import ClientError
 from homeassistant.components import websocket_api
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.components.weather import WeatherEntityFeature
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, UnitOfTemperature
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import instance_id
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from ..backend import ENERGY
 
@@ -24,6 +27,14 @@ _KEY = "hombee_linked_autopilot"
 SIGNAL = "hombee_linked_autopilot_changed"
 _INTERVAL = timedelta(seconds=20)
 _SLOT_MS = 900_000
+_TOLERANCE = {
+    "buyPrice": 0.005,
+    "sellPrice": 0.005,
+    "marginalPrice": 0.005,
+    "socPercent": 1,
+    "outdoorTemperatureC": 0.3,
+    "outdoorHumidity": 2,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +84,13 @@ def _row(slot, expected):
         if type(value) not in (int, float) or not lower <= value <= upper:
             raise ValueError("Invalid energy forecast")
         row[key] = value
+    for key in ("marginalPrice", "storageKw", "headroomKw", "surplusKw", "curtailedKw"):
+        if key in slot:
+            value = slot[key]
+            low, high = (-100, 100) if key == "marginalPrice" else (0, 1e6)
+            if type(value) not in (int, float) or not low <= value <= high:
+                raise ValueError("Invalid dispatch advice")
+            row[key] = value
     return row
 
 
@@ -104,9 +122,104 @@ def current(hass):
     return plan if plan and time() < plan.expires else None
 
 
-def site_id(hass):
-    plan = current(hass)
-    return plan.site if plan else None
+def changed(previous, plan):
+    """Compare with the last solve so small changes can accumulate across renewals."""
+    if not previous or not plan:
+        return previous is not plan
+    if previous.site != plan.site or len(previous.rows) != len(plan.rows):
+        return True
+    for old, new in zip(previous.rows, plan.rows, strict=True):
+        if old.keys() != new.keys() or old["start"] != new["start"]:
+            return True
+        for key in new.keys() - {"start"}:
+            limit = _TOLERANCE.get(key, 0.1)
+            if abs(old[key] - new[key]) >= limit:
+                return True
+    return False
+
+
+def publish(hass, device, plan, slots):
+    """Only queue advice for an authenticated live site. Never wait for the WS here."""
+    runtime = getattr(hass, "data", {}).get(_KEY)
+    if runtime:
+        runtime.offers.pop(device, None)
+        if slots and plan and not changed(plan, current(hass)):
+            runtime.offers[device] = (time(), slots)
+
+
+def allocate(hass, device, slots):
+    """Split shared kW once, reserving each unit's comfort floor first."""
+    runtime = getattr(hass, "data", {}).get(_KEY)
+    if not runtime:
+        return slots
+    now = time()
+    offers = {
+        key: {point["startMs"]: point for point in rows}
+        for key, (at, rows) in runtime.offers.items()
+        if 0 <= now - at < 360
+    }
+    if len(offers) < 2 or device not in offers:
+        return slots
+    for slot in slots:
+        at = slot["start"] * 1000
+        points = {k: rows[at] for k, rows in offers.items() if at in rows}
+        if device not in points or len(points) < 2:
+            continue
+        own = points[device]
+        floor = sum(point["minKw"] for point in points.values())
+        weights = {
+            k: (r["maxKw"] - r["minKw"]) * max(1, r["cop"]) / r["comfortBandC"]
+            for k, r in points.items()
+        }
+        total = sum(weights.values())
+        share = weights[device] / total if total else 1 / len(points)
+        for key in ("solar_kw", "storage_kw", "curtailed_kw", "headroom_kw"):
+            if key in slot:
+                budget = slot[key]
+                slot[key] = (
+                    own["minKw"] * min(1, budget / floor) if floor else 0
+                ) + max(0, budget - floor) * share
+    return slots
+
+
+async def _weather(hass):
+    """Use a unique hourly HA provider. Unknown or ambiguous weather stays local."""
+    if not hass.services.has_service("weather", "get_forecasts"):
+        return {}
+    entities = [
+        state
+        for state in hass.states.async_all("weather")
+        if state.state not in ("unknown", "unavailable")
+        and state.attributes.get("supported_features", 0)
+        & WeatherEntityFeature.FORECAST_HOURLY
+    ]
+    if len(entities) != 1:
+        return {}
+    entity = entities[0]
+    unit = entity.attributes.get("temperature_unit", hass.config.units.temperature_unit)
+    async with asyncio.timeout(3):
+        data = await hass.services.async_call(
+            "weather",
+            "get_forecasts",
+            {"entity_id": entity.entity_id, "type": "hourly"},
+            blocking=True,
+            return_response=True,
+        )
+    result = {}
+    for item in data[entity.entity_id]["forecast"]:
+        dt = datetime.fromisoformat(item["datetime"])
+        if dt.tzinfo is None:
+            continue
+        temperature = TemperatureConverter.convert(
+            float(item["temperature"]), unit, UnitOfTemperature.CELSIUS
+        )
+        if -60 <= temperature <= 65:
+            row = {"outdoorTemperatureC": temperature}
+            humidity = item.get("humidity")
+            if type(humidity) in (float, int) and 1 <= humidity <= 100:
+                row["outdoorHumidity"] = humidity
+            result[int(dt.timestamp())] = row
+    return result
 
 
 def household_rows(hass, rows):
@@ -145,6 +258,42 @@ class LinkedAutopilot:
         self.cancel = None
         self.lock = asyncio.Lock()
         self.closed = False
+        self.offers = {}
+        self.weather = {}
+        self.weather_due = 0
+
+    def payload(self):
+        plan = current(self.hass)
+        if not plan:
+            return {}
+        now = time()
+        offers = [slots for at, slots in self.offers.values() if 0 <= now - at < 360]
+        return {"siteId": plan.site, "offers": offers} if offers else {}
+
+    async def with_weather(self, plan):
+        if time() >= self.weather_due:
+            self.weather_due = time() + 900
+            try:
+                self.weather = await _weather(self.hass)
+            except (
+                TimeoutError,
+                HomeAssistantError,
+                ClientError,
+                ValueError,
+                TypeError,
+                KeyError,
+                OverflowError,
+                AttributeError,
+            ):
+                self.weather = {}
+        rows = []
+        for slot in plan.rows:
+            at = datetime.fromisoformat(slot["start"]).timestamp()
+            point = max(
+                (key for key in self.weather if key <= at < key + 3600), default=None
+            )
+            rows.append({**slot, **self.weather.get(point, {})})
+        return Forecast(plan.site, plan.plan, plan.expires, tuple(rows))
 
     @callback
     def pause(self):
@@ -174,12 +323,16 @@ class LinkedAutopilot:
                     self.instance,
                     self.token,
                     action="linked-autopilot",
-                    payload={},
+                    payload=self.payload(),
                 )
                 if reply.status in (401, 403):
                     self.pause()
                 elif reply.status == 200:
                     plan = decode(reply.body, time())
+                    if plan:
+                        plan = await self.with_weather(plan)
+                        if plan.expires <= time():
+                            plan = None
             except (
                 ClientError,
                 TimeoutError,
@@ -190,6 +343,8 @@ class LinkedAutopilot:
             ):
                 plan = None
             if not self.closed and self.plan != plan:
+                if not plan or not self.plan or self.plan.site != plan.site:
+                    self.offers.clear()
                 self.plan = plan
                 async_dispatcher_send(self.hass, SIGNAL)
 
