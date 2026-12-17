@@ -99,13 +99,25 @@ async def test_automatic_link_tracks_app_without_household_entry(
     adjusted = linked.household_rows(hass, [row])[0]
     assert adjusted["baseLoadKw"] == 1 and adjusted["buyPrice"] == 0.974
     runtime = hass.data["hombee_linked_autopilot"]
-    for unavailable in ({**body, "plan": None}, {}, {"protocol": 1, "plan": []}):
+    for status, unavailable in (
+        (200, {**body, "plan": None}),
+        (200, {}),
+        (200, {"protocol": 1, "plan": []}),
+        (412, {"reason": "failed.solver.version_mismatch"}),
+        (503, {}),
+        (None, None),
+    ):
         await _settle(hass, client, control)
-        ws_gateway.reply(url, action, body=unavailable)
+        if status is None:
+            ws_gateway.replies.clear()
+        else:
+            ws_gateway.reply(url, action, body=unavailable, status=status)
         await runtime.refresh()
         await hass.async_block_till_done()
         assert linked.current(hass) is None
         assert not control.attributes["autopilot"]
+        assert control.status == "active" and COIL in control.owned
+        assert client.raw[COIL] != 101 and not runtime.payload()
         assert control.last_decision["diagnostics"]["source"] == "local"
         await _settle(hass, client, control)
         ws_gateway.reply(url, action, body=body)
@@ -639,3 +651,156 @@ async def test_weather_conversion_and_shared_site_budgets(hass, unit):
         assert slow[key] + fast[key] == pytest.approx(slot[key])
     assert slow["headroom_kw"] == pytest.approx(0.6)
     assert fast["headroom_kw"] == pytest.approx(1.0)
+
+
+async def _air_read(ws, number=1):
+    await ws.send_json({"id": number, "type": "hombee/air/options/get"})
+    return await ws.receive_json()
+
+
+async def _air_update(ws, number, before, **changes):
+    await ws.send_json(
+        {
+            "id": number,
+            "type": "hombee/air/options/update",
+            "entryId": before["entryId"],
+            "expectedRevision": before["revision"],
+            **changes,
+        }
+    )
+    return await ws.receive_json()
+
+
+async def test_air_admin_only_and_revision(
+    hass, unit, hass_ws_client, hass_read_only_access_token
+):
+    client, control = unit
+    admin = await hass_ws_client(hass)
+    viewer = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    assert not (await _air_read(viewer))["success"]
+    before = (await _air_read(admin))["result"]["units"][0]
+    assert before["entryId"] == control.entry.entry_id
+    assert "host" not in before["options"]
+    assert not (await _air_update(viewer, 2, before, control={"enabled": True}))[
+        "success"
+    ]
+    result = await _air_update(
+        admin, 2, before, control={"intelligence_coil_type": "air_to_water"}
+    )
+    after = result["result"]["units"][0]
+    assert after["revision"] != before["revision"]
+    assert after["control"]["intelligence_coil_type"] == "air_to_water"
+    assert not (await _air_update(admin, 3, before, options={"direct_outputs": []}))[
+        "success"
+    ]
+    assert not (await _air_update(admin, 4, before, control={"enabled": True}))[
+        "success"
+    ]
+    assert not control.enabled and not client.writes
+
+
+async def test_air_api_patch_reload_and_local_operation(
+    hass, unit, hass_ws_client, ws_gateway
+):
+    client, control = unit
+    hass.config_entries.async_update_entry(
+        control.entry, options={"nominal_air_flow_m3h": 2700, "private": "keep"}
+    )
+    await _switch(hass, True)
+    assert control.reason == "no_direct_outputs"
+    admin = await hass_ws_client(hass)
+    before = (await _air_read(admin))["result"]["units"][0]
+    assert "private" not in before["options"]
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        result = await _air_update(
+            admin,
+            2,
+            before,
+            options={
+                "direct_outputs": ["heating_cooling"],
+                "supply_fan_curve": "30,60,90",
+                "return_fan_curve": "35,65,95",
+                "power_entity": "sensor.power",
+            },
+        )
+        assert result["success"], result
+        active = result["result"]["units"][0]
+        assert control.entry.options["private"] == "keep"
+        assert active["options"]["nominal_air_flow_m3h"] == 2700
+        assert active["controlStatus"] == "active"
+        assert active["ownedOutputs"] == [COIL]
+        assert not active["autopilot"]
+        assert active == (await _air_read(admin, 3))["result"]["units"][0]
+        assert client.writes and all(key == COIL for key, _ in client.writes)
+        reset = await _air_update(
+            admin, 4, active, resetOptions=["power_entity", "direct_outputs"]
+        )
+        final = reset["result"]["units"][0]
+        assert final["reason"] == "no_direct_outputs"
+        assert not final["ownedOutputs"] and "power_entity" not in final["options"]
+        assert client.raw[COIL] == 101
+
+
+async def test_air_api_rejects_bad_patch_without_writing(hass, unit, hass_ws_client):
+    client, control = unit
+    admin = await hass_ws_client(hass)
+    before = (await _air_read(admin))["result"]["units"][0]
+    invalid = [
+        {},
+        {"options": {"host": "remote"}},
+        {"options": {"nominal_air_flow_m3h": True}},
+        {"options": {"supply_fan_curve": "100,1,1"}},
+        {"options": {"direct_outputs": ["fans"]}},
+        {"options": {"direct_outputs": ["heater_1"]}},
+        {"options": {"direct_outputs": "fans"}},
+        {"options": {"direct_outputs": ["fans", "fans"]}},
+        {"options": {"window_entity": "sensor.power"}},
+        {"resetOptions": ["private"]},
+        {"resetOptions": ["min_gear"], "options": {"min_gear": 1}},
+        {"control": {"enabled": True, "heater_1_allowed": True}},
+        {"control": {"heater_1_allowed": True}},
+        {"control": {"enabled": "false"}},
+        {"control": {"intelligence_coil_type": "resistive"}},
+        {"control": {"enabled": True}, "options": {"power_entity": "sensor.power"}},
+    ]
+    for number, params in enumerate(invalid, 2):
+        result = await _air_update(admin, number, before, **params)
+        assert not result["success"], params
+        assert result["error"]["code"] == "hombee_air_configuration", result
+    assert before == (await _air_read(admin, 50))["result"]["units"][0]
+    assert not control.enabled and not client.writes
+
+
+async def test_air_api_controls_and_independent_permissions(
+    hass, unit, hass_ws_client, ws_gateway, hass_admin_user
+):
+    client, control = unit
+    admin = await hass_ws_client(hass)
+    current = (await _air_read(admin))["result"]["units"][0]
+    for number, (key, value) in enumerate(
+        [
+            ("intelligence_heater_1_type", "air_to_air"),
+            ("heater_1_allowed", True),
+            ("intelligence_heater_1_type", "unconfigured"),
+            ("target_temperature", 21.5),
+            ("target_humidity", 52),
+            ("fan_gear", 1),
+            ("profile", "comfort_plus"),
+            ("enabled", True),
+            ("profile", "auto"),
+            ("enabled", False),
+        ],
+        2,
+    ):
+        result = await _air_update(admin, number, current, control={key: value})
+        assert result["success"], result
+        current = result["result"]["units"][0]
+        assert current["control"][key] == value
+        if key == "profile" and value == "comfort_plus":
+            assert not client.writes and not control.enabled
+        if key == "enabled" and value:
+            assert control.telemetry.pairing_user == hass_admin_user.id
+        if value == "unconfigured":
+            assert not current["control"]["heater_1_allowed"]
+    assert not control.owned and all(key == COIL for key, _ in client.writes)
+    assert client.raw[COIL] == 101

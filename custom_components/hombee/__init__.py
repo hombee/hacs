@@ -39,6 +39,7 @@ from .doorbell_api import async_setup_doorbells
 from .energy.api import async_setup_energy
 from .energy.group_api import register_groups
 from .entity import device_info, is_writable
+from .intelligence import api as air_api
 from .intelligence import telemetry
 from .intelligence.controller import AirIntelligence, async_remove_state
 from .invitation_api import async_setup_invitations
@@ -93,6 +94,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     register_groups(hass)
     await linked.async_setup(hass)
     await telemetry.async_setup(hass)
+    air_api.register(hass)
     await async_setup_shelly_api(hass)
     return True
 

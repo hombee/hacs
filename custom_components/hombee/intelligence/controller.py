@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from time import time
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
@@ -297,8 +298,16 @@ class AirIntelligence:
                 self.entry.entry_id, None
             )
 
-    async def async_set_enabled(self, enabled, *, user_id=None):
+    @asynccontextmanager
+    async def edit(self, check):
+        """Check the configuration revision under the same lock as HA entity edits."""
         async with self.lock:
+            if check is not None:
+                check()
+            yield
+
+    async def async_set_enabled(self, enabled, *, user_id=None, check=None):
+        async with self.edit(check):
             if self.closed or self.enabled == enabled:
                 return
             if enabled and self.blocked():
@@ -329,12 +338,16 @@ class AirIntelligence:
     def current_profile(self):
         return self.profile or profile_for(self.runtime.raw_value("unit_status"))
 
-    async def async_set_target(self, key, value):
+    async def async_set_target(self, key, value, *, check=None, allow_inactive=False):
         """Edit HA-local objectives without changing any controller program."""
-        async with self.lock:
+        async with self.edit(check):
             is_profile = key == "profile"
-            valid = value in PEOPLE if is_profile else valid_target(key, value)
-            if self.closed or not self.enabled or not valid:
+            valid = (
+                (value is None or value in PEOPLE)
+                if is_profile
+                else valid_target(key, value)
+            )
+            if self.closed or (not self.enabled and not allow_inactive) or not valid:
                 raise HomeAssistantError("Invalid or inactive Air Intelligence target")
             old, old_profile = self.targets, self.profile
             if is_profile:
@@ -351,7 +364,8 @@ class AirIntelligence:
                 raise
             self.clear_hint()
             self.last_decision = {}
-            await self._process(True)
+            if self.enabled:
+                await self._process(True)
             self.notify()
 
     @property
@@ -362,10 +376,10 @@ class AirIntelligence:
     def resistive(self):
         return defrost.channels(self.heater_types, self.heaters, "resistive")
 
-    async def async_set_heater_type(self, key, option):
+    async def async_set_heater_type(self, key, option, *, check=None):
         if option not in defrost.TYPE_OPTIONS.get(key, ()):
             raise HomeAssistantError("Unknown heater type")
-        async with self.lock:
+        async with self.edit(check):
             if self.closed:
                 raise HomeAssistantError("Air controller is closing")
             if self.heater_types.get(key, "unconfigured") == option:
@@ -399,12 +413,12 @@ class AirIntelligence:
             if any(k in self.owned for k in outputs):
                 raise HomeAssistantError("Heater release pending until reconnection")
 
-    async def async_set_heater_permission(self, channel, allowed):
+    async def async_set_heater_permission(self, channel, allowed, *, check=None):
         """Granting permission alone never starts a heater or writes to the PLC."""
         key = f"heater_{channel}_manual_override"
         if key not in components.HEATERS:
             raise HomeAssistantError("Unknown heater channel")
-        async with self.lock:
+        async with self.edit(check):
             if self.closed:
                 raise HomeAssistantError("Air controller is closing")
             if (
