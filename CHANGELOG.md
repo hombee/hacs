@@ -1,3 +1,9 @@
+## [2.22.0](https://github.com/hombee/hacs/compare/v2.21.0...v2.22.0) (2026-12-17)
+
+### Features
+
+* **air:** optimize direct actuator control with a shared airflow and heat pump model ([77a5762](https://github.com/hombee/hacs/commit/77a5762b9ae96f0898b09f1615bcf5e0e8e8eddc))
+
 ## [2.21.0](https://github.com/hombee/hacs/compare/v2.20.0...v2.21.0) (2026-12-17)
 
 ### Features
