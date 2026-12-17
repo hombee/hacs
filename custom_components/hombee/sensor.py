@@ -13,8 +13,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .air_panel import FREE_INPUTS, PANEL_OUTPUTS, PANEL_SENSORS, PROBE_ENABLE
 from .autopilot import sensor as autopilot_sensor
 from .catalog_translations import OPTION_STATE_KEYS
-from .const import CONF_ENTRY_KIND, ENTRY_KIND_AUTOPILOT
+from .const import CONF_ENTRY_KIND, ENTRY_KIND_AUTOPILOT, ENTRY_KIND_ENERGY_GROUP
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
+from .energy.group_sensor import ENERGY, POWER, GroupSensor
 from .entity import AirPanelEntity, HombeeAirRegisterEntity, is_writable
 from .registers import REGISTERS, HombeeAirRegister
 
@@ -25,6 +26,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Sets up sensors for read-only numeric registers."""
+    if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_ENERGY_GROUP:
+        async_add_entities(GroupSensor(entry, kind) for kind in (POWER, ENERGY))
+        return
     if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_AUTOPILOT:
         await autopilot_sensor.async_setup_entry(hass, entry, async_add_entities)
         return

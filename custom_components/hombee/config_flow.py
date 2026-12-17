@@ -27,6 +27,7 @@ from .const import (
     ENTRY_KIND_AIR,
     ENTRY_KIND_AUTOPILOT,
     ENTRY_KIND_BASE,
+    ENTRY_KIND_ENERGY_GROUP,
     ENTRY_KIND_MANAGED_LIGHTING,
     MANAGED_LIGHTING_UNIQUE_ID,
     installation_slug,
@@ -60,7 +61,10 @@ class HombeeConfigFlow(CapabilitySteps, ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
-        return config_entry.data.get(CONF_ENTRY_KIND) != ENTRY_KIND_BASE
+        return config_entry.data.get(CONF_ENTRY_KIND) not in (
+            ENTRY_KIND_BASE,
+            ENTRY_KIND_ENERGY_GROUP,
+        )
 
     @staticmethod
     @callback
@@ -109,7 +113,15 @@ class HombeeConfigFlow(CapabilitySteps, ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_import(self, user_input) -> ConfigFlowResult:
-        """Accept a grant delivered by the authenticated administrator API."""
+        """Accept configuration delivered by the authenticated administrator API."""
+        if user_input.get(CONF_ENTRY_KIND) == ENTRY_KIND_ENERGY_GROUP:
+            label = user_input["labelId"]
+            await self.async_set_unique_id(f"{ENTRY_KIND_ENERGY_GROUP}:{label}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=user_input["name"],
+                data={CONF_ENTRY_KIND: ENTRY_KIND_ENERGY_GROUP, "labelId": label},
+            )
         await self.async_set_unique_id(ASSIST_ENTRY_KIND)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(

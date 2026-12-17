@@ -24,6 +24,8 @@ The Hombee custom integration for Home Assistant, maintained by Hombee.
   Assistant connection.
 - **Doorbells** connect entrance ring sources, cameras, and optional entrance
   actions to Hombee, with persisted delivery of ring events to the Hombee gateway.
+- **[Energy groups](#energy-groups)** create a native power sensor and energy
+  counter for each Home Assistant label you choose in Hombee or MCP.
 - **Local energy** publishes coherent readings from HA's official SolarEdge
   Modbus integration and optionally runs explicit load-switch policies in HA.
   It works with the phone closed and uses a separate account-scoped energy
@@ -100,6 +102,25 @@ After installation, open the setup page or go to
 Choose **Connect to the Hombee app** to enable the shared integration without adding hardware.
 You can add managed lighting, a Hombee Air unit, Hombee Voice, or Household
 Autopilot separately.
+
+## Energy groups
+
+Assign a label directly to the power and cumulative energy sensor entities
+for independent loads. In Hombee, open **Manage measurements → Energy groups**,
+choose the label, and save a name. Each label can have one group. An HA
+administrator can also use `get_hombee_energy_groups` and pass the returned
+`labelId` and revision as `labelId` and `expectedRevision` to
+`set_hombee_energy_group`. Supply a name to create or rename a group.
+An explicit null name removes its two sensors and leaves the sources intact.
+
+Power is reported in W. The kWh counter starts at zero and tracks individual
+increments from the moment each meter joins. Removing a label preserves the
+energy already counted. A missing reading makes the affected output unavailable
+until readings resume. Hombee excludes its own group sensors from all groups.
+
+Choose the aggregate or its component meters in your energy dashboard to avoid
+counting the same usage twice. Creating a group leaves HA Energy preferences
+unchanged.
 
 ## Hombee Air
 
