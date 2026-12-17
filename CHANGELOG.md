@@ -1,3 +1,9 @@
+## [2.21.0](https://github.com/hombee/hacs/compare/v2.20.0...v2.21.0) (2026-12-17)
+
+### Features
+
+* **autopilot:** automatically follow the linked energy installation across Home Assistant ([90e683c](https://github.com/hombee/hacs/commit/90e683c209640146fa8ae9404b7de99447297213))
+
 ## [2.20.0](https://github.com/hombee/hacs/compare/v2.19.0...v2.20.0) (2026-12-17)
 
 ### Features
