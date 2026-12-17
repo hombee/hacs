@@ -374,12 +374,12 @@ class Executor:
             journal = self.state["journal"].get(action_id)
             if journal and journal["action"] != action:
                 raise RejectedError("Action ID payload changed")
-            observed = self.fresh(await self.port.read(mapping, kind))
             owned = self.state["owned"].get(key)
             if self.local_controller and not owned:
                 control = self.local_controller(mapping)
                 if control is not None:
                     return await self._advise_air(control, mapping, action)
+            observed = self.fresh(await self.port.read(mapping, kind))
             if (
                 owned
                 and not self.equal(observed, owned["value"])
@@ -430,14 +430,7 @@ class Executor:
         kind, value = action["kind"], action["value"]
         if not control.enabled:
             raise RejectedError("Hombee Air Intelligence is disabled")
-        if not (
-            (kind == "climate_temperature" and mapping.kind == "climate")
-            or (
-                kind == "modbus_register"
-                and mapping.kind == "air_register"
-                and mapping.settings["address"] == 20
-            )
-        ):
+        if kind != "climate_temperature" or mapping.kind != "climate":
             raise RejectedError("Hombee Air accepts only a temperature objective")
         # A renewal can keep its existing objective during dwell. It cannot
         # initiate a second move. All protection and power checks still run.
@@ -457,7 +450,9 @@ class Executor:
             result["observed_value"] = observed
             if self.equal(observed, value) and self.port.now() < expires:
                 return dict(result, status="verified")
-        return dict(result, message="Requested setpoint not confirmed by Hombee Air")
+        return dict(
+            result, message="Local temperature objective not accepted by Hombee Air"
+        )
 
     async def _check_vehicle_action(self, mapping, action, observed, *, owned):
         value = action["value"]

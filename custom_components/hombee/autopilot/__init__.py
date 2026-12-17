@@ -911,24 +911,21 @@ class Runner:
                     available.remove("climate_fan")
                 if not state or not state.attributes.get("hvac_modes"):
                     available.remove("climate_mode")
-            if mapping.kind == "air_register" and mapping.settings.get("address") == 20:
+            if (control := self.air_control(mapping)) is not None:
+                available = (
+                    ["climate_temperature"]
+                    if mapping.kind == "climate"
+                    and control.enabled
+                    and control.status == "active"
+                    and control.thermal_control
+                    else []
+                )
+            elif (
+                mapping.kind == "air_register" and mapping.settings.get("address") == 20
+            ):
                 ready = await self.port.read(mapping, "air_ready")
                 if not ready.available or ready.value is not True:
                     available = []
-            if (control := self.air_control(mapping)) is not None:
-                available = [
-                    kind
-                    for kind in available
-                    if control.enabled
-                    and control.status == "active"
-                    and (
-                        kind == "climate_temperature"
-                        or (
-                            kind == "modbus_register"
-                            and mapping.settings.get("address") == 20
-                        )
-                    )
-                ]
             capabilities.append(
                 {"device_id": mapping.device_id, "kinds": available, "confirmed": True}
             )

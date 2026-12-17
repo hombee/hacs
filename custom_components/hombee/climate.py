@@ -3,8 +3,8 @@
 The unit's programs map to climate presets (off, economy, comfort, comfort+,
 manual). Home Assistant only allows built-in HVAC modes, so Hombee Air exposes
 its user-facing program choice through presets and keeps HVAC mode as the
-internal auto/off operating state. Setpoint changes write the active program's
-register pair, mirroring how the unit resolves its own setpoints.
+internal auto/off operating state. While Intelligence is enabled, comfort controls edit
+local objectives. Otherwise they edit the active program's register pair.
 """
 
 from __future__ import annotations
@@ -19,8 +19,9 @@ from homeassistant.components.climate import (
     HVACMode,
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -53,6 +54,7 @@ from .coordinator import (
     HombeeAirRuntime,
 )
 from .entity import device_info
+from .intelligence.ventilation import PEOPLE
 from .modbus_client import HombeeAirModbusError
 from .registers import REGISTERS_BY_KEY, HombeeAirRegister
 
@@ -108,6 +110,26 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
             self._runtime.slow.async_add_listener(self._handle_coordinator_update)
         )
 
+        if control := self._runtime.intelligence:
+            self.async_on_remove(
+                async_dispatcher_connect(
+                    self.hass, control.signal, self._handle_coordinator_update
+                )
+            )
+
+    @property
+    def _local(self):
+        control = self._runtime.intelligence
+        return control if control and control.enabled else None
+
+    @property
+    def min_humidity(self):
+        return 20 if self._local else self._attr_min_humidity
+
+    @property
+    def max_humidity(self):
+        return 80 if self._local else self._attr_max_humidity
+
     @property
     def available(self) -> bool:
         return (
@@ -118,6 +140,12 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
     @property
     def current_temperature(self) -> float | None:
         lead = self._raw("temperature_lead_sensor")
+        if self._local and lead == 0:
+            return (
+                self._numeric("return_temperature")
+                if self._raw("return_temperature") != -32768
+                else None
+            )
         if lead in (0, 1):
             return self._regulation_value(
                 "temp_to_regulation",
@@ -143,10 +171,14 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
 
     @property
     def target_temperature(self) -> float | None:
+        if control := self._local:
+            return control.temperature_goal
         return self._numeric(KEY_CURRENT_TEMPERATURE_SETPOINT)
 
     @property
     def target_humidity(self) -> float | None:
+        if control := self._local:
+            return control.targets["target_humidity"]
         return self._numeric(KEY_CURRENT_HUMIDITY_SETPOINT)
 
     @property
@@ -175,7 +207,13 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         return HVACAction.IDLE
 
     @property
+    def preset_modes(self) -> list[str]:
+        return list(PEOPLE) if self._local else self._attr_preset_modes
+
+    @property
     def preset_mode(self) -> str | None:
+        if control := self._local:
+            return control.current_profile
         program = self._program()
         if program in PROGRAM_TO_PRESET:
             return PROGRAM_TO_PRESET[program]
@@ -187,7 +225,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
     @property
     def supported_features(self) -> ClimateEntityFeature:
         features = self._attr_supported_features
-        if self.preset_mode == PRESET_STANDBY:
+        if not self._local and self.preset_mode == PRESET_STANDBY:
             # Standby has independent start/stop thresholds, not a single target.
             features &= ~(
                 ClimateEntityFeature.TARGET_TEMPERATURE
@@ -197,6 +235,8 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
 
     @property
     def fan_mode(self) -> str | None:
+        if control := self._local:
+            return str(control.targets["fan_gear"])
         # The fan control edits the selected program's configured gear. CurrFanGear
         # is independent feedback and can still describe the previous program.
         mode = self.preset_mode
@@ -231,6 +271,9 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         await self.async_set_hvac_mode(HVACMode.OFF)
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
+        if control := self._local:
+            await control.async_set_target("profile", preset_mode)
+            return
         program = PRESET_TO_PROGRAM.get(preset_mode)
         if program is None:
             raise HomeAssistantError(f"Unknown mode: {preset_mode}")
@@ -240,16 +283,25 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         temperature = kwargs.get(ATTR_TEMPERATURE)
         if temperature is None:
             return
+        if control := self._local:
+            await control.async_set_target("target_temperature", temperature)
+            return
         preset = self._require_active_preset()
         await self._write_setpoints(preset.temperature_keys, temperature)
 
     async def async_set_humidity(self, humidity: int) -> None:
+        if control := self._local:
+            await control.async_set_target("target_humidity", humidity)
+            return
         preset = self._require_active_preset()
         await self._write_setpoints(preset.humidity_keys, humidity)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         if fan_mode not in _FAN_MODES:
             raise HomeAssistantError(f"Unknown fan mode: {fan_mode}")
+        if control := self._local:
+            await control.async_set_target("fan_gear", int(fan_mode))
+            return
         preset = self._require_active_preset()
         register = REGISTERS_BY_KEY[preset.fan_gear_key]
         gear = int(fan_mode)
@@ -258,6 +310,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
             [(register, gear)],
         )
 
+    @callback
     def _handle_coordinator_update(self) -> None:
         self._prune_optimistic()
         program = self._program()

@@ -22,22 +22,28 @@ from ..registers import REGISTERS_BY_KEY
 from . import components, defrost
 from .inputs import (
     ALARMS,
-    CONTROL_KEYS,
-    CURRENT,
-    FIELDS,
+    DEFAULT_TARGETS,
     OVERRIDES,
-    active_keys,
     guard,
     hourly_forecast,
-    interlock,
     make_sample,
+    valid_target,
 )
 from .meters import read_meters
 from .optimizer import decide, sample_fault
 from .telemetry import Telemetry
+from .ventilation import (
+    MAX_OPENING,
+    MIXER,
+    PEOPLE,
+    PLAN_SECONDS,
+    fan_curve,
+    flow_diagnostics,
+    profile_for,
+    ventilation_changed,
+)
 
 _LOGGER = logging.getLogger(__name__)
-_CYCLE = 300
 _MANUAL = 1800
 _ERRORS = (
     HomeAssistantError,
@@ -57,50 +63,39 @@ async def async_remove_state(hass, entry):
 
 
 def _allowed(key, value):
-    if key in components.DIRECT:
-        return 0 <= value <= components.AUTO
-    # Some seasonal temperature rows have no catalog bounds. Apply the same
-    # limits as the climate entity for every seasonal variant and journal.
-    if key.endswith("_temperature_setpoint"):
-        return 5 <= value <= 35
-    if key.endswith("_humidity_setpoint"):
-        return 20 <= value <= 80
-    return key.endswith("_fan_gear") and value in (1, 2, 3)
+    if key not in components.DIRECT or type(value) is not int:
+        return False
+    if key == MIXER and value != components.AUTO and value > MAX_OPENING:
+        return False
+    point = REGISTERS_BY_KEY[key]
+    return (
+        point.kind == "holding_register"
+        and 400 <= point.address <= 427
+        and 0 <= value <= components.AUTO
+    )
 
 
-def _proposal(keys, sample, decision):
-    """Independently bound every move, even for an erroneous solver proposal."""
-    result = {}
-    for key, field, current, base, limit in zip(
-        keys,
-        FIELDS,
-        CURRENT,
-        ("target_temperature", "target_humidity", "fan_gear"),
-        (sample["comfort_band"], 3, 2),
-        strict=True,
+def _validate_plan(sample, plan):
+    """Bound the optimizer independently before translating to percentages."""
+    gear = plan["fan_gear"]
+    if (
+        not valid_target("target_temperature", plan["temperature"])
+        or abs(plan["temperature"] - sample["target_temperature"])
+        > sample["comfort_band"] + 1e-6
+        or not 20 <= plan["humidity"] <= 80
+        or abs(plan["humidity"] - sample["target_humidity"]) > 3
+        or not valid_target("fan_gear", gear)
+        or gear < sample["min_gear"]
+        or abs(gear - sample["previous_gear"]) > 1
     ):
-        value = decision.get(field)
-        if value is None:
-            continue
-        register = REGISTERS_BY_KEY[key]
-        if not _allowed(key, value) or abs(value - sample[base]) > limit + 1e-6:
-            raise ValueError("outside_local_limits")
-        if field == "fan_gear" and (
-            value < sample["min_gear"]
-            or abs(value - sample[current]) > 1
-            or (
-                value < sample[base]
-                and not (
-                    sample["ventilation_calibrated"]
-                    and sample["occupied"] is False
-                    and 0 < (sample["fresh_air_m3h"] or 0) <= 10000
-                    and 300 <= (sample["co2"] or 0) < sample["co2_target"] - 50
-                )
-            )
-        ):
-            raise ValueError("ventilation_floor")
-        result[key] = register.encode_numeric(value)
-    return result
+        raise ValueError("outside_local_limits")
+    if gear < sample["fan_gear"] and not (
+        sample["ventilation_calibrated"]
+        and sample["occupied"] is False
+        and 0 < (sample["fresh_air_m3h"] or 0) <= 10000
+        and 300 <= (sample["co2"] or 0) < sample["co2_target"] - 50
+    ):
+        raise ValueError("ventilation_floor")
 
 
 class AirIntelligence:
@@ -119,7 +114,8 @@ class AirIntelligence:
         self.status = "off"
         self.manual_until = 0
         self.next_cycle = 0
-        self.settle_until = 0
+        self.targets = DEFAULT_TARGETS.copy()
+        self.profile = None
         self.lock = asyncio.Lock()
         self.closed = False
         self.linked_site = None
@@ -132,7 +128,6 @@ class AirIntelligence:
         self._task = None
         self.unsubscribe = None
         self.stop_listener = None
-        self.expected = {}
 
     def matches(self, mapping):
         entity = er.async_get(self.hass).async_get(mapping.entity_id)
@@ -159,10 +154,14 @@ class AirIntelligence:
         return {**self.hint, **forecast.advice()} if forecast else self.hint
 
     @property
+    def control_status(self):
+        return "waiting" if self.status == "active" and not self.owned else self.status
+
+    @property
     def attributes(self):
         advice = self.advice()
         return {
-            "control_status": self.status,
+            "control_status": self.control_status,
             "reason": self.reason,
             "direct_outputs": {
                 k: v[1] for k, v in self.owned.items() if k in components.DIRECT
@@ -183,7 +182,8 @@ class AirIntelligence:
                 "heaters": sorted(self.heaters),
                 "heater_types": self.heater_types,
                 "model": self.model,
-                "owned": {k: v for k, v in self.owned.items() if k in CONTROL_KEYS},
+                "targets": self.targets,
+                "profile": self.profile,
                 "outputs": {
                     k: v for k, v in self.owned.items() if k in components.DIRECT
                 },
@@ -210,27 +210,27 @@ class AirIntelligence:
             )
         self.model = state.get("model", {})
         self.manual_until = state.get("manual_until", 0)
-        self.owned = {
-            key: value
-            for key, value in state.get("owned", {}).items()
-            if key in CONTROL_KEYS
-            and isinstance(value, list)
-            and 2 <= len(value) <= 3
-            and all(
-                type(v) is int
-                and _allowed(key, REGISTERS_BY_KEY[key].decode_numeric(v))
-                for v in value
+        # Never replay a previous version's program journal, even on disable.
+        profile = state.get("profile")
+        if isinstance(profile, str) and profile in PEOPLE:
+            self.profile = profile
+        targets = state.get("targets")
+        if isinstance(targets, dict):
+            self.targets.update(
+                {k: v for k, v in targets.items() if valid_target(k, v)}
             )
-        }
-        for key, values in state.get("outputs", {}).items():
+        outputs = state.get("outputs")
+        for key, values in (outputs if isinstance(outputs, dict) else {}).items():
             if (
                 key in components.DIRECT
                 and isinstance(values, list)
                 and len(values) in (2, 3)
                 and values[0] == components.AUTO
-                and all(type(v) is int and _allowed(key, v) for v in values)
+                and all(type(v) is int and 0 <= v <= components.AUTO for v in values)
             ):
                 self.owned[key] = values
+        if "owned" in state:
+            await self.save()
         await self.telemetry.async_load()
         if self.enabled:
             await self.telemetry.async_enable()
@@ -293,17 +293,47 @@ class AirIntelligence:
             except _ERRORS:
                 self.enabled = not enabled
                 raise
+            self.last_decision = {}
             if enabled:
                 await self.telemetry.async_enable()
                 await self._process(True)
             else:
                 self.clear_hint()
-                await self.telemetry.async_disable()
                 await self.handback("native")
+                await self.telemetry.async_disable()
                 self.previous = {}
             self.notify()
             if not enabled and self.owned:
                 raise HomeAssistantError("Control restore pending until reconnection")
+
+    @property
+    def current_profile(self):
+        return self.profile or profile_for(self.runtime.raw_value("unit_status"))
+
+    async def async_set_target(self, key, value):
+        """Edit HA-local objectives without changing any controller program."""
+        async with self.lock:
+            is_profile = key == "profile"
+            valid = value in PEOPLE if is_profile else valid_target(key, value)
+            if self.closed or not self.enabled or not valid:
+                raise HomeAssistantError("Invalid or inactive Air Intelligence target")
+            old, old_profile = self.targets, self.profile
+            if is_profile:
+                self.profile = value
+            else:
+                self.targets = {
+                    **old,
+                    key: round(value, 1) if key == "target_temperature" else int(value),
+                }
+            try:
+                await self.save()
+            except _ERRORS:
+                self.targets, self.profile = old, old_profile
+                raise
+            self.clear_hint()
+            self.last_decision = {}
+            await self._process(True)
+            self.notify()
 
     @property
     def direct_configured(self):
@@ -402,7 +432,7 @@ class AirIntelligence:
         )
 
     async def advise(self, engine, mapping, value, expires):
-        """Consume a validated, leased objective. Only PLC readback counts."""
+        """Accept only a bounded local objective for an active thermal output."""
         async with self.lock:
             now = time()
             if (
@@ -411,6 +441,10 @@ class AirIntelligence:
                 or now >= expires
                 or self.check(self.raw(), now)
                 or self.status != "active"
+                or not self.thermal_control
+                or not valid_target("target_temperature", value)
+                or abs(value - self.targets["target_temperature"])
+                > self.entry.options.get("comfort_band", 0.5)
             ):
                 return None, False
             if self.source and self.source != (engine, mapping.device_id):
@@ -423,25 +457,28 @@ class AirIntelligence:
                 "expires_at": expires,
                 "power_limit_kw": mapping.settings.get("max_power_kw"),
             }
-            if not renewal and now - self.last_application >= _CYCLE:
+            if not renewal:
                 await self._process(True)
             else:
                 await self.record("autopilot", self.raw())
             self.notify()
             moved = self.last_application != previous
-            return await self.confirmed_target(), moved
+            accepted = self.renewing(engine, mapping, value) and self.thermal_control
+            return self.temperature_goal if accepted else None, moved
 
-    async def confirmed_target(self):
-        keys = active_keys(self.raw())
-        if self.status != "active" or not keys:
-            return None
-        try:
-            current = await self.read(["current_temperature_setpoint", keys[0]])
-        except HombeeAirModbusError:
-            return None
-        if current[keys[0]] != current["current_temperature_setpoint"]:
-            return None
-        return current["current_temperature_setpoint"] / 10
+    @property
+    def temperature_goal(self):
+        if self.hint.get("expires_at", 0) > time() and self.thermal_control:
+            return self.hint["temperature"]
+        return self.targets["target_temperature"]
+
+    @property
+    def thermal_control(self):
+        return any(
+            k.startswith(("heat_pump_", "heating_cooling_", "cooler_", "heater_"))
+            and components.HEATERS.get(k) not in self.resistive
+            for k in self.owned
+        )
 
     async def withdraw(self, engine, actions):
         if not self.source or self.source[0] is not engine:
@@ -453,7 +490,7 @@ class AirIntelligence:
             if any(
                 a["action_id"] in engine.advised
                 and a["device_id"] == device
-                and a["kind"] in ("climate_temperature", "modbus_register")
+                and a["kind"] == "climate_temperature"
                 and a["value"] == self.hint.get("temperature")
                 and a["not_before"] <= time() < a["expires_at"]
                 for a in actions
@@ -480,13 +517,14 @@ class AirIntelligence:
         )
 
     async def write(self, key, value):
+        if not _allowed(key, value):
+            raise ValueError("invalid_actuator_command")
         await self.runtime.client.async_write(REGISTERS_BY_KEY[key], value)
         if (await self.read([key]))[key] != value:
             raise HombeeAirModbusError("Unconfirmed control write")
         await self.runtime.slow.async_request_refresh()
 
     async def handback(self, reason):
-        self.expected = {}
         self.status = "hold" if self.enabled else "off"
         self.reason = reason
         return await self.restore(self.owned)
@@ -501,9 +539,9 @@ class AirIntelligence:
             values = self.owned[key]
             try:
                 actual = (await self.read([key]))[key]
-                if actual != values[0] and actual in values[1:]:
-                    await self.write(key, values[0])
-                    writes[key] = values[0]
+                if actual != components.AUTO and actual in values[1:]:
+                    await self.write(key, components.AUTO)
+                    writes[key] = components.AUTO
                 del self.owned[key]
                 await self.save()
             except _ERRORS:
@@ -516,19 +554,18 @@ class AirIntelligence:
             await self.runtime.slow.async_refresh()
         return writes
 
-    async def async_user_write(self, register, value):
-        async with self.lock:
-            if self.enabled or self.owned:
-                self.manual_until = time() + _MANUAL
-                self.clear_hint()
-                restored = await self.handback("manual")
-                if restored and self.enabled:
-                    await self.record("handback", self.raw(), writes=restored)
-                await self.save()
-            await self.runtime.client.async_write(register, value)
-            if self.enabled:
-                await self.record("manual", self.raw(), writes={register.key: value})
-                self.notify()
+    async def pause_for_user(self):
+        """Called under the runtime write lock before a native HA operation."""
+        if self.enabled or self.owned:
+            self.manual_until = time() + _MANUAL
+            self.clear_hint()
+            restored = await self.handback("manual")
+            if restored and self.enabled:
+                await self.record("handback", self.raw(), writes=restored)
+            await self.save()
+            self.notify()
+            if self.owned:
+                raise HomeAssistantError("Control restore pending until reconnection")
 
     def defrost_active(self, raw, now):
         return defrost.signal(
@@ -568,57 +605,45 @@ class AirIntelligence:
             return "communication"
         if now < self.manual_until or self.blocked():
             return "manual"
-        programs = {k: v[1] for k, v in self.owned.items() if k in CONTROL_KEYS}
-        if (programs.keys() | self.expected.keys()) - set(active_keys(raw) or ()):
-            return "program_changed"
-        expected = self.expected or programs
-        if any(raw.get(k) != value for k, value in expected.items()):
-            self.manual_until = now + _MANUAL
-            return "manual"
-        reason = guard(
-            self.native_view(raw, defrost_only=self.defrost_active(raw, now))
-        )
-        if reason == "native_regulation" and now < self.settle_until:
-            return None
-        return reason
+        if not self.direct_configured:
+            return "no_direct_outputs"
+        if "fans" in self.entry.options.get("direct_outputs", ()) and any(
+            not fan_curve(self.entry.options.get(key))
+            for key in ("supply_fan_curve", "return_fan_curve")
+        ):
+            return "fan_curves_missing"
+        return guard(self.native_view(raw, defrost_only=self.defrost_active(raw, now)))
 
-    async def verify(self, keys, raw, key, value):
-        direct = key in components.DIRECT
+    async def verify(self, raw, key, value):
         fresh = await self.read(
-            dict.fromkeys(
-                [
-                    key,
-                    *keys,
-                    *ALARMS,
-                    *OVERRIDES,
-                    "program_mode",
-                    "current_program",
-                    "unit_status",
-                    "unit_cool_heat_mode",
-                    "fans_running",
-                    *(components.PERMITS if direct else ()),
-                ]
-            )
+            [
+                *ALARMS,
+                *OVERRIDES,
+                "unit_status",
+                "unit_cool_heat_mode",
+                "fans_running",
+                *components.PERMITS,
+            ]
         )
         now = time()
         live = {**self.raw(), **fresh}
         backup = components.HEATERS.get(key) in self.resistive
         active = self.defrost_active(live, now)
-        if active and not backup and (not direct or value != components.AUTO):
+        if active and not backup and value != components.AUTO:
             raise ValueError("defrost_started")
-        if interlock(
+        if self.runtime.panel and not self.runtime.panel.last_update_success:
+            raise ValueError("panel_unavailable")
+        if guard(
             self.native_view(
                 live, defrost_only=active and (backup or value == components.AUTO)
             )
         ):
             raise ValueError("native_interlock")
         if (
-            active_keys(fresh) != keys
-            or fresh[key] != raw[key]
-            or any(fresh[k] != raw[k] for k in keys)
+            fresh[key] != raw[key]
+            or fresh["unit_cool_heat_mode"] != raw["unit_cool_heat_mode"]
         ):
-            self.manual_until = time() + _MANUAL
-            raise ValueError("program_or_setpoint_changed")
+            raise ValueError("actuator_or_direction_changed")
         if backup and value != components.AUTO:
             outputs, _ = self.backup(live, now, active)
             if key not in outputs or value > outputs[key]:
@@ -629,19 +654,17 @@ class AirIntelligence:
                 if k != key
             ):
                 raise ValueError("another_heater_active")
-        elif (
-            direct
-            and value != components.AUTO
-            and components.permit_changed(key, raw, fresh, self.heaters)
+        elif value != components.AUTO and components.permit_changed(
+            key, raw, fresh, self.heaters
         ):
             raise ValueError("permit_changed")
         if self.hint and self.hint["expires_at"] <= time():
             raise ValueError("expired_plan")
 
-    async def apply(self, keys, raw, changes):
+    async def apply(self, raw, changes):
         writes = {}
         try:
-            await self.write_changes(keys, raw, changes, writes)
+            await self.write_changes(raw, changes, writes)
         except _ERRORS:
             if writes:
                 await self.record(
@@ -650,17 +673,17 @@ class AirIntelligence:
             raise
         return writes
 
-    async def write_changes(self, keys, raw, changes, writes):
+    async def write_changes(self, raw, changes, writes):
+        if any(not _allowed(k, v) for k, v in changes.items()):
+            raise ValueError("invalid_actuator_command")
         snapshot = raw.copy()
         for key, value in changes.items():
             if raw[key] == value:
                 continue
-            if key not in CONTROL_KEYS and key not in components.DIRECT:
-                raise ValueError("unknown_output")
-            if not _allowed(key, REGISTERS_BY_KEY[key].decode_numeric(value)):
-                raise ValueError("outside_local_limits")
-            await self.verify(keys, snapshot, key, value)
-            base = self.owned.get(key, [raw[key]])[0]
+            if key not in self.owned and raw[key] != components.AUTO:
+                raise ValueError("service_override")
+            await self.verify(snapshot, key, value)
+            base = components.AUTO
             # Journal both sides of an ambiguous write before touching Modbus.
             self.owned[key] = [base, value, raw[key]]
             await self.save()
@@ -670,9 +693,7 @@ class AirIntelligence:
                 del self.owned[key]
             else:
                 self.owned[key] = [base, value]
-            if key in CONTROL_KEYS:
-                self.settle_until = time() + 40
-                self.last_application = time()
+            self.last_application = time()
             await self.save()
         if writes:
             await self.runtime.slow.async_refresh()
@@ -705,7 +726,7 @@ class AirIntelligence:
                 },
                 "autopilot": (sample or {}).get("autopilot", self.advice()),
                 "outcome": {
-                    "status": self.status,
+                    "status": self.control_status,
                     "reason": self.reason,
                     "writes": writes or {},
                 },
@@ -744,9 +765,7 @@ class AirIntelligence:
         resume = self.reason in (
             "communication",
             "restore_pending",
-            "native_program",
-            "program_changed",
-            "native_regulation",
+            "unit_not_running",
             "panel_unavailable",
         )
         planning = force or now >= self.next_cycle or resume
@@ -759,40 +778,32 @@ class AirIntelligence:
         if direct and self.runtime.panel and not self.runtime.panel.last_update_success:
             return raw, "panel_unavailable", force
         if direct and not planning and self.status == "active":
-            raw.update(await self.read([*OVERRIDES, *(active_keys(raw) or ())]))
-        if self.resistive or any(
-            t in defrost.PUMPS for t in self.heater_types.values()
-        ):
+            raw.update(await self.read(OVERRIDES))
+        if direct or any(t in defrost.PUMPS for t in self.heater_types.values()):
             raw.update(
                 await self.read(
                     [
                         *components.PERMITS,
                         *ALARMS,
+                        "unit_status",
                         "fans_running",
                         "unit_cool_heat_mode",
                     ]
                 )
             )
-        # A reboot may clear service overrides and/or restore the original
-        # program. Never replay a persisted percentage over a new state.
+        # Reconcile a reboot or an interrupted write against live overrides.
         outputs = self.owned.keys() & components.DIRECT
         released = {k for k in outputs if raw[k] == components.AUTO}
         if not resume and self.status == "active" and released and released != outputs:
             self.manual_until = now + _MANUAL
         if resume or self.status == "off" or released:
-            self.expected = {}
             for key, values in list(self.owned.items()):
                 if raw[key] == values[0]:
                     del self.owned[key]
                 elif len(values) == 3 and raw[key] == values[2]:
                     self.owned[key] = [values[0], values[2]]
             planning = True
-        reason = self.check(raw, now)
-        if planning:
-            reason = reason or guard(
-                self.native_view(raw, defrost_only=self.defrost_active(raw, now))
-            )
-        return raw, reason, planning
+        return raw, self.check(raw, now), planning
 
     def forecast(self, linked_plan, now):
         rows = next(
@@ -831,11 +842,15 @@ class AirIntelligence:
             self.entry.options,
             now,
             raw,
-            self.owned,
+            self.targets,
+            previous=self.last_decision,
+            coil_type=self.heater_types.get(defrost.COIL),
+            profile=self.profile,
             meters=meters,
             hint={**self.hint, **linked_plan.advice()} if linked_plan else self.hint,
             forecast=self.forecast(linked_plan, now),
         )
+        planning = planning or ventilation_changed(sample, self.last_decision)
         if "window_entity" in self.entry.options and sample["window_open"] is None:
             reason = reason or "window_unavailable"
         reason = reason or sample_fault(sample)
@@ -862,11 +877,11 @@ class AirIntelligence:
             self.trim.last = None
         else:
             self.status = "active"
-            writes = await self.dispatch(raw, sample, active=active, planning=planning)
+            writes = await self.dispatch(raw, sample, active=active)
             self.trim.observe(active, now, raw, self.last_decision)
             decision = self.last_decision
         if planning or self.status != "active":
-            self.next_cycle = now + (_CYCLE if self.status == "active" else 60)
+            self.next_cycle = now + (PLAN_SECONDS if self.status == "active" else 60)
             await self.save()
         await self.record(
             "cycle" if planning or reason else "sample",
@@ -877,10 +892,10 @@ class AirIntelligence:
             meters=meters,
         )
 
-    async def dispatch(self, raw, sample, *, active, planning):
+    async def dispatch(self, raw, sample, *, active):
         decision = self.last_decision
-        keys = active_keys(raw)
-        changes = {} if active else _proposal(keys, sample, decision)
+        if not active:
+            _validate_plan(sample, decision)
         water = defrost.channels(self.heater_types, self.heaters, "air_to_water")
         if self.heater_types.get(defrost.COIL) == "air_to_water":
             water.add(0)
@@ -899,6 +914,10 @@ class AirIntelligence:
             else {}
         )
         backup, diagnostics = self.backup(raw, sample["now"], active)
+        if not active:
+            diagnostics.update(
+                flow_diagnostics(sample, decision["fan_gear"], direct.get(MIXER))
+            )
         off = {k: 0 for k, v in backup.items() if not v}
         direct.update(backup)
         release = {
@@ -907,12 +926,22 @@ class AirIntelligence:
             if k in components.DIRECT and k not in direct
         }
         decision = {
-            **{k: v for k, v in decision.items() if k not in components.DIRECT},
+            **{
+                k: decision[k]
+                for k in (
+                    "temperature",
+                    "humidity",
+                    "fan_gear",
+                    "reason",
+                    "diagnostics",
+                )
+                if k in decision
+            },
             **direct,
             **diagnostics,
         }
         self.last_decision = decision
-        self.expected = {k: changes.get(k, raw[k]) for k in keys}
-        return await self.apply(
-            keys, raw, {**off, **release, **(changes if planning else {}), **direct}
-        )
+        writes = await self.apply(raw, {**off, **release, **direct})
+        if self.hint and not self.thermal_control:
+            self.clear_hint()
+        return writes

@@ -193,6 +193,11 @@ def _with_generated_sections(
             },
         }
     }
+    options.setdefault("error", {})["invalid_fan_curve"] = (
+        "Podaj trzy niemalejące liczby całkowite od 1 do 100 oddzielone przecinkami."
+        if pl
+        else "Enter three nondecreasing integers from 1 to 100 separated by commas."
+    )
     options.setdefault("step", {})["air"] = {
         "title": "Hombee Air",
         "description": (
@@ -206,6 +211,36 @@ def _with_generated_sections(
             "are optional. Leave meters blank to detect them on the Air device."
         ),
         "data": {
+            "air_model": (
+                "Karta doborowa centrali (opcjonalna)"
+                if pl
+                else "Unit selection sheet (optional)"
+            ),
+            "use_wet_flow": (
+                "Używaj potwierdzonego pomiaru wywiewu mokrego z centrali"
+                if pl
+                else "Use verified wet exhaust airflow sensor on the unit"
+            ),
+            "nominal_air_flow_m3h": (
+                "Całkowity przepływ nominalny przy 100% wentylatorów (m³/h)"
+                if pl
+                else "Nominal total airflow at 100% fan speed (m³/h)"
+            ),
+            "minimum_fresh_air_m3h": (
+                "Minimalny dopływ powietrza zewnętrznego dla budynku (m³/h)"
+                if pl
+                else "Minimum outdoor airflow for the building (m³/h)"
+            ),
+            "supply_fan_curve": (
+                "Nawiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami"
+                if pl
+                else "HAI supply fan speeds for levels 1, 2 and 3 in %, comma-separated"
+            ),
+            "return_fan_curve": (
+                "Wywiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami"
+                if pl
+                else "HAI return fan speeds for levels 1, 2 and 3 in %, comma-separated"
+            ),
             "direct_outputs": (
                 "Sterowanie bezpośrednie (tylko po potwierdzeniu pierwszeństwa "
                 "zabezpieczeń PLC i powrotu do automatu przy 101)"
@@ -233,9 +268,10 @@ def _with_generated_sections(
             ),
             "co2_target": ("Cel CO₂ (ppm)" if language == "pl" else "CO₂ target (ppm)"),
             "min_gear": (
-                "Zweryfikowany minimalny bieg wentylacji (1-3, domyślnie bieg programu)"
+                "Zweryfikowany minimalny bieg wentylacji (1-3, "
+                "domyślnie lokalny bieg HAI)"
                 if language == "pl"
-                else "Verified minimum fan speed (1-3, defaults to program speed)"
+                else "Verified minimum fan speed (1-3, defaults to local HAI speed)"
             ),
             "power_entity": (
                 "Moc wspólna lub centrali"

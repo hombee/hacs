@@ -10,17 +10,9 @@ from scripts.replay_air_optimizer import integration, replay
 
 def test_replay_preserves_missing_guards_and_rejects_ambiguous_mappings():
     values = {
-        "program_mode": "manual",
-        "current_program": "manual",
         "unit_status": "manual",
         "unit_cool_heat_mode": "on",
         "fans_running": "on",
-        "manual_temperature_setpoint": 21,
-        "manual_humidity_setpoint": 45,
-        "manual_supply_fan_gear": 2,
-        "current_temperature_setpoint": 21,
-        "current_humidity_setpoint": 45,
-        "current_fan_gear": 2,
         "temp_to_regulation": 21,
         "hum_to_regulation": 45,
         "temperature_lead_sensor": "return",
@@ -54,12 +46,12 @@ def test_replay_preserves_missing_guards_and_rejects_ambiguous_mappings():
                 )
         # Future samples must not affect the current interval.
         db.execute("""INSERT INTO history SELECT id,601000,'off',NULL FROM entities
-                   WHERE signal='current_program'""")
+                   WHERE signal='unit_status'""")
         assert replay(db, "site")["paired_5min_predictions"] == 1
         audit = integration(db, "site")
         assert audit["guard_results"] == {"service_override": 2}
         assert audit["missing_override_signals"] == len(OVERRIDES)
-        assert audit["offline_only_encodings"] == 2
+        assert audit["offline_direct_intervals"] == 0 and not audit["skipped_plans"]
         db.execute("""UPDATE entities SET mapping='slug+order'
-                   WHERE signal='manual_supply_fan_gear'""")
-        assert integration(db, "site")["offline_only_encodings"] == 0
+                   WHERE signal='temp_to_regulation'""")
+        assert integration(db, "site")["skipped_plans"] == {"invalid_temperature": 2}
