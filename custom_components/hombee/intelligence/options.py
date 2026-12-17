@@ -8,6 +8,8 @@ from .components import GROUPS, MAPPED
 from .plant import RATINGS
 from .ventilation import fan_curve
 
+BMS_TIMERS = {"bms_min_run_s": 60, "bms_min_off_s": 180, "bms_changeover_s": 30}
+BMS_MODES = ["disabled", "auto", "heat_only", "cool_only", "off"]
 CURVES = ("supply_fan_curve", "return_fan_curve")
 SENSORS = (
     "power_entity",
@@ -37,6 +39,10 @@ def sensor_domain(key):
     if key in ("window_entity", "occupied_entity", "defrost_entity"):
         return "binary_sensor"
     return "sensor"
+
+
+def bms_enabled(options):
+    return options.get("bms_coil_mode") in BMS_MODES[1:]
 
 
 def curve_errors(options):
@@ -70,6 +76,20 @@ def option_schema(options):
         ),
         vol.Optional("minimum_fresh_air_m3h"): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)
+        ),
+        vol.Optional("bms_coil_mode"): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=BMS_MODES,
+                translation_key="bms_mode",
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        **{
+            vol.Optional(key): vol.All(vol.Coerce(int), vol.Range(min=low, max=3600))
+            for key, low in BMS_TIMERS.items()
+        },
+        vol.Optional("bms_cooling_min_outdoor_c"): vol.All(
+            vol.Coerce(float), vol.Range(min=-25, max=35)
         ),
         vol.Optional("direct_outputs"): selector.SelectSelector(
             selector.SelectSelectorConfig(

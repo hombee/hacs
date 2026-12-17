@@ -290,6 +290,11 @@
           "minimum_fresh_air_m3h": "Minimum outdoor airflow for the building (m³/h)",
           "supply_fan_curve": "HAI supply fan speeds for levels 1, 2 and 3 in %, comma-separated",
           "return_fan_curve": "HAI return fan speeds for levels 1, 2 and 3 in %, comma-separated",
+          "bms_coil_mode": "BMS pump control (select pump type, verify NO4/7/8)",
+          "bms_min_run_s": "Minimum run (s, default 300)",
+          "bms_min_off_s": "Minimum off (s, default 300)",
+          "bms_changeover_s": "Off before changeover (s, default 300)",
+          "bms_cooling_min_outdoor_c": "Minimum outdoor temperature for cooling (°C, default 5)",
           "direct_outputs": "Direct control (verify PLC interlock priority and automatic mode at 101 first)",
           "air_diffuser_entity": "Diffuser command (%), verify PLC interlocks first",
           "aux_reg_1_entity": "AUX 1 (%), verify role and PLC interlocks",
@@ -330,7 +335,8 @@
       "invalid_profile": "Check the values and HH:MM times. Morning and evening transitions must fit between wake and sleep.",
       "invalid_limits": "Use brightness limits from 1 to 100 with minimum no greater than maximum.",
       "invalid_area": "This room no longer exists.",
-      "invalid_mapping": "Check capabilities and electrical bounds. Keep the household and executor IDs unchanged."
+      "invalid_mapping": "Check capabilities and electrical bounds. Keep the household and executor IDs unchanged.",
+      "missing_coil": "Select a pump type and direct control of the reversible coil."
     },
     "abort": {
       "manage_in_hombee": "Manage this instance, subscription and cloud allowance in Hombee > Pro configuration. Select exposed devices in Home Assistant > Settings > Voice assistants.",
@@ -354,6 +360,15 @@
         "heat_pump_1": "Heat pump 1",
         "heat_pump_2": "Heat pump 2",
         "heat_pump_3": "Heat pump 3"
+      }
+    },
+    "bms_mode": {
+      "options": {
+        "disabled": "Leave season to PLC",
+        "auto": "Automatic",
+        "heat_only": "Heating only",
+        "cool_only": "Cooling only",
+        "off": "Hold pump off"
       }
     }
   },

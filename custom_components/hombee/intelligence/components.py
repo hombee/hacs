@@ -139,7 +139,7 @@ def permit_changed(key, before, fresh, heaters):
     )
 
 
-def _modulate(raw, feedback, target, step=5):
+def modulate(raw, feedback, target, step=5):
     """Limit each change to the commissioned step from the observed output."""
     current = REGISTERS_BY_KEY[feedback].decode_numeric(raw[feedback])
     if not 0 <= current <= 100:
@@ -164,7 +164,7 @@ def _thermal(raw, error, heaters, water, coil_demand=None):
         ):
             name = f"heat_pump_{i}_{mode}ing" if i else "heating_cooling"
             feedback = f"{plant}_{mode}_req_final" if i else "ao_heat_cool_aout_val"
-            result[name] = _modulate(
+            result[name] = modulate(
                 raw,
                 feedback,
                 coil_demand if not i and coil_demand is not None else demand,
@@ -174,14 +174,14 @@ def _thermal(raw, error, heaters, water, coil_demand=None):
         for i in heaters:
             feedback = f"heater{i}_req_final"
             if raw.get(f"en_heater{i}") and raw.get(feedback, 0) > 0:
-                result[f"heater_{i}"] = _modulate(
+                result[f"heater_{i}"] = modulate(
                     raw, feedback, demand, 1 if i in water else 5
                 )
     elif not heat:
         for i in range(1, 5):
             feedback = f"cooler{i}_req_final"
             if raw.get(f"en_cooler{i}") and raw.get(feedback, 0) > 0:
-                result[f"cooler_{i}"] = _modulate(raw, feedback, demand)
+                result[f"cooler_{i}"] = modulate(raw, feedback, demand)
     return result
 
 
@@ -203,11 +203,11 @@ def _air(raw, sample, plan, error, outdoor):
     if raw.get("en_heat_exchg") and raw.get("do_heat_exchg_do1_val"):
         delta = sample["temperature"] - sample["outdoor_temperature"]
         if outdoor:
-            result["heat_exchanger"] = _modulate(
+            result["heat_exchanger"] = modulate(
                 raw, "heat_exchg_req_final", outdoor.recovery
             )
         elif abs(delta) >= 1:
-            result["heat_exchanger"] = _modulate(
+            result["heat_exchanger"] = modulate(
                 raw, "heat_exchg_req_final", 100 if error * delta > 0 else 0
             )
     season = "winter" if sample["heating_season"] else "summer"
@@ -220,7 +220,7 @@ def _air(raw, sample, plan, error, outdoor):
         and not raw.get("msk_dehum_img")
         and 0 < raw["supply_humidity"] < raw[f"{season}_max_duct_humidity"]
     ):
-        result["humidifier"] = _modulate(raw, "humidifier_request", steam * 100)
+        result["humidifier"] = modulate(raw, "humidifier_request", steam * 100)
     return result
 
 

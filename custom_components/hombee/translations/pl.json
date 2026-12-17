@@ -290,6 +290,11 @@
           "minimum_fresh_air_m3h": "Minimalny dopływ powietrza zewnętrznego dla budynku (m³/h)",
           "supply_fan_curve": "Nawiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami",
           "return_fan_curve": "Wywiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami",
+          "bms_coil_mode": "Sterowanie pompą przez BMS (wybierz typ, sprawdź NO4/7/8)",
+          "bms_min_run_s": "Minimalna praca pompy (s, domyślnie 300)",
+          "bms_min_off_s": "Minimalny postój pompy (s, domyślnie 300)",
+          "bms_changeover_s": "Postój przed zmianą sezonu (s, domyślnie 300)",
+          "bms_cooling_min_outdoor_c": "Minimalna temperatura zewnętrzna chłodzenia (°C, domyślnie 5)",
           "direct_outputs": "Sterowanie bezpośrednie (tylko po potwierdzeniu pierwszeństwa zabezpieczeń PLC i powrotu do automatu przy 101)",
           "air_diffuser_entity": "Sterowanie nawiewnikiem (%), tylko po weryfikacji zabezpieczeń PLC",
           "aux_reg_1_entity": "AUX 1 (%), sprawdź funkcję i zabezpieczenia PLC",
@@ -330,7 +335,8 @@
       "invalid_profile": "Sprawdź wartości i godziny HH:MM. Poranne i wieczorne przejścia muszą zmieścić się między pobudką a snem.",
       "invalid_limits": "Podaj limity jasności od 1 do 100. Minimum nie może przekraczać maksimum.",
       "invalid_area": "To pomieszczenie już nie istnieje.",
-      "invalid_mapping": "Sprawdź możliwości i ograniczenia elektryczne. Zachowaj identyfikatory gospodarstwa i modułu wykonawczego."
+      "invalid_mapping": "Sprawdź możliwości i ograniczenia elektryczne. Zachowaj identyfikatory gospodarstwa i modułu wykonawczego.",
+      "missing_coil": "Wybierz typ pompy i bezpośrednie sterowanie chłodnico-nagrzewnicą."
     },
     "abort": {
       "manage_in_hombee": "Zarządzaj instancją, subskrypcją i limitem chmury w Hombee > Pro configuration. Wybierz udostępnione urządzenia w Home Assistant > Ustawienia > Asystenci głosowi.",
@@ -354,6 +360,15 @@
         "heat_pump_1": "Pompa ciepła 1",
         "heat_pump_2": "Pompa ciepła 2",
         "heat_pump_3": "Pompa ciepła 3"
+      }
+    },
+    "bms_mode": {
+      "options": {
+        "disabled": "Bez sterowania sezonem",
+        "auto": "Automatyczny",
+        "heat_only": "Tylko grzanie",
+        "cool_only": "Tylko chłodzenie",
+        "off": "Postój pompy"
       }
     }
   },
