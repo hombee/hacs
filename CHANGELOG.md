@@ -1,3 +1,9 @@
+## [2.25.0](https://github.com/hombee/hacs/compare/v2.24.0...v2.25.0) (2026-12-17)
+
+### Features
+
+* **air:** start and stop the reversible pump with interlocked BMS season control ([65f8de0](https://github.com/hombee/hacs/commit/65f8de07df65a03dd0caca6acd6435b9b56dbfcb))
+
 ## [2.24.0](https://github.com/hombee/hacs/compare/v2.23.0...v2.24.0) (2026-12-17)
 
 ### Features
