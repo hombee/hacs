@@ -10,9 +10,13 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.storage import Store
 
+from ..autopilot import linked
 from ..modbus_client import HombeeAirModbusError, build_read_plan
 from ..registers import REGISTERS_BY_KEY
 from . import components, defrost
@@ -118,6 +122,7 @@ class AirIntelligence:
         self.settle_until = 0
         self.lock = asyncio.Lock()
         self.closed = False
+        self.linked_site = None
         self.hint = {}
         self.source = None
         self.previous = {}
@@ -149,8 +154,13 @@ class AirIntelligence:
             for runner, mapping in self.mapped()
         )
 
+    def advice(self):
+        forecast = linked.current(self.hass) if self.enabled else None
+        return {**self.hint, **forecast.advice()} if forecast else self.hint
+
     @property
     def attributes(self):
+        advice = self.advice()
         return {
             "control_status": self.status,
             "reason": self.reason,
@@ -160,7 +170,9 @@ class AirIntelligence:
             "analytics": self.telemetry.status(),
             "restore_pending": bool(self.owned) and self.status == "error",
             "manual_until": self.manual_until if self.manual_until > time() else None,
-            "autopilot": bool(self.hint),
+            "autopilot": bool(advice),
+            "autopilot_site": advice.get("site_id"),
+            "autopilot_plan": advice.get("plan_id"),
             "last_decision": self.last_decision,
         }
 
@@ -228,6 +240,9 @@ class AirIntelligence:
             self.entry.entry_id
         ] = self
         self.unsubscribe = self.runtime.fast.async_add_listener(self.tick)
+        self.unsubscribe_plan = async_dispatcher_connect(
+            self.hass, linked.SIGNAL, self.tick
+        )
         self.stop_listener = self.hass.bus.async_listen_once(
             EVENT_HOMEASSISTANT_STOP, self.stop
         )
@@ -253,6 +268,7 @@ class AirIntelligence:
         self.closed = True
         if self.unsubscribe:
             self.unsubscribe()
+            self.unsubscribe_plan()
         if self.stop_listener:
             self.stop_listener()
         async with self.lock:
@@ -687,7 +703,7 @@ class AirIntelligence:
                     },
                     **(decision or {}),
                 },
-                "autopilot": self.hint,
+                "autopilot": (sample or {}).get("autopilot", self.advice()),
                 "outcome": {
                     "status": self.status,
                     "reason": self.reason,
@@ -778,12 +794,30 @@ class AirIntelligence:
             )
         return raw, reason, planning
 
+    def forecast(self, linked_plan, now):
+        rows = next(
+            (runner.current_forecast for runner, _ in self.mapped() if runner.active),
+            [],
+        )
+        forecast = hourly_forecast(rows, now)
+        if linked_plan:
+            for index, slot in enumerate(hourly_forecast(linked_plan.rows, now)):
+                if index == len(forecast):
+                    forecast.append({})
+                forecast[index].update(slot)
+        return forecast
+
     async def cycle(self, force):
         now = time()
         if self.hint and now >= self.hint["expires_at"]:
             self.clear_hint()
             force = True
-        raw, reason, planning = await self.observe(force, now)
+        linked_plan = linked.current(self.hass)
+        site = linked_plan.site if linked_plan else None
+        raw, reason, planning = await self.observe(
+            force or site != self.linked_site, now
+        )
+        self.linked_site = site
         active = self.defrost_active(raw, now)
         planning = planning or bool(active) or self.reason == "defrost"
         if not planning and not (
@@ -792,10 +826,6 @@ class AirIntelligence:
             await self.record("sample", raw)
             return
         meters = read_meters(self.hass, self.entry, self.runtime.slug)
-        rows = next(
-            (runner.current_forecast for runner, _ in self.mapped() if runner.active),
-            [],
-        )
         sample = make_sample(
             self.hass,
             self.entry.options,
@@ -803,8 +833,8 @@ class AirIntelligence:
             raw,
             self.owned,
             meters=meters,
-            hint=self.hint,
-            forecast=hourly_forecast(rows, now),
+            hint={**self.hint, **linked_plan.advice()} if linked_plan else self.hint,
+            forecast=self.forecast(linked_plan, now),
         )
         if "window_entity" in self.entry.options and sample["window_open"] is None:
             reason = reason or "window_unavailable"
@@ -819,6 +849,9 @@ class AirIntelligence:
             decision, model = await self.hass.async_add_executor_job(
                 decide, sample, self.model
             )
+            if site != linked.site_id(self.hass):
+                self.next_cycle = 0
+                return
             if model:
                 self.model = model
         self.last_decision = decision

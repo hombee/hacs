@@ -1,0 +1,219 @@
+"""One read-only, memory-only energy plan for the whole HA installation."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import secrets
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from time import time
+
+import voluptuous as vol
+from aiohttp import ClientError
+from homeassistant.components import websocket_api
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import callback
+from homeassistant.helpers import instance_id
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_time_interval
+
+from ..backend import ENERGY
+
+_KEY = "hombee_linked_autopilot"
+SIGNAL = "hombee_linked_autopilot_changed"
+_INTERVAL = timedelta(seconds=20)
+_SLOT_MS = 900_000
+
+
+@dataclass(frozen=True, slots=True)
+class Forecast:
+    """An advisory forecast, independent of Household actuator leases."""
+
+    site: int
+    plan: int
+    expires: float
+    rows: tuple[dict, ...]
+
+    def advice(self):
+        return {
+            "site_id": self.site,
+            "plan_id": self.plan,
+            "forecast_expires_at": self.expires,
+        }
+
+
+def _positive(value):
+    if type(value) is not int or value <= 0:
+        raise ValueError("Invalid identifier")
+    return value
+
+
+def _row(slot, expected):
+    if type(slot) is not dict or slot["startMs"] != expected:
+        raise ValueError("Invalid slot")
+    row = {
+        "start": datetime.fromtimestamp(expected / 1000, UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    }
+    for key in (
+        "buyPrice",
+        "sellPrice",
+        "baseLoadKw",
+        "pvKw",
+        "solarChargeKw",
+        "gridChargeKw",
+        "dischargeKw",
+        "socPercent",
+    ):
+        value = slot[key]
+        lower = -100 if key in ("buyPrice", "sellPrice") else 0
+        upper = 100 if lower < 0 or key == "socPercent" else 1_000_000
+        if type(value) not in (int, float) or not lower <= value <= upper:
+            raise ValueError("Invalid energy forecast")
+        row[key] = value
+    return row
+
+
+def decode(body, now):
+    if not isinstance(body, dict) or type(body.get("protocol")) is not int:
+        return None
+    if body["protocol"] != 1 or body.get("plan") is None:
+        return None
+    plan = body["plan"]
+    expiry = _positive(plan["expiresAtMs"]) / 1000
+    slots = plan["slots"]
+    if not now < expiry <= now + 75 or not isinstance(slots, list):
+        return None
+    if not 1 <= len(slots) <= 96:
+        return None
+    start = int(now * 1000) // _SLOT_MS * _SLOT_MS
+    return Forecast(
+        _positive(body["siteId"]),
+        _positive(plan["planId"]),
+        expiry,
+        tuple(_row(slot, start + i * _SLOT_MS) for i, slot in enumerate(slots)),
+    )
+
+
+def current(hass):
+    """Return only unexpired advice, even if a refresh is in flight."""
+    runtime = getattr(hass, "data", {}).get(_KEY)
+    plan = runtime.plan if runtime else None
+    return plan if plan and time() < plan.expires else None
+
+
+def site_id(hass):
+    plan = current(hass)
+    return plan.site if plan else None
+
+
+def household_rows(hass, rows):
+    """Keep measured uncontrolled load and local weather for the household solver."""
+    plan = current(hass)
+    if not plan:
+        return rows
+    by_start = {row["start"]: row for row in plan.rows}
+    return [
+        (
+            {
+                **row,
+                **{key: slot[key] for key in ("buyPrice", "sellPrice", "pvKw")},
+            }
+            if (slot := by_start.get(row["start"]))
+            else row
+        )
+        for row in rows
+    ]
+
+
+def discovery(hass):
+    runtime = hass.data.get(_KEY)
+    return {"autopilotHash": runtime.fingerprint} if runtime else {}
+
+
+class LinkedAutopilot:
+    def __init__(self, hass, instance):
+        self.hass = hass
+        self.instance = instance
+        self.token = secrets.token_hex(32)
+        self.fingerprint = hashlib.sha256(
+            f"linked-autopilot:{instance}:{self.token}".encode()
+        ).hexdigest()
+        self.plan = None
+        self.cancel = None
+        self.lock = asyncio.Lock()
+        self.closed = False
+
+    @callback
+    def pause(self):
+        if self.cancel:
+            self.cancel()
+            self.cancel = None
+
+    @callback
+    def stop(self, _event):
+        self.closed = True
+        self.pause()
+        self.plan = None
+
+    async def refresh(self, _now=None):
+        if self.closed or self.lock.locked():
+            return
+        async with self.lock:
+            if not self.cancel:
+                self.cancel = async_track_time_interval(
+                    self.hass, self.refresh, _INTERVAL
+                )
+            plan = None
+            try:
+                reply = await ENERGY.request(
+                    self.hass,
+                    "https://hombee.app",
+                    self.instance,
+                    self.token,
+                    action="linked-autopilot",
+                    payload={},
+                )
+                if reply.status in (401, 403):
+                    self.pause()
+                elif reply.status == 200:
+                    plan = decode(reply.body, time())
+            except (
+                ClientError,
+                TimeoutError,
+                ValueError,
+                TypeError,
+                KeyError,
+                OverflowError,
+            ):
+                plan = None
+            if not self.closed and self.plan != plan:
+                self.plan = plan
+                async_dispatcher_send(self.hass, SIGNAL)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "hombee/autopilot/refresh",
+        vol.Required("instanceId"): str,
+        vol.Required("hash"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def _refresh(hass, connection, msg):
+    runtime = hass.data[_KEY]
+    if msg["instanceId"] != runtime.instance or msg["hash"] != runtime.fingerprint:
+        connection.send_error(msg["id"], "wrong_instance", "Discovery expired.")
+        return
+    await runtime.refresh()
+    connection.send_result(msg["id"], {"active": current(hass) is not None})
+
+
+async def async_setup(hass):
+    runtime = LinkedAutopilot(hass, await instance_id.async_get(hass))
+    hass.data[_KEY] = runtime
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, runtime.stop)
+    websocket_api.async_register_command(hass, _refresh)

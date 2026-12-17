@@ -61,6 +61,10 @@ def test_horizon_tariff_and_capacity():
     constrained, _ = decide(sample(autopilot={"power_limit_kw": 0.1}), {})
     assert cheap["diagnostics"]["estimated_cost"] == 0
     assert normal["diagnostics"]["estimated_cost"] > 0
+    export, _ = decide(sample(forecast=[{"solar_kw": 5, "export_price": 0.4}] * 24), {})
+    assert export["diagnostics"]["estimated_cost"] == pytest.approx(
+        0.4 * export["diagnostics"]["estimated_kwh"], abs=0.001
+    )
     assert constrained["temperature"] < normal["temperature"]
     assert (
         constrained["diagnostics"]["estimated_kwh"]

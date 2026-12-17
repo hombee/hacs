@@ -12,10 +12,128 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from test_climate import _setup_mock_client
 
-from custom_components.hombee.autopilot import Runner
+from custom_components.hombee.autopilot import Runner, linked
 from custom_components.hombee.autopilot.engine import Executor
 from custom_components.hombee.intelligence.inputs import ALARMS, OVERRIDES
 from custom_components.hombee.registers import REGISTERS_BY_KEY
+
+
+def _live_forecast():
+    now = int(time() * 1000)
+    return {
+        "protocol": 1,
+        "siteId": 996506,
+        "plan": {
+            "planId": 6880,
+            "expiresAtMs": now + 55_000,
+            "slots": [
+                {
+                    "startMs": (now // 900_000 + i) * 900_000,
+                    "buyPrice": 0.974,
+                    "sellPrice": 0.7023,
+                    "pvKw": 5.689,
+                    "baseLoadKw": 3.605,
+                    "solarChargeKw": 0.127,
+                    "gridChargeKw": 1.273,
+                    "dischargeKw": 0,
+                    "socPercent": 21.8,
+                }
+                for i in range(96)
+            ],
+        },
+    }
+
+
+async def _discover(hass, hass_ws_client, hass_read_only_access_token, ws_gateway):
+    admin = await hass_ws_client(hass)
+    viewer = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    await admin.send_json({"id": 1, "type": "hombee/air/status"})
+    status = (await admin.receive_json())["result"]
+    instance = status["instanceId"]
+    assert not status["enabled"] and not status["configured"]
+    command = {
+        "type": "hombee/autopilot/refresh",
+        "instanceId": instance,
+        "hash": status["autopilotHash"],
+    }
+    await viewer.send_json({"id": 1, **command})
+    assert not (await viewer.receive_json())["success"]
+    await admin.send_json({"id": 2, **command, "instanceId": "wrong"})
+    assert not (await admin.receive_json())["success"]
+    assert not ws_gateway.calls
+    return admin, command, instance
+
+
+async def _settle(hass, client, control):
+    client.raw["current_temperature_setpoint"] = client.raw[TEMP]
+    client.raw["current_fan_gear"] = client.raw[FAN]
+    client.raw["current_humidity_setpoint"] = client.raw[HUMIDITY]
+    await control.runtime.fast.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_automatic_link_tracks_app_without_household_entry(
+    hass, unit, hass_ws_client, ws_gateway, hass_read_only_access_token
+):
+    client, control = unit
+    admin, command, instance = await _discover(
+        hass, hass_ws_client, hass_read_only_access_token, ws_gateway
+    )
+    url = f"wss://hombee.app/api/energy/local/instances/{instance}/ws"
+    action = "linked-autopilot"
+    body = _live_forecast()
+    ws_gateway.reply(url, action, body=body)
+    await admin.send_json({"id": 3, **command})
+    assert (await admin.receive_json())["result"]["active"]
+    assert ws_gateway.calls[0]["payload"] == {}
+    assert not control.enabled
+    await _switch(hass, True)
+    assert control.attributes["autopilot_site"] == 996506
+    assert control.attributes["autopilot_plan"] == 6880
+    assert not control.hint
+    assert control.last_decision["diagnostics"]["source"] == "autopilot"
+    plan = linked.current(hass)
+    first = control.forecast(plan, time())[0]
+    assert first["solar_kw"] == pytest.approx(1.957)
+    assert first["price"] == pytest.approx(0.974)
+    assert first["export_price"] == pytest.approx(0.7023)
+    row = {"start": plan.rows[0]["start"], "baseLoadKw": 1, "buyPrice": 3}
+    adjusted = linked.household_rows(hass, [row])[0]
+    assert adjusted["baseLoadKw"] == 1 and adjusted["buyPrice"] == 0.974
+    runtime = hass.data["hombee_linked_autopilot"]
+    for unavailable in ({**body, "plan": None}, {}, {"protocol": 1, "plan": []}):
+        await _settle(hass, client, control)
+        ws_gateway.reply(url, action, body=unavailable)
+        await runtime.refresh()
+        await hass.async_block_till_done()
+        assert linked.current(hass) is None
+        assert not control.attributes["autopilot"]
+        assert control.last_decision["diagnostics"]["source"] == "local"
+        await _settle(hass, client, control)
+        ws_gateway.reply(url, action, body=body)
+        await runtime.refresh()
+        await hass.async_block_till_done()
+        assert control.attributes["autopilot"]
+    with patch.object(linked, "time", return_value=plan.expires):
+        assert linked.current(hass) is None
+    ws_gateway.replies.clear()
+    await runtime.refresh()
+    assert linked.current(hass) is None and runtime.cancel is not None
+    ws_gateway.reply(url, action, status=401)
+    await runtime.refresh()
+    assert runtime.cancel is None
+    assert linked.LinkedAutopilot(hass, instance).fingerprint != runtime.fingerprint
+
+
+def test_reject_stale_future_or_misaligned_plan():
+    body = _live_forecast()
+    now = time()
+    assert linked.decode(body, now + 80) is None
+    assert linked.decode(body, now - 80) is None
+    body["plan"]["slots"][1]["startMs"] += 1
+    with pytest.raises(ValueError, match="Invalid slot"):
+        linked.decode(body, now)
+
 
 SWITCH = "switch.hombee_air_intelligence"
 TEMP = "comfort_heating_temperature_setpoint"

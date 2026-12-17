@@ -153,6 +153,7 @@ class _Weather:
     outdoor: float
     outside_ratio: float | None
     price: float
+    export_price: float
     solar: float
     spread: float
 
@@ -179,6 +180,7 @@ def _weather(sample: dict, request: dict):
             _get(row, "outdoor_temperature", -60, 65, outdoor),
             ratio,
             _get(row, "price", -100, 100, price),
+            _get(row, "export_price", -100, 100, 0),
             _get(row, "solar_kw", 0, 1000, 0),
             0.5 + hour * 0.1,
         )
@@ -259,7 +261,11 @@ def _advance(plant: _Plant, interval: _Weather, path: _Path, action: _Action) ->
         if scenario == 0:
             nominal = kw
     excess = 0 if plant.cap is None else max(0, maximum - plant.cap)
-    cost = interval.price * max(0, nominal - interval.solar) * interval.hours
+    # Self-consumption forgoes the sale of the unreserved solar energy.
+    solar = min(nominal, interval.solar)
+    cost = (
+        interval.price * (nominal - solar) + interval.export_price * solar
+    ) * interval.hours
     move = abs(action.temperature - path.action.temperature)
     switch = abs(action.humidity - path.action.humidity)
     score = (

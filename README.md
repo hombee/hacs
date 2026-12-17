@@ -743,9 +743,18 @@ uv lock --upgrade
 bun update
 ```
 
+## Linked energy Autopilot
+
+Hombee automatically discovers the energy installation linked to this Home
+Assistant in Hombee. A single WebSocket client supplies the live Victron
+forecast to all enabled Air Intelligence controllers. Use the Autopilot
+switch in the Hombee app. No additional HA entry or device mapping is needed
+for this forecast. [Automatic coordination](docs/air-intelligence.md#local-model-and-autopilot)
+explains permissions, timing and local fallback.
+
 ## Household Autopilot
 
-Add **Household Autopilot** under **Settings > Devices & services > Add
+For explicit device control, add **Household Autopilot** under **Settings > Devices & services > Add
 integration > Hombee**. Use the scoped executor credential from Hombee and
 confirm the local meter, phase limits, and device mappings. Hombee Air,
 lighting, and Voice keep their existing entries.

@@ -13,6 +13,7 @@ from homeassistant.helpers import device_registry as dr
 from . import autopilot
 from .assist import ASSIST_ENTRY_KIND, HombeeAssistClient, async_setup_assist_pipeline
 from .assist_api import async_register_assist_api
+from .autopilot import linked
 from .const import (
     CONF_ENTRY_KIND,
     CONF_INSTALLATION_ID,
@@ -90,6 +91,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     async_setup_protect(hass)
     await async_setup_energy(hass)
     register_groups(hass)
+    await linked.async_setup(hass)
     await telemetry.async_setup(hass)
     await async_setup_shelly_api(hass)
     return True

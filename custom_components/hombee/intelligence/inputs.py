@@ -102,12 +102,15 @@ def hourly_forecast(rows, now):
             continue
         for key, source in (
             ("price", "buyPrice"),
+            ("export_price", "sellPrice"),
             ("solar_kw", "pvKw"),
             ("outdoor_temperature", "outdoorTemperatureC"),
         ):
             value = row.get(source)
             if key == "solar_kw" and value is not None:
-                value = max(0, value - row.get("baseLoadKw", 0))
+                value = max(
+                    0, value - row.get("baseLoadKw", 0) - row.get("solarChargeKw", 0)
+                )
             if type(value) in (float, int) and math.isfinite(value):
                 buckets[index].setdefault(key, []).append(value)
     while buckets and not buckets[-1]:

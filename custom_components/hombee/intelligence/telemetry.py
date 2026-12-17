@@ -18,6 +18,7 @@ from homeassistant.components import websocket_api
 from homeassistant.helpers import instance_id
 from homeassistant.helpers.storage import Store
 
+from ..autopilot import linked
 from ..backend import ENERGY
 from ..const import DOMAIN
 from ..energy.delivery import EnergyDelivery
@@ -154,6 +155,7 @@ async def _status(hass, connection, msg):
         msg["id"],
         {
             "protocol": 1,
+            **linked.discovery(hass),
             "instanceId": publisher.instance,
             "configured": publisher.configured,
             "enabled": publisher.enabled,
