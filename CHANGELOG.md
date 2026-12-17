@@ -1,3 +1,9 @@
+## [2.20.0](https://github.com/hombee/hacs/compare/v2.19.0...v2.20.0) (2026-12-17)
+
+### Features
+
+* **energy:** add native power and energy sensors for Home Assistant labels ([c709b52](https://github.com/hombee/hacs/commit/c709b522a81a0325d934a4afacf4f6c4abfd12e4))
+
 ## [2.19.0](https://github.com/hombee/hacs/compare/v2.18.0...v2.19.0) (2026-12-17)
 
 ### Features
