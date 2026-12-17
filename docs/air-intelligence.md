@@ -357,9 +357,14 @@ available. Missing forecast slots use local inputs.
 ## History delivery
 
 Enabling the switch starts a local SQLite queue under
-`.storage/hombee.air-history`. Link HA using an administrator account and
-open [Connections and links](https://hombee.app/integrations/links) as the
-owner for publisher discovery. A paired unit uploads directly to Hombee
+`.storage/hombee.air-history`. Link HA to Hombee using the HA owner account or
+the administrator account that turned on Intelligence. Hombee checks for enabled
+installations every five minutes and automatically pairs over the authenticated
+HA WebSocket. You can close the app. A local automation without a user context
+requires the HA owner for initial automatic pairing. Multiple Air devices
+share one publisher per HA installation. Only enabled devices send data.
+An existing publisher or a server-side revocation prevents automatic takeover.
+A paired unit uploads directly to Hombee
 using the `air-history` action over a secure WebSocket with a scoped
 credential. Check `analytics.configured`,
 `analytics.pending` and `analytics.diagnostic` on the switch. Unpaired or

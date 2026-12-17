@@ -103,8 +103,25 @@ class _Publisher:
             return self.instance + ":"
         return self.owner
 
-    async def configure(self, msg):
+    def can_pair(self, user):
+        """Only the HA owner or the enabling admin may authorize background pairing."""
+        return self.enabled and (
+            user.is_owner
+            or all(
+                device.pairing_user == user.id
+                for device in self.devices
+                if device.enabled
+            )
+        )
+
+    async def configure(self, msg, user=None):
         async with self.lock:
+            if msg.get("automatic") and (
+                not user
+                or not self.can_pair(user)
+                or (self.grant and msg["publisherId"] != self.grant["publisherId"])
+            ):
+                return False
             # Concurrent discoveries may have observed the same unpaired status.
             if not self.enabled or (
                 self.configured and msg["publisherId"] != self.grant["publisherId"]
@@ -160,6 +177,11 @@ async def _status(hass, connection, msg):
             "configured": publisher.configured,
             "enabled": publisher.enabled,
             **(
+                {"canAutoPair": publisher.can_pair(connection.user)}
+                if publisher.enabled
+                else {}
+            ),
+            **(
                 {
                     "publisherId": publisher.grant["publisherId"],
                     "tokenHash": hashlib.sha256(
@@ -180,6 +202,7 @@ async def _status(hass, connection, msg):
         vol.Required("gatewayUrl"): vol.In([_ORIGIN]),
         vol.Required("token"): _HEX,
         vol.Required("publisherId"): _HEX,
+        vol.Optional("automatic"): bool,
     }
 )
 @websocket_api.require_admin
@@ -191,7 +214,7 @@ async def _configure(hass, connection, msg):
             msg["id"], "wrong_instance", "Home Assistant identity changed."
         )
         return
-    if not await publisher.configure(msg):
+    if not await publisher.configure(msg, connection.user):
         connection.send_error(
             msg["id"],
             "pairing_unavailable",
@@ -216,6 +239,7 @@ class Telemetry:
         self.history = History(hass, entry)
         self.publisher = hass.data[DOMAIN][_KEY]
         self.enabled = False
+        self.pairing_user = None
         self.device_id = None
         self.pending = 0
         self.diagnostic = None

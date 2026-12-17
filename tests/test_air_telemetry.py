@@ -382,3 +382,26 @@ async def test_air_device_lookup_cannot_cross_config_entries(hass, air):
     await item.async_load()
     assert item.device_id is None
     await item.async_close()
+
+
+async def test_automatic_pairing_rechecks_activation_and_drains(
+    hass, reporter, hass_ws_client, hass_admin_user, ws_gateway
+):
+    client = await hass_ws_client(hass)
+    reporter.pairing_user = hass_admin_user.id
+    await reporter.async_enable()
+    await reporter.async_record(_EVENT)
+    status = (await _request(client))["result"]
+    assert status["canAutoPair"] and "pairing_user" not in status
+    grant = _credentials(reporter, automatic=True)
+    reporter.pairing_user = "another-user"
+    assert not hass_admin_user.is_owner
+    assert not (await _request(client, "configure", **grant))["success"]
+    assert reporter.pending == 1
+    reporter.pairing_user = hass_admin_user.id
+    ws_gateway.reply(_url(reporter), "air-history", body={"accepted": 1})
+    assert (await _request(client, "configure", **grant))["success"]
+    await hass.async_block_till_done()
+    assert reporter.pending == 0
+    await reporter.async_disable()
+    assert not (await _request(client, "configure", **grant))["success"]
