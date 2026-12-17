@@ -1,3 +1,9 @@
+## [2.19.0](https://github.com/hombee/hacs/compare/v2.18.0...v2.19.0) (2026-12-17)
+
+### Features
+
+* **air:** add local Air Intelligence and move Hombee services to WebSockets ([bb1cee6](https://github.com/hombee/hacs/commit/bb1cee6bd253d450bc4724392d797403c541b92d))
+
 ## [2.18.0](https://github.com/hombee/hacs/compare/v2.17.1...v2.18.0) (2026-12-16)
 
 ### Features
