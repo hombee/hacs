@@ -15,6 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_custom_components
 
 from ..backend import HOUSEHOLD
+from . import linked
 from .adapter import HaPort
 from .config_flow import CONF_LEGACY_ENTRY_ID, LEGACY_DOMAIN
 from .engine import Executor, Mapping, RejectedError
@@ -803,7 +804,11 @@ class Runner:
             self._add_site_telemetry(payload["site"], site)
             self.current_forecast = await self.forecast_rows()
             if self.current_forecast:
-                payload["forecast"] = self.current_forecast
+                payload["forecast"] = (
+                    linked.household_rows(self.hass, self.current_forecast)
+                    if self.config["endpoint"].rstrip("/") == "https://hombee.app"
+                    else self.current_forecast
+                )
             await self.request("telemetry", payload)
 
     def _add_climate_telemetry(self, mapping, device):

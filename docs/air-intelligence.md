@@ -191,7 +191,23 @@ Predicted cost, energy and power limits are estimates. Without price data,
 the cost score uses a unit price. Local operation requires neither internet
 nor an Autopilot subscription.
 
-For household coordination, confirm the Air climate entity as a thermostat
+With an existing HA to Victron link, Hombee checks the HA administrator
+connection and VRM management access during background discovery every
+five minutes. One installation-wide client reads the confirmed live plan
+over WebSocket every 20 seconds. The client keeps its credential and plan
+in memory. Restarting HA triggers new enrollment at the next discovery.
+This works independently of history delivery and the app can stay closed.
+
+Air Intelligence uses the plan's purchase and sale prices and median PV and
+load estimates. It subtracts planned solar battery charging before estimating
+surplus, and counts the lost sale value of solar consumed locally. Check
+`autopilot_site` and `autopilot_plan` on the switch. Turning off Autopilot,
+unlinking the site or losing access withdraws the forecast on the next read.
+A failed read drops the forecast. Advice expires within one minute even if
+refreshes stop. The local controller remains subject to manual changes,
+comfort limits and PLC interlocks. Linking grants no actuator authority.
+
+For separate household temperature objectives, confirm the Air climate entity as a thermostat
 in Autopilot, including its power sensor, maximum electrical input and phases.
 Use a confirmed climate temperature mapping for its zone. The local executor
 checks plan identity, time, manual overrides, protections and headroom.
