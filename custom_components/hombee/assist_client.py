@@ -12,12 +12,12 @@ from time import monotonic, time
 from typing import Any
 from uuid import uuid4
 
-from aiohttp import ClientError, ClientTimeout
+from aiohttp import ClientError
 from homeassistant.components import persistent_notification
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .assist_device_notices import DeviceNotices, NoticeTarget, VoiceNotice
+from .backend import ASSIST
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,19 +73,17 @@ class HombeeAssistClient:
     async def end_voice_chat(self, key):
         """Release the held gateway session when the local follow-up window closes."""
         data = self.entry.data
-        url = f"{data['gatewayUrl']}/api/assist/instances/{data['instanceId']}/live"
         # A disconnected satellite also expires on the gateway's idle timer.
         with suppress(ClientError, TimeoutError):
-            async with async_get_clientsession(self.hass).delete(
-                url,
-                headers={
-                    "Authorization": f"Bearer {data['token']}",
-                    "X-Hombee-Live-Session": key,
-                },
-                timeout=ClientTimeout(total=2),
-                allow_redirects=False,
-            ):
-                pass
+            await ASSIST.request(
+                self.hass,
+                data["gatewayUrl"],
+                data["instanceId"],
+                data["token"],
+                action="end-live",
+                payload={"session": key},
+                deadline_seconds=2,
+            )
 
     async def begin_voice(self, target):
         return await self._begin(force=True, notice_target=target)
@@ -232,43 +230,37 @@ class HombeeAssistClient:
                 raise HomeAssistantError(
                     "Repair this instance in Hombee Pro configuration."
                 )
-            timeout = ClientTimeout(total=40)
+            timeout = 40
             if stage == "conversation":
                 remaining = turn.expires_at - time() if turn is not None else 0
                 if remaining <= 0:
                     code = "turn_expired"
                     raise HomeAssistantError("This voice turn has expired.")
-                # One request can include several cloud inferences and tool calls.
-                # Disable aiohttp's deadline rounding so it stops by turn expiry.
-                timeout = ClientTimeout(total=remaining, ceil_threshold=float("inf"))
-            headers = {
-                "Authorization": f"Bearer {data['token']}",
-                "Idempotency-Key": request_id,
-            }
-            if turn is not None:
-                headers["X-Hombee-Assist-Turn"] = turn.id
-            url = (
-                f"{data['gatewayUrl']}/api/assist/instances/"
-                f"{data['instanceId']}/{stage}"
+                timeout = remaining
+            response = await ASSIST.request(
+                self.hass,
+                data["gatewayUrl"],
+                data["instanceId"],
+                data["token"],
+                action=stage,
+                payload=payload,
+                request_id=request_id,
+                turn=turn.id if turn is not None else None,
+                deadline_seconds=timeout,
             )
-            async with async_get_clientsession(self.hass).post(
-                url,
-                json=payload,
-                headers=headers,
-                timeout=timeout,
-                allow_redirects=False,
-            ) as response:
-                result = await response.json()
-                if response.status != 200:
-                    code = result.get("code", "assist_unavailable")
-                    support_id = result.get("supportId", support_id)
-                    raise HomeAssistantError(
-                        result.get("message", "Hombee Voice is unavailable.")
-                    )
-                if diagnose:
-                    self.diagnostic = None
-                    persistent_notification.async_dismiss(self.hass, "hombee_voice")
-                return result
+            result = response.body
+            if not isinstance(result, dict):
+                raise ClientError("Invalid voice response")
+            if response.status != 200:
+                code = result.get("code", "assist_unavailable")
+                support_id = result.get("supportId", support_id)
+                raise HomeAssistantError(
+                    result.get("message", "Hombee Voice is unavailable.")
+                )
+            if diagnose:
+                self.diagnostic = None
+                persistent_notification.async_dismiss(self.hass, "hombee_voice")
+            return result
         except (ClientError, TimeoutError, ValueError, HomeAssistantError) as error:
             if diagnose:
                 self._record_diagnostic(code, stage, started, support_id)

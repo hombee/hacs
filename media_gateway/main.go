@@ -59,7 +59,7 @@ func server(p *pool, token string) http.HandlerFunc {
 		}
 		var c cloud
 		if instancePattern.MatchString(input.Instance) {
-			c = cloud{"https://hombee.app/api/doorbells/instances/" + input.Instance + "/media", input.Token}
+			c = cloud{"wss://hombee.app/api/doorbells/instances/" + input.Instance + "/ws", input.Token}
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 		defer cancel()

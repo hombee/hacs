@@ -100,7 +100,7 @@ async def _microphone():
     await asyncio.Event().wait()
 
 
-async def _run_satellite(hass, aioclient_mock, caplog, case, *, language):
+async def _run_satellite(hass, ws_gateway, caplog, case, *, language):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="assist",
@@ -122,9 +122,9 @@ async def _run_satellite(hass, aioclient_mock, caplog, case, *, language):
         stt_language=language,
         tts_language=language,
     )
-    gateway = f"https://gateway.invalid/api/assist/instances/{'a'*32}"
-    aioclient_mock.post(gateway + "/turn", json={"expiresAt": 4070908800000})
-    aioclient_mock.post(gateway + "/finish", json={"finished": True})
+    gateway = f"wss://gateway.invalid/api/assist/instances/{'a'*32}"
+    ws_gateway.reply(gateway + "/ws", "turn", body={"expiresAt": 4070908800000})
+    ws_gateway.reply(gateway + "/ws", "finish", body={"finished": True})
 
     names = {
         "light.fixture_led_group": "Fixture LEDs",
@@ -265,9 +265,9 @@ class OutcomeCase:
     ],
     ids=lambda case: case.name,
 )
-async def test_satellite_uses_local_action_result(hass, aioclient_mock, caplog, case):
+async def test_satellite_uses_local_action_result(hass, ws_gateway, caplog, case):
     entry, satellite, actions, notices, events = await _run_satellite(
-        hass, aioclient_mock, caplog, case.name, language=case.language
+        hass, ws_gateway, caplog, case.name, language=case.language
     )
     assert len(actions) == case.dispatched
     assert "light.fixture_queued" not in actions

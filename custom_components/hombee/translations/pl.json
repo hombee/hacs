@@ -282,7 +282,39 @@
       },
       "air": {
         "title": "Hombee Air",
+        "description": "Przełącznik Hombee Air Intelligence na urządzeniu włącza lokalne sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, aby wykryć je na urządzeniu centrali.",
         "data": {
+          "direct_outputs": "Sterowanie bezpośrednie (tylko po potwierdzeniu pierwszeństwa zabezpieczeń PLC i powrotu do automatu przy 101)",
+          "air_diffuser_entity": "Sterowanie nawiewnikiem (%), tylko po weryfikacji zabezpieczeń PLC",
+          "aux_reg_1_entity": "AUX 1 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_2_entity": "AUX 2 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_3_entity": "AUX 3 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_4_entity": "AUX 4 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_5_entity": "AUX 5 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_6_entity": "AUX 6 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "comfort_band": "Tolerancja temperatury (±°C)",
+          "co2_target": "Cel CO₂ (ppm)",
+          "min_gear": "Zweryfikowany minimalny bieg wentylacji (1-3, domyślnie bieg programu)",
+          "power_entity": "Moc wspólna lub centrali",
+          "energy_entity": "Energia wspólna lub centrali",
+          "pump_power_entity": "Moc pompy (tylko osobny pomiar)",
+          "pump_energy_entity": "Energia pompy (tylko osobny pomiar)",
+          "temperature_entity": "Temperatura w domu (°C)",
+          "humidity_entity": "Wilgotność w domu (%)",
+          "co2_entity": "Stężenie CO₂ (ppm)",
+          "outdoor_humidity_entity": "Wilgotność na zewnątrz (%)",
+          "defrost_entity": "Odszranianie pompy (opcjonalny sygnał z HA)",
+          "supply_flow_entity": "Przepływ nawiewu zamiast odczytu PLC (m³/h)",
+          "defrost_supply_target": "Minimalna temperatura nawiewu podczas odszraniania (°C)",
+          "defrost_max_kw": "Dopuszczalna moc szczytowa dogrzewania (kW, domyślnie 0)",
+          "heater_1_kw": "Moc znamionowa nagrzewnicy oporowej 1 (kW)",
+          "heater_2_kw": "Moc znamionowa nagrzewnicy oporowej 2 (kW)",
+          "heater_3_kw": "Moc znamionowa nagrzewnicy oporowej 3 (kW)",
+          "heater_4_kw": "Moc znamionowa nagrzewnicy oporowej 4 (kW)",
+          "fresh_air_entity": "Zmierzony przepływ świeżego powietrza (m³/h)",
+          "occupied_entity": "Obecność domowników",
+          "window_entity": "Otwarte okno",
+          "price_entity": "Cena zakupu energii za kWh",
           "panel_diagnostics": "Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)"
         }
       }
@@ -297,6 +329,25 @@
       "manage_in_hombee": "Zarządzaj instancją, subskrypcją i limitem chmury w Hombee > Pro configuration. Wybierz udostępnione urządzenia w Home Assistant > Ustawienia > Asystenci głosowi.",
       "lighting_not_loaded": "Uruchom zarządzane oświetlenie Hombee przed zmianą ustawień.",
       "no_lights": "Brak dostępnych lamp zarządzanych przez Hombee."
+    }
+  },
+  "selector": {
+    "air_outputs": {
+      "options": {
+        "fans": "Nawiew i wywiew (prędkość)",
+        "heating_cooling": "Wodna chłodnico-nagrzewnica",
+        "heat_exchanger": "Odzysk ciepła",
+        "humidifier": "Nawilżacz",
+        "mix_damper": "Mieszanie (więcej = więcej świeżego powietrza)",
+        "on_off_damper": "Przepustnica odcinająca (100% = otwarta)",
+        "cooler_1": "Chłodnica 1",
+        "cooler_2": "Chłodnica 2",
+        "cooler_3": "Chłodnica 3",
+        "cooler_4": "Chłodnica 4",
+        "heat_pump_1": "Pompa ciepła 1",
+        "heat_pump_2": "Pompa ciepła 2",
+        "heat_pump_3": "Pompa ciepła 3"
+      }
     }
   },
   "entity": {
@@ -1457,6 +1508,50 @@
           "friday": "Piątek",
           "saturday": "Sobota",
           "sunday": "Niedziela"
+        }
+      },
+      "intelligence_coil_type": {
+        "name": "Typ chłodnico-nagrzewnicy",
+        "state": {
+          "unconfigured": "Nie ustawiono",
+          "air_to_air": "Pompa ciepła powietrze-powietrze",
+          "air_to_water": "Pompa ciepła powietrze-woda"
+        }
+      },
+      "intelligence_heater_1_type": {
+        "name": "Typ nagrzewnicy 1",
+        "state": {
+          "unconfigured": "Nie ustawiono",
+          "air_to_air": "Pompa ciepła powietrze-powietrze",
+          "air_to_water": "Pompa ciepła powietrze-woda",
+          "resistive": "Nagrzewnica oporowa"
+        }
+      },
+      "intelligence_heater_2_type": {
+        "name": "Typ nagrzewnicy 2",
+        "state": {
+          "unconfigured": "Nie ustawiono",
+          "air_to_air": "Pompa ciepła powietrze-powietrze",
+          "air_to_water": "Pompa ciepła powietrze-woda",
+          "resistive": "Nagrzewnica oporowa"
+        }
+      },
+      "intelligence_heater_3_type": {
+        "name": "Typ nagrzewnicy 3",
+        "state": {
+          "unconfigured": "Nie ustawiono",
+          "air_to_air": "Pompa ciepła powietrze-powietrze",
+          "air_to_water": "Pompa ciepła powietrze-woda",
+          "resistive": "Nagrzewnica oporowa"
+        }
+      },
+      "intelligence_heater_4_type": {
+        "name": "Typ nagrzewnicy 4",
+        "state": {
+          "unconfigured": "Nie ustawiono",
+          "air_to_air": "Pompa ciepła powietrze-powietrze",
+          "air_to_water": "Pompa ciepła powietrze-woda",
+          "resistive": "Nagrzewnica oporowa"
         }
       },
       "lighting_activity": {
@@ -2885,6 +2980,18 @@
           "off": "Wyłączony",
           "on": "Włączony"
         }
+      },
+      "intelligence_heater_1": {
+        "name": "Zezwól Intelligence na regulację nagrzewnicy 1"
+      },
+      "intelligence_heater_2": {
+        "name": "Zezwól Intelligence na regulację nagrzewnicy 2"
+      },
+      "intelligence_heater_3": {
+        "name": "Zezwól Intelligence na regulację nagrzewnicy 3"
+      },
+      "intelligence_heater_4": {
+        "name": "Zezwól Intelligence na regulację nagrzewnicy 4"
       },
       "circadian_lighting": {
         "name": "Oświetlenie dobowe"

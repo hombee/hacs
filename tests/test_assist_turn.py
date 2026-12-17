@@ -49,7 +49,7 @@ def _add_voice_device(hass, name, notices):
     ],
 )
 async def test_simultaneous_stt_errors_play_localized_notices_on_the_right_device(
-    hass, aioclient_mock, status, code, notice
+    hass, ws_gateway, status, code, notice
 ):
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -63,10 +63,11 @@ async def test_simultaneous_stt_errors_play_localized_notices_on_the_right_devic
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    aioclient_mock.post(
-        f"https://hombee.app/api/assist/instances/{'a' * 32}/turn",
+    ws_gateway.reply(
+        f"wss://hombee.app/api/assist/instances/{'a' * 32}/ws",
+        "turn",
         status=status,
-        json={"code": code},
+        body={"code": code},
     )
     selected = pipeline.async_get_pipeline(hass, entry.options["pipeline_id"])
     notices = []
@@ -112,7 +113,7 @@ async def test_simultaneous_stt_errors_play_localized_notices_on_the_right_devic
     assert sorted(notices) == sorted(
         [(kitchen, f"{notice}_pl"), (study, f"{notice}_en")]
     )
-    assert aioclient_mock.call_count == 3
+    assert len(ws_gateway.calls) == 3
 
 
 @pytest.mark.parametrize(
@@ -120,7 +121,7 @@ async def test_simultaneous_stt_errors_play_localized_notices_on_the_right_devic
     [(True, True), (False, True), (True, False)],
 )
 async def test_native_pipeline_reserves_before_local_action_and_passes_turn_to_tts(
-    hass, aioclient_mock, budget_available, speech_available
+    hass, ws_gateway, budget_available, speech_available
 ):
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -144,11 +145,12 @@ async def test_native_pipeline_reserves_before_local_action_and_passes_turn_to_t
     hass.services.async_register("light", "turn_on", turn_on)
     notices = []
     satellite = _add_voice_device(hass, "hombee-voice", notices)
-    base = f"https://hombee.app/api/assist/instances/{'a' * 32}"
-    aioclient_mock.post(
-        f"{base}/turn",
+    base = f"wss://hombee.app/api/assist/instances/{'a' * 32}"
+    ws_gateway.reply(
+        f"{base}/ws",
+        "turn",
         status=200 if budget_available else 429,
-        json=(
+        body=(
             {"expiresAt": 4070908800000}
             if budget_available
             else {
@@ -158,8 +160,8 @@ async def test_native_pipeline_reserves_before_local_action_and_passes_turn_to_t
             }
         ),
     )
-    aioclient_mock.post(
-        f"{base}/transcription", json={"text": "Turn on the kitchen lamp"}
+    ws_gateway.reply(
+        f"{base}/ws", "transcription", body={"text": "Turn on the kitchen lamp"}
     )
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as wav:
@@ -167,16 +169,17 @@ async def test_native_pipeline_reserves_before_local_action_and_passes_turn_to_t
         wav.setsampwidth(2)
         wav.setframerate(16000)
         wav.writeframes(bytes(3200))
-    aioclient_mock.post(
-        f"{base}/speech",
+    ws_gateway.reply(
+        f"{base}/ws",
+        "speech",
         status=200 if speech_available else 503,
-        json=(
+        body=(
             {"audio": base64.b64encode(buffer.getvalue()).decode()}
             if speech_available
             else {"code": "speech_unavailable"}
         ),
     )
-    aioclient_mock.post(f"{base}/finish", json={"finished": True})
+    ws_gateway.reply(f"{base}/ws", "finish", body={"finished": True})
     selected = next(
         item
         for item in pipeline.async_get_pipelines(hass)
@@ -217,7 +220,7 @@ async def test_native_pipeline_reserves_before_local_action_and_passes_turn_to_t
         stt_stream=audio(),
     ).execute(validate=True)
     await hass.async_block_till_done()
-    paths = [call[1].path.rsplit("/", 1)[-1] for call in aioclient_mock.mock_calls]
+    paths = [call["action"] for call in ws_gateway.calls]
     assert len(actions) == (1 if budget_available else 0)
     if budget_available:
         _assert_playback_outcome(entry, speech_available, notices)
@@ -225,11 +228,8 @@ async def test_native_pipeline_reserves_before_local_action_and_passes_turn_to_t
         assert notices == [(satellite, "allowance_en")]
     if budget_available:
         assert paths == ["turn", "transcription", "speech", "finish"]
-        turn_id = aioclient_mock.mock_calls[0][3]["Idempotency-Key"]
-        assert all(
-            call[3]["X-Hombee-Assist-Turn"] == turn_id
-            for call in aioclient_mock.mock_calls[1:]
-        )
+        turn_id = ws_gateway.calls[0]["id"]
+        assert all(call["turn"] == turn_id for call in ws_gateway.calls[1:])
     else:
         assert paths == ["turn"]
         diagnostic = entry.runtime_data.diagnostic
@@ -253,7 +253,7 @@ def _assert_playback_outcome(entry, speech_available, notices):
 
 @pytest.mark.parametrize("local_playback", [False, True])
 async def test_budget_denial_has_spoken_notice_without_more_requests(
-    hass, aioclient_mock, local_playback
+    hass, ws_gateway, local_playback
 ):
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -267,9 +267,11 @@ async def test_budget_denial_has_spoken_notice_without_more_requests(
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    base = f"https://hombee.app/api/assist/instances/{'a' * 32}"
-    aioclient_mock.post(f"{base}/turn", status=429, json={"code": "budget_exhausted"})
-    aioclient_mock.post(f"{base}/finish", json={"finished": True})
+    base = f"wss://hombee.app/api/assist/instances/{'a' * 32}"
+    ws_gateway.reply(
+        f"{base}/ws", "turn", status=429, body={"code": "budget_exhausted"}
+    )
+    ws_gateway.reply(f"{base}/ws", "finish", body={"finished": True})
     selected = next(
         item
         for item in pipeline.async_get_pipelines(hass)
@@ -292,9 +294,7 @@ async def test_budget_denial_has_spoken_notice_without_more_requests(
     if local_playback:
         assert result.response.speech["plain"]["speech"] == ""
         assert notices == [(satellite, "allowance_pl")]
-        assert [
-            call[1].path.rsplit("/", 1)[-1] for call in aioclient_mock.mock_calls
-        ] == [
+        assert [call["action"] for call in ws_gateway.calls] == [
             "turn",
             "finish",
         ]
@@ -302,9 +302,9 @@ async def test_budget_denial_has_spoken_notice_without_more_requests(
     assert result.response.speech["plain"]["speech"] == unavailable_notice("pl")
     provider = HombeeTextToSpeech(entry)
     provider.hass = hass
-    before = aioclient_mock.call_count
+    before = len(ws_gateway.calls)
     extension, audio = await provider.async_get_tts_audio(
         failure_notice("pl"), "pl", {}
     )
     assert extension == "wav" and audio[:4] == b"RIFF"
-    assert aioclient_mock.call_count == before
+    assert len(ws_gateway.calls) == before

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/pion/rtp"
 	rtc "github.com/pion/webrtc/v4"
 )
@@ -155,11 +156,22 @@ func checkPublishers(t *testing.T, codec string) {
 		}
 	})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var in signal
-		if json.NewDecoder(r.Body).Decode(&in) != nil || r.Header.Get("Authorization") != "Bearer secret" {
+		if r.Header.Get("Authorization") != "Bearer secret" {
 			w.WriteHeader(403)
 			return
 		}
+		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		var frame mediaRequest
+		if err = conn.ReadJSON(&frame); err != nil || frame.Action != "media" || frame.ID == "" {
+			t.Error("bad signaling frame")
+			return
+		}
+		in := frame.Payload
 		var out signal
 		switch in.Action {
 		case "publish":
@@ -200,7 +212,7 @@ func checkPublishers(t *testing.T, codec string) {
 					}
 				case <-time.After(2 * time.Second):
 					t.Error("no RTP before subscription")
-					w.WriteHeader(http.StatusGatewayTimeout)
+					_ = conn.WriteJSON(mediaReply{ID: frame.ID, Status: http.StatusGatewayTimeout})
 					return
 				}
 			}
@@ -214,10 +226,10 @@ func checkPublishers(t *testing.T, codec string) {
 			}
 			answers.Add(1)
 		}
-		json.NewEncoder(w).Encode(out)
+		_ = conn.WriteJSON(mediaReply{ID: frame.ID, Status: 200, Body: &out})
 	}))
 	defer server.Close()
-	c := cloud{server.URL, "secret"}
+	c := cloud{"ws" + strings.TrimPrefix(server.URL, "http"), "secret"}
 	for i := range 4 {
 		out, err := p.handle(ctx, request{Action: "remote", Audio: i%2 == 1, Source: "camera", Owner: "owner"}, c)
 		check(t, err)

@@ -1,13 +1,13 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
 	rtc "github.com/pion/webrtc/v4"
 )
 
@@ -23,31 +23,56 @@ type cloud struct {
 	endpoint, token string
 }
 
+type mediaRequest struct {
+	ID      string `json:"id"`
+	Action  string `json:"action"`
+	Payload signal `json:"payload"`
+}
+
+type mediaReply struct {
+	ID     string  `json:"id"`
+	Status int     `json:"status"`
+	Body   *signal `json:"body"`
+}
+
 func (c cloud) call(ctx context.Context, s signal) (signal, error) {
-	var result signal
 	if c.endpoint == "" || c.token == "" {
-		return result, unavailable
+		return signal{}, unavailable
 	}
-	body, err := json.Marshal(s)
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	headers := http.Header{"Authorization": {"Bearer " + c.token}}
+	conn, res, err := websocket.DefaultDialer.DialContext(ctx, c.endpoint, headers)
 	if err != nil {
-		return result, err
+		if res != nil {
+			res.Body.Close()
+		}
+		return signal{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", c.endpoint, bytes.NewReader(body))
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	deadline, _ := ctx.Deadline()
+	conn.SetReadLimit(132096)
+	if err = conn.SetReadDeadline(deadline); err != nil {
+		return signal{}, err
+	}
+	if err = conn.SetWriteDeadline(deadline); err != nil {
+		return signal{}, err
+	}
+	id := uuid.NewString()
+	if err = conn.WriteJSON(mediaRequest{ID: id, Action: "media", Payload: s}); err != nil {
+		return signal{}, err
+	}
+	kind, raw, err := conn.ReadMessage()
 	if err != nil {
-		return result, err
+		return signal{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Content-Type", "application/json")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return result, err
+	var reply mediaReply
+	if kind != websocket.TextMessage || json.Unmarshal(raw, &reply) != nil || reply.ID != id || reply.Status != http.StatusOK || reply.Body == nil {
+		return signal{}, unavailable
 	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return result, unavailable
-	}
-	err = json.NewDecoder(io.LimitReader(res.Body, 131072)).Decode(&result)
-	return result, err
+	return *reply.Body, nil
 }
 
 func (c cloud) close(ticket string) {

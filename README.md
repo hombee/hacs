@@ -112,6 +112,27 @@ has its own entry and device; use a distinct installation ID for each unit.
 The Modbus device address is `1`. If the controller is unreachable at startup,
 Home Assistant retries setup automatically.
 
+### Hombee Air Intelligence
+
+Each Air device has a **Hombee Air Intelligence** switch under Configuration.
+It starts off. Turning it on enables local predictive control and history
+reporting to Hombee. Configure direct outputs per unit after verifying PLC
+interlock priority. Turning the switch off stops reporting, discards pending
+uploads, releases owned outputs and restores owned program settings.
+Check the switch attributes for a pending restore after a communication failure.
+
+Classify the heat sources under Configuration. Air-to-water systems use
+slower modulation. Only air-to-air systems can request resistance backup
+during confirmed defrost. The default backup budget is zero.
+[Heat sources and defrost](docs/air-intelligence.md#heat-sources-and-defrost)
+explains commissioning, power limits and handback.
+
+Control works over the LAN without an Autopilot subscription. For history
+delivery, link Home Assistant with an administrator credential and open
+[Connections and links](https://hombee.app/integrations/links) as the owner
+after enabling the switch. [Setup, measurements, limits and recovery](docs/air-intelligence.md)
+cover single and split meters, optional sensors and Autopilot coordination.
+
 ### Climate controls
 
 The main `climate` entity provides the following controls and readings.
@@ -572,10 +593,27 @@ it does not implement a video or two-way audio call.
 
 The persisted outbox holds up to 20 pending events and survives HA restarts.
 Each event expires after 60 seconds and permits at most six delivery attempts.
-Connection errors, timeouts, HTTP 408/429, and server errors are retried with
-backoff. Other unsuccessful HTTP responses stop delivery of that event.
+Connection errors, timeouts, gateway statuses 408 and 429, and server errors
+trigger retries with backoff. Other unsuccessful replies stop delivery of
+that event.
 Duplicate pending event IDs are suppressed; the same source ID produces the
 same ring event ID. The status API reports the latest delivery diagnostic.
+
+## Outbound connections to Hombee
+
+Air Intelligence, Energy, Household Autopilot, Voice, doorbell events and
+Hombee Media signaling use secure WebSockets. Keep the configured HTTPS server origin and allow outbound
+WebSocket upgrades on port 443. Home Assistant verifies the TLS certificate,
+sends the scoped bearer token during the upgrade and rejects redirects.
+There is no HTTP fallback. Coordinate the backend change with the HACS
+update and Hombee Media 2.0.0. Older clients cannot use the retired HTTP
+routes. The local encrypted connection between HA and the Media add-on
+and the actual WebRTC media streams retain their own transports.
+
+Each request opens one `/ws` connection, sends a JSON message with a UUID,
+action and payload, and accepts only a matching reply. Voice requests also
+carry the reserved turn ID when applicable. Streaming audio uses the separate
+`/live` WebSocket. Local device connections and HA's own API are unchanged.
 
 ## Integration APIs
 

@@ -280,7 +280,7 @@ def observe_live_playback():
         yield interim_playback
 
 
-async def test_satellite_streams_audio_and_reuses_session(hass, aioclient_mock):
+async def test_satellite_streams_audio_and_reuses_session(hass, ws_gateway):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="assist",
@@ -293,10 +293,10 @@ async def test_satellite_streams_audio_and_reuses_session(hass, aioclient_mock):
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    base = f"https://hombee.app/api/assist/instances/{'a'*32}"
-    aioclient_mock.post(base + "/turn", json={"expiresAt": 4070908800000})
-    aioclient_mock.post(base + "/finish", json={"finished": True})
-    aioclient_mock.delete(base + "/live", status=204)
+    base = f"wss://hombee.app/api/assist/instances/{'a'*32}"
+    ws_gateway.reply(base + "/ws", "turn", body={"expiresAt": 4070908800000})
+    ws_gateway.reply(base + "/ws", "finish", body={"finished": True})
+    ws_gateway.reply(base + "/ws", "end-live", status=204)
     hass.states.async_set("light.kitchen", "off", {"friendly_name": "Kitchen lamp"})
     async_expose_entity(hass, "conversation", "light.kitchen", True)
     actions = []
@@ -371,7 +371,10 @@ async def test_satellite_streams_audio_and_reuses_session(hass, aioclient_mock):
         "0",
         "1",
     ]
-    assert [call[1].path.rsplit("/", 1)[-1] for call in aioclient_mock.mock_calls] == [
+    assert [call["action"] for call in ws_gateway.calls] == [
         "turn",
         "finish",
-    ] * 2 + ["live"]
+    ] * 2 + ["end-live"]
+    assert ws_gateway.calls[-1]["payload"] == {
+        "session": first_headers["X-Hombee-Live-Session"]
+    }

@@ -67,13 +67,14 @@ The persisted outbox retains at most one latest value per binding, expires
 observations after 30 seconds, and preserves their original observation times
 over restart. Sequence numbers persist across boots; each boot has a new session
 ID. Transient transport errors, 408, 429 and 5xx use bounded backoff, respecting
-numeric and HTTP-date `Retry-After`. New values replace older values without
+both seconds and HTTP dates in `retryAfter`. New values replace older values without
 resetting backoff. Authorization failures (401/403) stop that publisher's
 delivery and local actions until an explicit configure/repair. An authenticated
 409 `binding_obsolete` response pauses only its binding; `revision_obsolete`
 discards only the obsolete sample. Responses to an old token, generation, or
-configuration revision cannot revoke or renew a successor configuration. Redirects are
-not followed and credentials are sent only to the fixed HTTPS Hombee origin.
+configuration revision cannot revoke or renew a successor configuration.
+The WebSocket client rejects redirects and sends credentials only to the
+fixed Hombee origin.
 
 ## Explicit local load policies
 
@@ -129,8 +130,9 @@ still reject obsolete requests. Read status after uncertain transport outcomes
 and preserve the original request for retries. Secrets, hashes and request
 bodies are never returned in status or diagnostics.
 
-Delivery uses `POST /api/energy/local/instances/{instanceId}/observations` with a
-separate energy bearer. The protocol contains `publisherId`, `generation`,
+Delivery uses the `observations` action at
+`wss://hombee.app/api/energy/local/instances/{instanceId}/ws` with a separate
+energy bearer token. The payload contains `publisherId`, `generation`,
 `sessionId`, persistent `sequence`, `bindingRevision`, `bindingId`, `sourceId`,
 `observedAtMs`, quality, grid state and normalized telemetry. It never accepts
 backend commands to operate HA. The checked-in `energy_configure.json` and
@@ -138,6 +140,6 @@ backend commands to operate HA. The checked-in `energy_configure.json` and
 
 ## Release coordination
 
-Release the matching backend first, then this HACS integration, then the app.
-Older installations keep cloud energy behavior until local pairing is explicitly
-configured. This repository change does not deploy or publish any release.
+Coordinate the matching backend, HACS and app releases. The old HTTP
+publisher route is removed. Pending local observations are still subject
+to the freshness and authorization limits above. This repository change does not deploy or publish any release.

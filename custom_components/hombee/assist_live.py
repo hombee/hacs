@@ -13,10 +13,10 @@ from uuid import uuid4
 
 from aiohttp import ClientConnectionError, ClientError, WSMsgType
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from pymicro_vad import MicroVad
 
 from .assist_client import ActionOutcome
+from .backend import ASSIST, gateway_session, websocket_url
 
 # Unknown lengths let HA transcode or play this WAV as PCM arrives.
 _WAV = struct.pack(
@@ -303,21 +303,27 @@ async def start_live(client, session, language, stream, *, target, output):
             return ""
     turn = await client.begin_voice(target)
     data = client.entry.data
-    url = f"{data['gatewayUrl']}/api/assist/instances/{data['instanceId']}/live"
     live = None
     try:
+        url = websocket_url(
+            data["gatewayUrl"], f"{ASSIST.path}/{data['instanceId']}/live"
+        )
         async with asyncio.timeout(38):
-            socket = await async_get_clientsession(client.hass).ws_connect(
-                url,
-                headers={
-                    "Authorization": f"Bearer {data['token']}",
-                    "X-Hombee-Assist-Turn": turn.id,
-                    "X-Hombee-Live-Session": chat.key,
-                    "X-Hombee-Resume": "1" if chat.resumed else "0",
-                    "X-Hombee-Language": language,
-                },
-                max_msg_size=524288,
-            )
+            gateway = gateway_session(client.hass)
+            try:
+                socket = await gateway.ws_connect(
+                    url,
+                    headers={
+                        "Authorization": f"Bearer {data['token']}",
+                        "X-Hombee-Assist-Turn": turn.id,
+                        "X-Hombee-Live-Session": chat.key,
+                        "X-Hombee-Resume": "1" if chat.resumed else "0",
+                        "X-Hombee-Language": language,
+                    },
+                    max_msg_size=524288,
+                )
+            finally:
+                gateway.detach()
             live = LiveTurn(client, turn, chat, socket, output)
             client.active_voice.add(live)
             turn.live = live

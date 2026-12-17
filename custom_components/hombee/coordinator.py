@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -35,6 +36,9 @@ from .modbus_client import (
     build_read_plan,
 )
 from .registers import KIND_HOLDING_REGISTER, REGISTERS, HombeeAirRegister
+
+if TYPE_CHECKING:
+    from .intelligence.controller import AirIntelligence
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,6 +92,7 @@ class HombeeAirRuntime:
     fast: HombeeAirCoordinator
     slow: HombeeAirCoordinator
     panel: AirPanelCoordinator | None = None
+    intelligence: AirIntelligence | None = None
     alarm_issue_remove_listener: Callable[[], None] | None = None
     controller_time_remove_listener: Callable[[], None] | None = None
     controller_time_sync_task: asyncio.Task[None] | None = None
@@ -109,7 +114,11 @@ class HombeeAirRuntime:
 
     async def async_write(self, register: HombeeAirRegister, raw_value: int) -> None:
         """Writes a point and refreshes the owning coordinator."""
-        await self.client.async_write(register, raw_value)
+        control = self.intelligence
+        if control and (control.enabled or control.owned or control.lock.locked()):
+            await control.async_user_write(register, raw_value)
+        else:
+            await self.client.async_write(register, raw_value)
         await self.coordinator_for(register).async_request_refresh()
 
 

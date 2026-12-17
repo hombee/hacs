@@ -2,12 +2,10 @@
 
 import asyncio
 import json
-from contextlib import asynccontextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -22,6 +20,7 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from custom_components.hombee.backend import Reply
 from custom_components.hombee.energy.adapter import observation
 from custom_components.hombee.energy.api import async_setup_energy
 from custom_components.hombee.energy.discovery import discover
@@ -32,7 +31,7 @@ IDS = count(1)
 
 
 @pytest.fixture
-async def energy(hass, aioclient_mock):
+async def energy(hass, ws_gateway):
     await async_setup_component(hass, "websocket_api", {})
     await async_get_integration(hass, "solaredge_modbus")
     entry = MockConfigEntry(
@@ -256,18 +255,18 @@ async def test_idempotency_revision_scope_and_restart(hass, energy):
 
 
 async def test_delivery_coalesce_retry_after_restart_and_revoke(
-    hass, energy, aioclient_mock, freezer
+    hass, energy, ws_gateway, freezer
 ):
     publisher = await configure(energy)
-    url = f"https://hombee.app/api/energy/local/instances/{energy.instance_id}/observations"
-    aioclient_mock.post(url, status=429, headers={"Retry-After": "60"})
+    url = f"wss://hombee.app/api/energy/local/instances/{energy.instance_id}/ws"
+    ws_gateway.reply(url, "observations", status=429, retry_after="60")
     await publisher.sample()
     first = deepcopy(publisher.delivery.data["jobs"]["binding-1"])
     for _ in range(3):
         await publisher.sample()
     assert len(publisher.delivery.data["jobs"]) == 1
     assert publisher.delivery.data["jobs"]["binding-1"]["sequence"] > first["sequence"]
-    assert aioclient_mock.call_count == 1
+    assert len(ws_gateway.calls) == 1
     restored = EnergyRuntime(hass)
     await restored.load()
     lane = restored.publishers["account-a"].delivery
@@ -275,15 +274,15 @@ async def test_delivery_coalesce_retry_after_restart_and_revoke(
     freezer.tick(61)
     await lane.drain()
     assert lane.data["jobs"] == {}  # obsolete live values never replay
-    aioclient_mock.clear_requests()
-    aioclient_mock.post(url, status=403)
+    ws_gateway.calls.clear()
+    ws_gateway.reply(url, "observations", status=403)
     # Refresh all sensors with an ordinary official report.
     for state in hass.states.async_all():
         hass.states.async_set(state.entity_id, state.state, state.attributes)
     await restored.publishers["account-a"].sample()
     assert lane.data["revoked"] and lane.data["jobs"] == {}
     await restored.publishers["account-a"].sample()
-    assert aioclient_mock.call_count == 1
+    assert len(ws_gateway.calls) == 1
 
 
 def load_policy():
@@ -418,10 +417,11 @@ async def test_model713_soc_only_and_zero_is_a_value(hass, energy):
 
 
 async def test_readback_uncertain_stops_retries_and_target_rename(
-    hass, energy, aioclient_mock
+    hass, energy, ws_gateway
 ):
-    aioclient_mock.post(
-        f"https://hombee.app/api/energy/local/instances/{energy.instance_id}/observations",
+    ws_gateway.reply(
+        f"wss://hombee.app/api/energy/local/instances/{energy.instance_id}/ws",
+        "observations",
         status=202,
     )
     binding = deepcopy(energy.test_binding)
@@ -474,10 +474,11 @@ async def test_each_rule_rechecks_input_age_after_previous_action(
 
 
 async def test_revocation_and_offline_authorization_lease(
-    hass, energy, freezer, aioclient_mock
+    hass, energy, freezer, ws_gateway
 ):
-    aioclient_mock.post(
-        f"https://hombee.app/api/energy/local/instances/{energy.instance_id}/observations",
+    ws_gateway.reply(
+        f"wss://hombee.app/api/energy/local/instances/{energy.instance_id}/ws",
+        "observations",
         status=503,
     )
     binding = deepcopy(energy.test_binding)
@@ -561,11 +562,11 @@ async def test_inverter_group_and_partial_unconfigure(hass, energy):
 
 
 async def test_successful_delivery_renews_auth_and_persistent_sequence(
-    hass, energy, aioclient_mock, freezer
+    hass, energy, ws_gateway, freezer
 ):
     publisher = await configure(energy)
-    url = f"https://hombee.app/api/energy/local/instances/{energy.instance_id}/observations"
-    aioclient_mock.post(url, status=202)
+    url = f"wss://hombee.app/api/energy/local/instances/{energy.instance_id}/ws"
+    ws_gateway.reply(url, "observations", status=202)
     await publisher.sample()
     first_sequence = publisher.delivery.data["sequence"]
     first_authority = publisher.delivery.data["bindings"]["binding-1"][
@@ -582,7 +583,7 @@ async def test_successful_delivery_renews_auth_and_persistent_sequence(
         rebooted.delivery.data["bindings"]["binding-1"]["authorizedUntil"]
         > first_authority
     )
-    assert aioclient_mock.mock_calls[-1][2]["sessionId"] == rebooted.session_id
+    assert ws_gateway.calls[-1]["payload"]["sessionId"] == rebooted.session_id
 
 
 async def test_manual_command_during_previous_rule_cannot_be_overridden(hass, energy):
@@ -662,19 +663,12 @@ async def test_late_response_cannot_revoke_or_renew_rotated_configuration(
     publisher = await configure(energy)
     entered, release = asyncio.Event(), asyncio.Event()
 
-    @asynccontextmanager
-    async def delayed_post(*_args, **_kwargs):
+    async def delayed_reply(*_args, **_kwargs):
         entered.set()
         await release.wait()
-        yield SimpleNamespace(
-            status=status, headers={}, json=AsyncMock(return_value={"error": error})
-        )
+        return Reply(status, {"error": error})
 
-    session = SimpleNamespace(post=delayed_post)
-    with patch(
-        "custom_components.hombee.energy.delivery.async_get_clientsession",
-        return_value=session,
-    ):
+    with patch("custom_components.hombee.backend.Endpoint.request", new=delayed_reply):
         sample_task = asyncio.create_task(publisher.sample())
         await entered.wait()
         msg = message(
@@ -712,7 +706,7 @@ async def test_late_response_cannot_revoke_or_renew_rotated_configuration(
 
 
 async def test_binding_rejection_and_lease_do_not_affect_other_site(
-    hass, energy, aioclient_mock, freezer
+    hass, energy, ws_gateway, freezer
 ):
     entry = MockConfigEntry(
         domain="solaredge_modbus", unique_id="INV-SECOND", title="Second inverter"
@@ -738,23 +732,15 @@ async def test_binding_rejection_and_lease_do_not_affect_other_site(
     )
     publisher = await configure(energy, bindings=[energy.test_binding, second])
     first_lease = publisher.delivery.data["bindings"]["binding-1"]["authorizedUntil"]
-    url = f"https://hombee.app/api/energy/local/instances/{energy.instance_id}/observations"
-    rejected = SimpleNamespace(
-        status=409,
-        headers={},
-        json=AsyncMock(return_value={"error": "binding_obsolete"}),
-    )
-    accepted = SimpleNamespace(status=202, headers={})
+    url = f"wss://hombee.app/api/energy/local/instances/{energy.instance_id}/ws"
 
-    @asynccontextmanager
-    async def post(_url, **kwargs):
-        yield rejected if kwargs["json"]["bindingId"] == "binding-1" else accepted
+    async def reply(*_args, payload, **_kwargs):
+        if payload["bindingId"] == "binding-1":
+            return Reply(409, {"error": "binding_obsolete"})
+        return Reply(202)
 
     freezer.tick(10)
-    with patch(
-        "custom_components.hombee.energy.delivery.async_get_clientsession",
-        return_value=SimpleNamespace(post=post),
-    ):
+    with patch("custom_components.hombee.backend.Endpoint.request", new=reply):
         await publisher.sample()
     assert (
         publisher.authorization_reason("binding-1") == "binding_authorization_required"
@@ -776,7 +762,7 @@ async def test_binding_rejection_and_lease_do_not_affect_other_site(
     for state in hass.states.async_all():
         hass.states.async_set(state.entity_id, state.state, state.attributes)
     await publisher.delivery.enqueue([observation(hass, second, discover(hass))])
-    aioclient_mock.post(url, status=202)
+    ws_gateway.reply(url, "observations", status=202)
     await publisher.delivery.drain()
     assert publisher.authorization_reason("binding-1") == "policy_authorization_expired"
     assert publisher.authorization_reason("second-binding") is None

@@ -8,6 +8,8 @@ import types
 import unittest
 from unittest.mock import patch
 
+from custom_components.hombee.backend import Reply
+
 from .ha_autopilot_support import (
     PACKAGE,
     RUNTIME,
@@ -36,9 +38,6 @@ stubs = {
     "homeassistant.exceptions": module(
         "homeassistant.exceptions", ConfigEntryNotReady=RuntimeError
     ),
-    "homeassistant.helpers.aiohttp_client": module(
-        "homeassistant.helpers.aiohttp_client", async_get_clientsession=lambda _: None
-    ),
     "homeassistant.helpers.dispatcher": module(
         "homeassistant.helpers.dispatcher", async_dispatcher_send=lambda *_: None
     ),
@@ -65,37 +64,6 @@ with patch.dict(sys.modules, stubs):
     spec.loader.exec_module(runtime)
 
 
-class Content:
-    def __init__(self, value):
-        self.value = value
-
-    async def read(self, limit):
-        value, self.value = self.value[:limit], self.value[limit:]
-        return value
-
-
-class Response:
-    def __init__(self, value=b'{"plan":null}', status=200):
-        self.status = status
-        self.content = Content(value)
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_args):
-        return None
-
-
-class Session:
-    def __init__(self, response):
-        self.response = response
-        self.calls = []
-
-    def request(self, *args, **kwargs):
-        self.calls.append((args, kwargs))
-        return self.response
-
-
 class RunnerTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.port = SimulatedPort()
@@ -120,31 +88,33 @@ class RunnerTest(unittest.IsolatedAsyncioTestCase):
 
         self.runner.telemetry = telemetry
 
-    async def test_transport_uses_scoped_bearer_and_never_follows_redirects(self):
-        session = Session(Response())
-        self.runner.session = session
-        self.assertEqual(await self.runner.request("GET", "/plan"), {"plan": None})
-        args, options = session.calls[0]
-        self.assertEqual(
-            args,
-            (
-                "GET",
-                "https://api.hombee.app/api/energy/household-executor/home-assistant/site/plan",
-            ),
+    async def test_transport_uses_scoped_bearer_and_installation(self):
+        with patch(
+            "custom_components.hombee.backend.Endpoint.request",
+            return_value=Reply(200, {"plan": None}),
+        ) as request:
+            self.assertEqual(await self.runner.request("plan"), {"plan": None})
+        request.assert_awaited_once_with(
+            self.runner.hass,
+            "https://api.hombee.app",
+            "site",
+            "scoped-secret",
+            action="plan",
+            payload={},
+            deadline_seconds=10,
         )
-        self.assertEqual(options["headers"], {"Authorization": "Bearer scoped-secret"})
-        self.assertFalse(options["allow_redirects"])
         self.assertNotIn("scoped-secret", json.dumps(self.runner.health))
 
-    async def test_redirects_unauthorized_and_oversized_plan_fail_closed(self):
-        for response in (
-            Response(status=302),
-            Response(status=401),
-            Response(b"x" * 262145),
-        ):
-            self.runner.session = Session(response)
-            with self.assertRaises(RejectedError):
-                await self.runner.request("GET", "/plan")
+    async def test_redirects_and_unauthorized_fail_closed(self):
+        for status in (302, 401):
+            with (
+                patch(
+                    "custom_components.hombee.backend.Endpoint.request",
+                    return_value=Reply(status),
+                ),
+                self.assertRaises(RejectedError),
+            ):
+                await self.runner.request("plan")
         self.assertFalse(self.port.writes)
 
     async def test_only_https_origins_can_receive_credentials(self):
@@ -167,7 +137,7 @@ class RunnerTest(unittest.IsolatedAsyncioTestCase):
         await self.engine.execute(plan(action()))
         waiting, release = asyncio.Event(), asyncio.Event()
 
-        async def request(method, suffix, payload=None):
+        async def request(operation, payload=None):
             waiting.set()
             await release.wait()
             return {"plan": None}
@@ -197,15 +167,15 @@ class RunnerTest(unittest.IsolatedAsyncioTestCase):
         responses = [{"plan": plan(action())}, None, {"plan": None}]
         calls = []
 
-        async def request(method, suffix, payload=None):
-            calls.append((method, suffix, payload))
+        async def request(operation, payload=None):
+            calls.append((operation, payload))
             return responses.pop(0)
 
         self.runner.request = request
         await self.runner.tick()
         self.assertEqual(self.runner.health["state"], "active")
         self.assertEqual(self.port.writes, [("ev", "ev_current", 6)])
-        self.assertEqual(calls[1][1], "/ack")
+        self.assertEqual(calls[1][0], "ack")
         self.port.time = 1015
         await self.runner.tick()
         self.assertEqual(self.runner.health["state"], "idle")

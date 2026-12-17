@@ -7,15 +7,15 @@ import base64
 import time
 from datetime import datetime, timedelta
 
-from aiohttp import ClientError, ClientTimeout
+from aiohttp import ClientError
 from homeassistant.components.camera import async_get_image
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .alert_rule_runtime import RULE_KIND
+from .backend import DOORBELLS
 from .home_alerts import ALERT_KINDS, ALERT_LIFETIME_SECONDS, is_current_alert
 
 MAX_IMAGE_BYTES = 256_000
@@ -70,7 +70,6 @@ class DoorbellDelivery:
             pairing = self.runtime.data.get("pairing")
             if not pairing:
                 return
-            session = async_get_clientsession(self.hass)
             remaining = []
             for job in self.jobs:
                 now = time.time()
@@ -119,11 +118,15 @@ class DoorbellDelivery:
                             pass
                     await self.store.async_save(self.jobs)
                 try:
-                    url = (
-                        f"{pairing['gatewayUrl']}/api/doorbells/instances/"
-                        f"{self.runtime.instance_id}/events"
+                    response = await DOORBELLS.request(
+                        self.hass,
+                        pairing["gatewayUrl"],
+                        self.runtime.instance_id,
+                        pairing["token"],
+                        action="events",
+                        payload=event,
                     )
-                    status = await self._send(session, url, pairing["token"], event)
+                    status = response.status
                     if status in (200, 202, 204):
                         self.diagnostic = None
                         continue
@@ -135,15 +138,6 @@ class DoorbellDelivery:
                 remaining.append(job)
             self.jobs = remaining
             await self.store.async_save(self.jobs)
-
-    async def _send(self, session, url, token, event):
-        async with session.post(
-            url,
-            json=event,
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=ClientTimeout(total=8),
-        ) as response:
-            return response.status
 
     def stop(self):
         if self.unsubscribe:

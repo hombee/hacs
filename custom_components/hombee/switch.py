@@ -12,7 +12,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, LIGHTING_UPDATED
 from .coordinator import HombeeAirConfigEntry
-from .entity import HombeeAirRegisterEntity, is_writable
+from .entity import HombeeAirRegisterEntity, device_info, is_writable
+from .intelligence.components import HEATERS
 from .managed_lighting import ManagedLightingManager
 from .registers import REGISTERS
 
@@ -30,10 +31,84 @@ async def async_setup_entry(
         )
         return
     async_add_entities(
+        [
+            AirIntelligenceSwitch(runtime, entry.title),
+            *(AirHeaterPermission(runtime, entry.title, n) for n in HEATERS.values()),
+        ]
+    )
+    async_add_entities(
         HombeeAirSwitch(runtime, register, entry.title)
         for register in REGISTERS
         if is_writable(register) and register.is_binary
     )
+
+
+class AirIntelligenceSwitch(SwitchEntity):
+    """Local supervision and its associated Air reporting consent."""
+
+    _attr_name = "Hombee Air Intelligence"
+    _attr_should_poll = False
+    _attr_icon = "mdi:brain"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, runtime, title):
+        self.control = runtime.intelligence
+        self._attr_device_info = device_info(runtime.slug, title)
+        self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_intelligence"
+
+    async def async_added_to_hass(self):
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self.control.signal, self.async_write_ha_state
+            )
+        )
+
+    @property
+    def is_on(self):
+        return self.control.enabled
+
+    @property
+    def extra_state_attributes(self):
+        return self.control.attributes
+
+    async def async_turn_on(self, **kwargs):
+        await self.control.async_set_enabled(True)
+
+    async def async_turn_off(self, **kwargs):
+        await self.control.async_set_enabled(False)
+
+
+class AirHeaterPermission(SwitchEntity):
+    """Allow Intelligence to use one classified heater under its local policy."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_icon = "mdi:radiator"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, runtime, title, channel):
+        self.control = runtime.intelligence
+        self.channel = channel
+        self._attr_device_info = device_info(runtime.slug, title)
+        self._attr_translation_key = f"intelligence_heater_{channel}"
+        self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_{self._attr_translation_key}"
+
+    async def async_added_to_hass(self):
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self.control.signal, self.async_write_ha_state
+            )
+        )
+
+    @property
+    def is_on(self):
+        return self.channel in self.control.heaters
+
+    async def async_turn_on(self, **kwargs):
+        await self.control.async_set_heater_permission(self.channel, True)
+
+    async def async_turn_off(self, **kwargs):
+        await self.control.async_set_heater_permission(self.channel, False)
 
 
 class HombeeAirSwitch(HombeeAirRegisterEntity, SwitchEntity):
