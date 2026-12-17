@@ -284,6 +284,12 @@
         "title": "Hombee Air",
         "description": "Przełącznik Hombee Air Intelligence na urządzeniu włącza lokalne sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, aby wykryć je na urządzeniu centrali.",
         "data": {
+          "air_model": "Karta doborowa centrali (opcjonalna)",
+          "use_wet_flow": "Używaj potwierdzonego pomiaru wywiewu mokrego z centrali",
+          "nominal_air_flow_m3h": "Całkowity przepływ nominalny przy 100% wentylatorów (m³/h)",
+          "minimum_fresh_air_m3h": "Minimalny dopływ powietrza zewnętrznego dla budynku (m³/h)",
+          "supply_fan_curve": "Nawiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami",
+          "return_fan_curve": "Wywiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami",
           "direct_outputs": "Sterowanie bezpośrednie (tylko po potwierdzeniu pierwszeństwa zabezpieczeń PLC i powrotu do automatu przy 101)",
           "air_diffuser_entity": "Sterowanie nawiewnikiem (%), tylko po weryfikacji zabezpieczeń PLC",
           "aux_reg_1_entity": "AUX 1 (%), sprawdź funkcję i zabezpieczenia PLC",
@@ -294,7 +300,7 @@
           "aux_reg_6_entity": "AUX 6 (%), sprawdź funkcję i zabezpieczenia PLC",
           "comfort_band": "Tolerancja temperatury (±°C)",
           "co2_target": "Cel CO₂ (ppm)",
-          "min_gear": "Zweryfikowany minimalny bieg wentylacji (1-3, domyślnie bieg programu)",
+          "min_gear": "Zweryfikowany minimalny bieg wentylacji (1-3, domyślnie lokalny bieg HAI)",
           "power_entity": "Moc wspólna lub centrali",
           "energy_entity": "Energia wspólna lub centrali",
           "pump_power_entity": "Moc pompy (tylko osobny pomiar)",
@@ -320,6 +326,7 @@
       }
     },
     "error": {
+      "invalid_fan_curve": "Podaj trzy niemalejące liczby całkowite od 1 do 100 oddzielone przecinkami.",
       "invalid_profile": "Sprawdź wartości i godziny HH:MM. Poranne i wieczorne przejścia muszą zmieścić się między pobudką a snem.",
       "invalid_limits": "Podaj limity jasności od 1 do 100. Minimum nie może przekraczać maksimum.",
       "invalid_area": "To pomieszczenie już nie istnieje.",

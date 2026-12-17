@@ -6,41 +6,25 @@ import math
 from datetime import datetime
 
 from ..air_panel import PANEL_ALARMS
-from ..const import PRESET_SETPOINTS, PROGRAM_TO_PRESET
 from ..registers import REGISTERS, REGISTERS_BY_KEY
+from .model import valid
+from .ventilation import profile_inputs
 
 OVERRIDES = tuple(r.key for r in REGISTERS if r.key.endswith("_manual_override"))
 ALARMS = tuple(r.key for r in REGISTERS if r.alarm_code)
-CURRENT = (
-    "current_temperature_setpoint",
-    "current_humidity_setpoint",
-    "current_fan_gear",
-)
-FIELDS = ("temperature", "humidity", "fan_gear")
-CONTROL_KEYS = frozenset(
-    key
-    for preset in PRESET_SETPOINTS.values()
-    if preset.temperature_keys
-    for key in (*preset.temperature_keys, *preset.humidity_keys, preset.fan_gear_key)
-)
+DEFAULT_TARGETS = {"target_temperature": 22.0, "target_humidity": 40, "fan_gear": 2}
+TARGET_LIMITS = {
+    "target_temperature": (5, 35),
+    "target_humidity": (20, 80),
+    "fan_gear": (1, 3),
+}
 
 
-def active_keys(raw):
-    """Only steer the effective season of an explicitly selected user program."""
-    program = raw.get("program_mode")
-    if program not in (2, 3, 4, 6) or raw.get("current_program") != program:
-        return None
-    if raw.get("unit_status") != (15 if program == 6 else program + 10):
-        return None
-    if not raw.get("fans_running") or raw.get("unit_cool_heat_mode") is None:
-        return None
-    preset = PRESET_SETPOINTS[PROGRAM_TO_PRESET[program]]
-    index = 0 if raw["unit_cool_heat_mode"] or program == 6 else 1
-    return (
-        preset.temperature_keys[index],
-        preset.humidity_keys[index],
-        preset.fan_gear_key,
-    )
+def valid_target(key, value):
+    if key not in TARGET_LIMITS or type(value) not in (int, float):
+        return False
+    low, high = TARGET_LIMITS[key]
+    return low <= value <= high and (key == "target_temperature" or value == int(value))
 
 
 def interlock(raw):
@@ -48,23 +32,44 @@ def interlock(raw):
         return "service_override"
     if any(raw.get(key) != 0 for key in ALARMS):
         return "native_alarm"
+    return panel_interlock(raw)
+
+
+def panel_interlock(raw):
     if any(raw.get("panel_" + point.variable) for point in PANEL_ALARMS):
         return "panel_alarm"
     if raw.get("panel_UnitWorkPermit") == 0:
         return "panel_inhibit"
+    if raw.get("panel_AIN_AFreezeRetWatSens.Enabled") == 1:
+        low = raw.get("a_freeze_return_water_min_temperature", 0)
+        if (
+            not 30 <= low <= 250
+            or raw.get("ain_afreeze_ret_wat_sens_val", -32768) <= low
+        ):
+            return "water_frost"
+    for channel in (
+        "FireAlarm",
+        "AFreeze_signal",
+        "HeaterOvld",
+        "SupplyAirFlwSw",
+        "ReturnAirFlwSw",
+        "Cooler1Alrm",
+    ):
+        prefix = "panel_DIN_" + channel
+        if raw.get(prefix + ".Enabled") == 1 and raw.get(prefix + ".Val") != 0:
+            return "panel_inhibit"
     return None
 
 
 def guard(raw):
     if reason := interlock(raw):
         return reason
-    if not (keys := active_keys(raw)):
-        return "native_program"
-    if any(
-        raw.get(key) != raw.get(current)
-        for key, current in zip(keys, CURRENT, strict=True)
+    if (
+        raw.get("unit_status") not in (12, 13, 14, 15)
+        or raw.get("fans_running") != 1
+        or raw.get("unit_cool_heat_mode") not in (0, 1)
     ):
-        return "native_regulation"
+        return "unit_not_running"
     return None
 
 
@@ -118,7 +123,20 @@ def hourly_forecast(rows, now):
     return [{k: sum(v) / len(v) for k, v in bucket.items()} for bucket in buckets]
 
 
-def make_sample(hass, options, now, raw, owned, *, meters, hint, forecast):
+def make_sample(
+    hass,
+    options,
+    now,
+    raw,
+    targets,
+    *,
+    previous=None,
+    coil_type=None,
+    profile=None,
+    meters,
+    hint,
+    forecast,
+):
     def read(key):
         value = raw.get(key)
         register = REGISTERS_BY_KEY[key]
@@ -129,10 +147,9 @@ def make_sample(hass, options, now, raw, owned, *, meters, hint, forecast):
     def external(name, unit, default=None):
         return external_value(hass, options, now, name, unit, default=default)
 
-    temp = (
-        "room_temperature"
-        if raw.get("temperature_lead_sensor") == 2
-        else "temp_to_regulation"
+    # The supply duct is an actuator observation, not the occupied zone.
+    temp = {0: "return_temperature", 2: "room_temperature"}.get(
+        raw.get("temperature_lead_sensor"), "temp_to_regulation"
     )
     humidity = (
         "room_humidity" if raw.get("humidity_lead_sensor") == 1 else "hum_to_regulation"
@@ -140,8 +157,24 @@ def make_sample(hass, options, now, raw, owned, *, meters, hint, forecast):
     co2 = read("ret_air_co2_lev_mdb")
     if raw.get("panel_AIN_RetAir_CO2_Lev.Enabled") == 0:
         co2 = None
-    gear = raw.get("current_fan_gear")
-    sample = {
+    co2 = external("co2", "ppm", co2)
+    if not valid(co2, 300, 20000):
+        co2 = None
+    previous = previous or {}
+    # An interrupted boost keeps its original deadline. Missing samples
+    # never refresh the deadline or manufacture a low reading.
+    until = previous.get("diagnostics", {}).get("co2_boost_until", 0)
+    season = "winter" if raw.get("unit_cool_heat_mode") else "summer"
+    baseline = targets["fan_gear"]
+    gear = previous.get("fan_gear") or max(baseline, options.get("min_gear", baseline))
+    return {
+        **targets,
+        "previous_gear": gear,
+        "previous_temperature": previous.get("temperature")
+        or targets["target_temperature"],
+        "previous_humidity": previous.get("humidity") or targets["target_humidity"],
+        "min_gear": options.get("min_gear", baseline),
+        "boosted": gear > baseline,
         "now": now,
         "temperature": external("temperature", "°C", read(temp)),
         "humidity": external("humidity", "%", read(humidity)),
@@ -149,10 +182,25 @@ def make_sample(hass, options, now, raw, owned, *, meters, hint, forecast):
         "outdoor_humidity": external(
             "outdoor_humidity", "%", read("ain_ext_hum_val") or None
         ),
-        "co2": external("co2", "ppm", co2 if co2 and co2 >= 300 else None),
+        "co2": co2,
+        "co2_boost_until": until if co2 is None and now < until else 0,
         "power_kw": meters.get("power_kw"),
         "energy_kwh": meters.get("energy_kwh"),
-        "occupied": external("occupied", None),
+        **profile_inputs(options, raw, profile, external("occupied", None)),
+        "wet_speed": read("return_fan_request"),
+        "wet_flow_m3h": (
+            read("return_air_flow_val_mdb") if options.get("use_wet_flow") else None
+        ),
+        "coil_type": (
+            coil_type
+            if "heating_cooling" in options.get("direct_outputs", ())
+            else None
+        ),
+        "coil_percent": read("ao_heat_cool_aout_val"),
+        "duct_min": read(f"{season}_min_duct_temperature"),
+        "duct_max": read(f"{season}_max_duct_temperature"),
+        "supply_speed": read("supply_fan_request"),
+        "recovery_percent": read("heat_exchg_req_final"),
         "window_open": external("window", None),
         "heating_season": bool(raw.get("unit_cool_heat_mode")),
         "heating": bool(raw.get("msk_heat_img")),
@@ -169,7 +217,6 @@ def make_sample(hass, options, now, raw, owned, *, meters, hint, forecast):
         **{
             key: read(key)
             for key in (
-                *CURRENT,
                 "supply_temperature",
                 "supply_humidity",
                 "return_temperature",
@@ -177,12 +224,3 @@ def make_sample(hass, options, now, raw, owned, *, meters, hint, forecast):
             )
         },
     }
-    if keys := active_keys(raw):
-        for label, key in zip(
-            ("target_temperature", "target_humidity", "fan_gear"), keys, strict=True
-        ):
-            base = owned[key][0] if key in owned else raw[key]
-            sample[label] = REGISTERS_BY_KEY[key].decode_numeric(base)
-        sample["min_gear"] = options.get("min_gear", sample["fan_gear"])
-        sample["boosted"] = gear > sample["fan_gear"]
-    return sample

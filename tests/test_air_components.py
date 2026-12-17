@@ -6,17 +6,19 @@ from unittest.mock import patch
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from test_air_intelligence import FAN, HUMIDITY, RAW, TEMP, _switch
+from test_air_intelligence import RAW, _switch
 from test_climate import _setup_mock_client
 
 from custom_components.hombee.intelligence import components
 from custom_components.hombee.intelligence.inputs import ALARMS, OVERRIDES
+from custom_components.hombee.intelligence.ventilation import MIXER
 from custom_components.hombee.registers import REGISTERS_BY_KEY
 
 SUPPLY = "supply_fan_manual_override"
 RETURN = "return_fan_manual_override"
 COIL = "heating_cooling_manual_override"
 AUX = "aux_reg_2_manual_override"
+CURVES = {"supply_fan_curve": "40,75,100", "return_fan_curve": "30,75,100"}
 INPUTS = {
     **RAW,
     "do_run_dout_val": True,
@@ -43,8 +45,8 @@ for _side in ("return_fan", "supply_fan"):
             f"{_side}_speed_regulation_active": True,
             f"min_{_side}_set_value": 30,
             f"max_{_side}_set_value": 100,
-            f"{_side}_speed_gear_2": 75,
-            f"{_side}_speed_gear_3": 100,
+            f"{_side}_speed_gear_2": 1,
+            f"{_side}_speed_gear_3": 2,
         }
     )
 
@@ -61,6 +63,7 @@ async def direct(hass):
         hass.config_entries.async_update_entry(
             entry,
             options={
+                **CURVES,
                 "direct_outputs": list(components.GROUPS),
                 "aux_reg_2_entity": "sensor.zone",
             },
@@ -72,15 +75,6 @@ async def direct(hass):
 async def _scan(hass, control):
     await control.runtime.fast.async_refresh()
     await hass.async_block_till_done()
-
-
-def _effective(client):
-    for key, current in (
-        (FAN, "current_fan_gear"),
-        (TEMP, "current_temperature_setpoint"),
-        (HUMIDITY, "current_humidity_setpoint"),
-    ):
-        client.raw[current] = client.raw[key]
 
 
 async def test_direct_command_and_release(hass, direct):
@@ -97,7 +91,6 @@ async def test_direct_command_and_release(hass, direct):
         "heat_exchanger_manual_override": 100,
         "mix_damper_manual_override": 14,
     }
-    _effective(client)
     client.raw["ao_heat_cool_aout_val"] = 800
     hass.states.async_set("sensor.zone", "unavailable")
     await _scan(hass, control)
@@ -118,7 +111,6 @@ async def test_direct_command_and_release(hass, direct):
 async def test_plc_restart(hass, direct, reset):
     client, control = direct
     await _switch(hass, True)
-    _effective(client)
     client.fail_writes = True
     control.runtime.fast.last_update_success = False
     await control.run()
@@ -126,7 +118,6 @@ async def test_plc_restart(hass, direct, reset):
     client.fail_writes = False
     if reset:
         client.raw.update(INPUTS)
-        _effective(client)
     await _scan(hass, control)
     assert control.status == "active", control.reason
     assert control.manual_until == 0 and client.raw[COIL] == 80
@@ -134,7 +125,6 @@ async def test_plc_restart(hass, direct, reset):
     await _scan(hass, control)
     assert not control.owned and client.raw[COIL] == 101
     client.raw["unit_status"] = 13
-    _effective(client)
     await _scan(hass, control)
     assert control.status == "active" and client.raw[COIL] == 80
 
@@ -170,7 +160,6 @@ async def test_other_writer_and_alarm(hass, direct):
     assert control.reason == "service_override"
     assert client.raw[SUPPLY] == 54 and client.raw[RETURN] == 101
     client.raw[SUPPLY] = 101
-    _effective(client)
     await _scan(hass, control)
     await control.run(force=True)
     assert client.raw[COIL] == 80
@@ -235,6 +224,7 @@ async def test_commissioned_outputs_and_season(hass, direct, heat):
         "co2_target": 900,
     }
     options = {
+        **CURVES,
         "direct_outputs": list(components.GROUPS),
         **{name + "_entity": "sensor.zone" for name in components.MAPPED},
     }
@@ -263,7 +253,7 @@ async def test_ui_can_select_and_clear_outputs(hass, direct):
             assert result["step_id"] == "air"
             data = {"panel_diagnostics": False}
             if selected:
-                data["direct_outputs"] = selected
+                data.update(CURVES, direct_outputs=selected)
             saved = await flow.async_configure(result["flow_id"], data)
             await hass.async_block_till_done()
             assert saved["type"] == "create_entry"
@@ -292,8 +282,15 @@ async def test_rejected_handback_does_not_strand_others(hass, direct):
 
 async def test_rereads_permit_before_command(hass, direct):
     client, control = direct
-    client.raw["do_heat_cool_heat_dout_val"] = False
-    await _switch(hass, True)
+    original = control.verify
+
+    async def lose_permit(raw, key, value):
+        if key == COIL:
+            client.raw["do_heat_cool_heat_dout_val"] = False
+        await original(raw, key, value)
+
+    with patch.object(control, "verify", lose_permit):
+        await _switch(hass, True)
     assert not control.owned
     assert (COIL, 80) not in client.writes
     assert control.status == "error"
@@ -416,7 +413,6 @@ async def test_defrost_closed_loop(hass, direct):
     client, control = await _commission(hass, direct)
     await _switch(hass, True)
     assert client.raw[RESISTOR] == 0
-    _effective(client)
     client.raw["alarm_pc1_defrost"] = True
     await _scan(hass, control)
     assert control.reason == "defrost"
@@ -444,7 +440,6 @@ async def test_water_slow_coil_and_never_resistance(hass, direct):
     client, control = await _commission(hass, direct, "air_to_water")
     await _switch(hass, True)
     assert client.raw[COIL] == 76
-    _effective(client)
     client.raw["alarm_pc1_defrost"] = True
     await _scan(hass, control)
     assert control.reason == "defrost"
@@ -519,10 +514,10 @@ async def test_recheck_before_backup_write(hass, direct):
     await _scan(hass, control)
     original = control.verify
 
-    async def lost_defrost(keys, raw, key, value):
+    async def lost_defrost(raw, key, value):
         if key == RESISTOR:
             client.raw["alarm_pc1_defrost"] = False
-        await original(keys, raw, key, value)
+        await original(raw, key, value)
 
     with patch.object(control, "verify", lost_defrost):
         await _switch(hass, True)
@@ -626,3 +621,243 @@ async def test_options_save_and_clear_backup(hass, direct):
             assert saved["type"] == "create_entry"
             for key in (*BACKUP, "defrost_entity", "supply_flow_entity"):
                 assert control.entry.options.get(key) == options.get(key)
+
+
+async def test_local_curves_required_for_fan_pair(hass, direct):
+    client, control = direct
+    flow = hass.config_entries.options
+    result = await flow.async_init(control.entry.entry_id)
+    data = {
+        "panel_diagnostics": False,
+        "direct_outputs": ["fans"],
+        "supply_fan_curve": "75,30,101",
+    }
+    saved = await flow.async_configure(result["flow_id"], data)
+    assert saved["errors"] == dict.fromkeys(CURVES, "invalid_fan_curve")
+    hass.config_entries.async_update_entry(
+        control.entry, options={"direct_outputs": ["fans"]}
+    )
+    await _switch(hass, True)
+    assert control.reason == "fan_curves_missing" and not client.writes
+
+
+async def test_control_without_native_pid_demand(hass, direct):
+    client, control = direct
+    client.raw.update(
+        msk_heat_img=False,
+        msk_heat_exchg_img=False,
+        msk_hum_img=False,
+        ao_heat_cool_aout_val=0,
+        en_humidification=True,
+        en_hum_reg_msk=True,
+        hum_to_regulation=300,
+        humidifier_request=0,
+        ret_air_co2_lev_mdb=600,
+    )
+    await _scan(hass, control)
+    await _switch(hass, True)
+    assert client.raw[COIL] == 5
+    assert client.raw["humidifier_manual_override"] == 5
+    assert client.raw["heat_exchanger_manual_override"] == 100
+    assert client.raw[SUPPLY] == client.raw[RETURN] == 75
+    assert all(key in components.DIRECT for key, _ in client.writes)
+    await _switch(hass, False)
+    assert all(client.raw[k] == 101 for k in OVERRIDES)
+
+
+async def test_mixed_legacy_journal_only_releases_confirmed_outputs(hass, direct):
+    client, control = direct
+    preset = "comfort_heating_temperature_setpoint"
+    client.raw.update({COIL: 53, SUPPLY: 42, RETURN: 73, preset: 238})
+    await control.store.async_save(
+        {
+            "enabled": False,
+            "owned": {preset: [240, 238]},
+            "outputs": {
+                COIL: [101, 53],
+                SUPPLY: [101, 54],
+                RETURN: [88, 73],
+                preset: [101, 238],
+            },
+        }
+    )
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(control.entry.entry_id)
+        await hass.async_block_till_done()
+    assert client.writes == [(COIL, 101)]
+    assert (
+        client.raw[SUPPLY] == 42
+        and client.raw[RETURN] == 73
+        and client.raw[preset] == 238
+    )
+
+
+async def test_local_profiles_only_drive_outputs_and_persist(hass, direct):
+    client, control = direct
+    client.raw.update(ret_air_co2_lev_mdb=0, hum_to_regulation=400, ain_ext_hum_val=400)
+    hass.config_entries.async_update_entry(
+        control.entry, options={**control.entry.options, "nominal_air_flow_m3h": 1500}
+    )
+    await control.runtime.fast.async_refresh()
+    await _switch(hass, True)
+    entity = "climate.hombee_air"
+    assert hass.states.get(entity).attributes["preset_modes"] == [
+        "economy",
+        "comfort",
+        "comfort_plus",
+    ]
+    for profile, people, gear, opening in [
+        ("economy", 0, 75, 3),
+        ("comfort", 3, 75, 6),
+        ("comfort_plus", 10, 100, 14),
+    ]:
+        await hass.services.async_call(
+            "climate",
+            "set_preset_mode",
+            {"entity_id": entity, "preset_mode": profile},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        assert hass.states.get(entity).attributes["preset_mode"] == profile
+        assert control.last_decision["people"] == people
+        assert control.last_decision["fresh_air_shortfall_m3h"] == 0
+        assert client.raw[MIXER] == opening
+        assert client.raw[SUPPLY] == gear
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(control.entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get(entity).attributes["preset_mode"] == "comfort_plus"
+    await _switch(hass, False)
+    assert client.raw[MIXER] == 101
+    assert hass.states.get(entity).attributes["preset_mode"] == "comfort"
+    assert all(k in components.DIRECT for k, _ in client.writes)
+
+
+async def test_damper_limit_and_old_journal_release(hass, direct):
+    client, control = direct
+    for value in (17, 100):
+        with pytest.raises(ValueError, match="invalid_actuator_command"):
+            await control.write(MIXER, value)
+    client.raw[MIXER] = 65
+    await control.store.async_save({"enabled": False, "outputs": {MIXER: [101, 65]}})
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(control.entry.entry_id)
+        await hass.async_block_till_done()
+    assert client.writes == [(MIXER, 101)]
+
+
+async def test_flow_configuration_and_clear(hass, direct):
+    client, control = direct
+    flow = hass.config_entries.options
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        for values in (
+            {
+                "nominal_air_flow_m3h": 1300,
+                "minimum_fresh_air_m3h": 85,
+                "air_model": "LS1250",
+                "use_wet_flow": True,
+            },
+            {},
+        ):
+            result = await flow.async_init(control.entry.entry_id)
+            saved = await flow.async_configure(
+                result["flow_id"], {"panel_diagnostics": False, **values}
+            )
+            await hass.async_block_till_done()
+            assert saved["type"] == "create_entry"
+            for key in (
+                "nominal_air_flow_m3h",
+                "minimum_fresh_air_m3h",
+                "air_model",
+                "use_wet_flow",
+            ):
+                assert control.entry.options.get(key) == values.get(key)
+
+
+async def test_supply_lead_uses_return_for_the_building(hass, direct):
+    client, control = direct
+    client.raw.update(
+        temperature_lead_sensor=0,
+        temp_to_regulation=310,
+        supply_temperature=310,
+        return_temperature=200,
+    )
+    await control.runtime.fast.async_refresh()
+    await _switch(hass, True)
+    assert control.model["observed"] == 20
+    assert hass.states.get("climate.hombee_air").attributes["current_temperature"] == 20
+    assert client.raw[COIL] == 80
+    await _switch(hass, False)
+    assert hass.states.get("climate.hombee_air").attributes["current_temperature"] == 31
+
+
+async def test_estimated_ventilation_never_authorizes_resistance(hass, direct):
+    client, control = await _commission(hass, direct, nominal_air_flow_m3h=1500)
+    client.raw.update(alarm_pc1_defrost=True, supply_air_flow_val_mdb=0)
+    await _scan(hass, control)
+    await _switch(hass, True)
+    assert client.raw[RESISTOR] == 0
+    assert all(v in (0, 101) for k, v in client.writes if k == RESISTOR)
+
+
+async def test_optional_external_co2_can_appear_and_disappear(hass, direct):
+    client, control = direct
+    hass.config_entries.async_update_entry(
+        control.entry,
+        options={
+            **control.entry.options,
+            "nominal_air_flow_m3h": 1500,
+            "co2_entity": "sensor.zone_co2",
+        },
+    )
+    client.raw.update(hum_to_regulation=400, ain_ext_hum_val=400)
+    await control.runtime.fast.async_refresh()
+    await _switch(hass, True)
+    assert control.status == "active"
+    assert control.last_decision["diagnostics"]["mode"] == "profile_ventilation"
+    assert client.raw[SUPPLY] == 75 and client.raw[MIXER] == 6
+    for value, available in [
+        ("65535", False),
+        ("1300", True),
+        ("unavailable", False),
+        ("600", True),
+    ]:
+        hass.states.async_set("sensor.zone_co2", value, {"unit_of_measurement": "ppm"})
+        await _scan(hass, control)
+        assert control.status == "active"
+        assert control.last_decision["diagnostics"]["co2_available"] is available
+        boosted = value in ("1300", "unavailable")
+        assert client.raw[SUPPLY] == (100 if boosted else 75)
+        assert client.raw[MIXER] == (16 if boosted else 6)
+    client.raw["alarm_ret_air_co2_lev_prb"] = True
+    await _scan(hass, control)
+    assert control.reason == "native_alarm"
+    assert client.raw[MIXER] == 101
+
+
+async def test_selected_model_and_pump_reach_ha_dispatch(hass, direct):
+    client, control = direct
+    hass.config_entries.async_update_entry(
+        control.entry,
+        options={
+            **control.entry.options,
+            "air_model": "LV2200-water",
+            "use_wet_flow": True,
+        },
+    )
+    await _select(hass, COIL_TYPE, "air_to_water")
+    client.raw.update(
+        ret_air_co2_lev_mdb=0,
+        return_air_flow_val_mdb=225,
+        return_fan_request=750,
+        supply_temperature=350,
+    )
+    await _scan(hass, control)
+    await _switch(hass, True)
+    plan = control.last_decision
+    assert plan["diagnostics"]["coil_type"] == "air_to_water"
+    assert plan["nominal_air_flow_m3h"] == 2200
+    assert plan["wet_flow_measured"]
+    assert plan["wet_flow_m3h"] == 225
+    assert client.raw[COIL] == 74
+    assert all(k in components.DIRECT for k, _ in client.writes)

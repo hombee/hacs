@@ -25,9 +25,9 @@ def sample(**values):
         "target_temperature": 21,
         "target_humidity": 45,
         "fan_gear": 2,
-        "current_temperature_setpoint": 21,
-        "current_humidity_setpoint": 45,
-        "current_fan_gear": 2,
+        "previous_temperature": 21,
+        "previous_humidity": 45,
+        "previous_gear": 2,
         "comfort_band": 0.5,
         "min_gear": 2,
         "max_gear": 3,
@@ -116,9 +116,9 @@ def test_bad_input_holds(changes):
         ({"min_gear": 2}, 2),
         ({}, 1),
         ({"autopilot": {"fan_gear": 3}}, 3),
-        ({"current_fan_gear": 3, "boosted": True, "occupied": True}, 2),
-        ({"current_fan_gear": 3, "boosted": False, "occupied": True}, 3),
-        ({"current_fan_gear": 3, "boosted": True, "co2": None}, 3),
+        ({"previous_gear": 3, "boosted": True, "occupied": True}, 2),
+        ({"previous_gear": 3, "boosted": False, "occupied": True}, 3),
+        ({"previous_gear": 3, "boosted": True, "co2": None}, 3),
     ],
 )
 def test_ventilation_evidence(changes, expected):
@@ -209,8 +209,8 @@ def test_season_limits_thermal_delivery():
 def test_native_precision_and_fan_slew():
     data = sample(
         target_humidity=45.4,
-        current_humidity_setpoint=45.4,
-        current_fan_gear=1,
+        previous_humidity=45.4,
+        previous_gear=1,
         fan_gear=1,
         min_gear=1,
         autopilot={"fan_gear": 3},

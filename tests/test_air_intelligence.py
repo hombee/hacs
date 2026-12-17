@@ -65,9 +65,6 @@ async def _discover(hass, hass_ws_client, hass_read_only_access_token, ws_gatewa
 
 
 async def _settle(hass, client, control):
-    client.raw["current_temperature_setpoint"] = client.raw[TEMP]
-    client.raw["current_fan_gear"] = client.raw[FAN]
-    client.raw["current_humidity_setpoint"] = client.raw[HUMIDITY]
     await control.runtime.fast.async_refresh()
     await hass.async_block_till_done()
 
@@ -139,7 +136,14 @@ SWITCH = "switch.hombee_air_intelligence"
 TEMP = "comfort_heating_temperature_setpoint"
 FAN = "comfort_program_fan_gear"
 HUMIDITY = "comfort_heating_humidity_setpoint"
+COIL = "heating_cooling_manual_override"
 RAW = {
+    "do_run_dout_val": True,
+    "winter_min_duct_temperature": 150,
+    "winter_max_duct_temperature": 360,
+    "do_heat_cool_com_dout_val": True,
+    "do_heat_cool_heat_dout_val": True,
+    "ao_heat_cool_aout_val": 750,
     **dict.fromkeys(OVERRIDES, 101),
     "unit_status": 13,
     "unit_cool_heat_mode": True,
@@ -168,6 +172,9 @@ def hass_config_dir(hass_tmp_config_dir):
 async def unit(hass):
     with patch("custom_components.hombee.async_start_controller_time_sync"):
         client, entry = await _setup_mock_client(hass, RAW)
+        hass.config_entries.async_update_entry(
+            entry, options={"direct_outputs": ["heating_cooling"]}
+        )
         yield client, entry.runtime_data.intelligence
         await hass.config_entries.async_unload(entry.entry_id)
 
@@ -199,8 +206,9 @@ async def test_real_mpc_sensor_choice_switch_and_handback(hass, unit):
     assert control.model["observed"] == 23.6
     assert control.telemetry.pending == 1
     assert control.last_decision["diagnostics"]["horizon_hours"] == 24
-    assert client.raw[FAN] == 3
-    assert {k for k, _ in client.writes} <= {TEMP, HUMIDITY, FAN}
+    assert control.last_decision["fan_gear"] == 3
+    assert client.writes == [(COIL, 70)]
+    assert client.raw[FAN] == 2
     await _switch(hass, False)
     assert not control.owned and not control.telemetry.pending
     assert all(client.raw[k] == RAW[k] for k in (TEMP, HUMIDITY, FAN))
@@ -210,11 +218,10 @@ async def test_real_mpc_sensor_choice_switch_and_handback(hass, unit):
 @pytest.mark.parametrize(
     ("key", "value", "reason"),
     [
-        ("unit_status", 5, "native_program"),
-        ("program_mode", 5, "native_program"),
+        ("unit_status", 5, "unit_not_running"),
+        ("fans_running", False, "unit_not_running"),
         (OVERRIDES[0], 0, "service_override"),
         (ALARMS[0], True, "native_alarm"),
-        ("current_temperature_setpoint", 220, "native_regulation"),
         ("temp_to_regulation", -32768, "invalid_temperature"),
     ],
 )
@@ -252,11 +259,11 @@ async def test_reconnect_retries_restore_after_explicit_disable(hass, unit):
         await control.async_set_enabled(False)
     assert not control.telemetry.enabled
     assert control.attributes["restore_pending"]
-    assert (await control.store.async_load())["owned"]
+    assert (await control.store.async_load())["outputs"]
     client.fail_writes = False
     await control.run()
-    assert client.raw[FAN] == 2
-    assert not (await control.store.async_load())["owned"]
+    assert client.raw[COIL] == 101
+    assert not (await control.store.async_load())["outputs"]
 
 
 async def test_unverified_write_fails_closed(hass, unit):
@@ -268,14 +275,14 @@ async def test_unverified_write_fails_closed(hass, unit):
     assert len(client.writes) == 1
 
 
-async def test_alarm_before_next_planning_cycle_releases_gear(hass, unit):
+async def test_alarm_before_next_planning_cycle_releases_output(hass, unit):
     client, control = unit
     await _switch(hass, True)
     client.raw[ALARMS[0]] = True
     await control.runtime.fast.async_refresh()
     await hass.async_block_till_done()
     assert control.reason == "native_alarm"
-    assert not control.owned and client.raw[FAN] == 2
+    assert not control.owned and client.raw[COIL] == 101
 
 
 async def test_validated_autopilot_plan_uses_one_writer(hass, unit):
@@ -297,7 +304,7 @@ async def test_validated_autopilot_plan_uses_one_writer(hass, unit):
         port,
     )
     hass.data["hombee_autopilot"] = {"executor": runner}
-    target = action(mapping.device_id, "climate_temperature", 24)
+    target = action(mapping.device_id, "climate_temperature", 22.3)
     target.update(not_before=now - 1, expires_at=now + 100)
     request = plan(target)
     request.update(issued_at=now - 1, expires_at=now + 100, lease_expires_at=now + 60)
@@ -306,7 +313,7 @@ async def test_validated_autopilot_plan_uses_one_writer(hass, unit):
     client.raw[TEMP] = 240
     client.raw["current_temperature_setpoint"] = 240
     assert (await engine.execute(request))[0]["status"] == "verified"
-    assert control.hint["temperature"] == 24
+    assert control.hint["temperature"] == 22.3
     assert control.hint["expires_at"] == now + 60
     assert not engine.state["owned"] and not port.writes
     assert (await engine.execute(request))[0]["status"] == "verified"
@@ -314,7 +321,8 @@ async def test_validated_autopilot_plan_uses_one_writer(hass, unit):
         "climate_temperature"
     ]
     client.raw["current_temperature_setpoint"] = 230
-    assert (await engine.execute(request))[0]["status"] == "failed"
+    assert (await engine.execute(request))[0]["status"] == "verified"
+    assert client.raw[TEMP] == 240 and {k for k, _ in client.writes} == {COIL}
     client.raw["current_temperature_setpoint"] = 240
     port.set(mapping.device_id, "protection", True)
     assert (await engine.execute(request))[0]["status"] == "failed"
@@ -337,9 +345,10 @@ async def test_restart_recovery_never_overwrites_panel(hass, unit):
     with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
         assert await hass.config_entries.async_reload(control.entry.entry_id)
         await hass.async_block_till_done()
-    assert client.writes == [(TEMP, 240)]
+    assert not client.writes and client.raw[TEMP] == 238
+    assert "owned" not in await control.store.async_load()
     assert client.raw[FAN] == 1
-    assert not (await control.store.async_load())["owned"]
+    assert not (await control.store.async_load())["outputs"]
     assert hass.states.get(SWITCH).state == "off"
 
 
@@ -371,16 +380,23 @@ async def test_expired_advice_reverts_to_local_planner(hass, unit):
     assert control.last_decision["diagnostics"]["source"] == "local"
 
 
-async def test_panel_change_pauses_even_when_key_not_owned(hass, unit):
+async def test_plc_program_and_target_changes_do_not_affect_control(hass, unit):
     client, control = unit
     await _switch(hass, True)
     client.raw[HUMIDITY] = 450
     client.raw["current_humidity_setpoint"] = 450
-    control.settle_until = 0
+    client.raw.update(
+        program_mode=5,
+        current_program=4,
+        current_temperature_setpoint=-32768,
+        current_fan_gear=0,
+    )
+    client.raw[TEMP] = -32768
     await control.runtime.slow.async_refresh()
     await control.runtime.fast.async_refresh()
     await hass.async_block_till_done()
-    assert control.reason == "manual"
+    await control.run(force=True)
+    assert control.status == "active" and control.owned[COIL][1] == 70
     assert client.raw[HUMIDITY] == 450
     assert client.raw[FAN] == 2
 
@@ -396,29 +412,120 @@ async def test_optional_panel_alarm_holds_control(hass, unit):
     control.runtime.panel = None
 
 
-async def test_approved_air_objective_moves_only_the_active_program(hass, unit):
+async def test_local_climate_changes_persist_without_program_writes(hass, unit):
     client, control = unit
-    client.raw["ret_air_co2_lev_mdb"] = 800
-    client.raw["temp_to_regulation"] = 240
-    await control.runtime.fast.async_refresh()
     await _switch(hass, True)
-    for key, current in (
-        (TEMP, "current_temperature_setpoint"),
-        (FAN, "current_fan_gear"),
-    ):
-        client.raw[current] = client.raw[key]
-    await control.runtime.slow.async_refresh()
-    await control.runtime.fast.async_refresh()
-    await hass.async_block_till_done()
-    control.last_application = time() - 301
-    mapping = climate("hombee_air", temperature_step=0.1)
-    engine = SimpleNamespace(state={"reservations": {}})
-    confirmed, moved = await control.advise(engine, mapping, 24.5, time() + 90)
-    assert moved and confirmed is None
-    assert client.raw[TEMP] > 240
-    assert control.last_decision["diagnostics"]["source"] == "autopilot"
-    assert "comfort_cooling_temperature_setpoint" not in client.raw
-    client.raw["current_temperature_setpoint"] = client.raw[TEMP]
-    assert await control.confirmed_target() == client.raw[TEMP] / 10
+    entity = "climate.hombee_air"
+    for service, key, value in [
+        ("set_temperature", "temperature", 26.2),
+        ("set_humidity", "humidity", 53),
+        ("set_fan_mode", "fan_mode", "1"),
+    ]:
+        await hass.services.async_call(
+            "climate", service, {"entity_id": entity, key: value}, blocking=True
+        )
+        await hass.async_block_till_done()
+        assert hass.states.get(entity).attributes[key] == value
+    assert client.raw[COIL] == 80
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(control.entry.entry_id)
+        await hass.async_block_till_done()
+    current = control.entry.runtime_data.intelligence
+    assert current.targets == {
+        "target_temperature": 26.2,
+        "target_humidity": 53,
+        "fan_gear": 1,
+    }
     await _switch(hass, False)
-    assert client.raw[TEMP] == 240
+    assert {k for k, _ in client.writes} == {COIL}
+    assert client.raw[COIL] == 101
+    assert hass.states.get(entity).attributes["humidity"] == 50
+    assert hass.states.get(entity).attributes["temperature"] == 24
+    assert hass.states.get(entity).attributes["fan_mode"] == "2"
+
+
+async def test_no_direct_groups_never_falls_back_to_program(hass, unit):
+    client, control = unit
+    hass.config_entries.async_update_entry(control.entry, options={})
+    await _switch(hass, True)
+    assert control.reason == "no_direct_outputs" and control.status == "hold"
+    await _switch(hass, False)
+    assert not client.writes
+
+
+async def test_writer_rejects_non_actuators_and_invalid_values(hass, unit):
+    client, control = unit
+    for key, value in [
+        (TEMP, 220),
+        (FAN, 3),
+        (HUMIDITY, 40),
+        ("program_mode", 3),
+        (COIL, 102),
+        (COIL, -1),
+        (COIL, True),
+        (COIL, 1.2),
+    ]:
+        with pytest.raises(ValueError, match="invalid_actuator_command"):
+            await control.write(key, value)
+        with pytest.raises(ValueError, match="invalid_actuator_command"):
+            await control.apply(control.raw(), {COIL: 30, key: value})
+    assert not client.writes
+
+
+@pytest.mark.parametrize(
+    "channel",
+    [
+        "FireAlarm",
+        "AFreeze_signal",
+        "HeaterOvld",
+        "SupplyAirFlwSw",
+        "ReturnAirFlwSw",
+        "Cooler1Alrm",
+    ],
+)
+async def test_enabled_panel_signal_releases_outputs(hass, unit, channel):
+    client, control = unit
+    await _switch(hass, True)
+    control.runtime.panel = SimpleNamespace(
+        last_update_success=True,
+        data={f"DIN_{channel}.Enabled": 1, f"DIN_{channel}.Val": 1},
+    )
+    await control.run()
+    assert control.reason == "panel_inhibit" and client.raw[COIL] == 101
+    control.runtime.panel = None
+
+
+async def test_frost_input_stops_control_without_native_alarm(hass, unit):
+    client, control = unit
+    client.raw.update(
+        ain_afreeze_ret_wat_sens_val=180, a_freeze_return_water_min_temperature=100
+    )
+    control.runtime.panel = SimpleNamespace(
+        last_update_success=True, data={"AIN_AFreezeRetWatSens.Enabled": 1}
+    )
+    await _switch(hass, True)
+    assert control.owned
+    client.raw["ain_afreeze_ret_wat_sens_val"] = 99
+    await control.run()
+    assert control.reason == "water_frost" and client.raw[COIL] == 101
+    control.runtime.panel = None
+
+
+@pytest.mark.parametrize(
+    "changes", [{"temperature": 23}, {"humidity": 44}, {"fan_gear": 1}]
+)
+async def test_invalid_plan_never_reaches_an_output(hass, unit, changes):
+    client, control = unit
+    plan = {
+        "temperature": 22,
+        "humidity": 40,
+        "fan_gear": 2,
+        "reason": "test",
+        **changes,
+    }
+    with patch(
+        "custom_components.hombee.intelligence.controller.decide",
+        return_value=(plan, {}),
+    ):
+        await _switch(hass, True)
+    assert control.status == "error" and not client.writes

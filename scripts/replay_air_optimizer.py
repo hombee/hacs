@@ -20,11 +20,10 @@ from statistics import fmean
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from custom_components.hombee.catalog_translations import OPTION_STATE_KEYS
-from custom_components.hombee.intelligence.controller import _proposal
+from custom_components.hombee.intelligence import components
 from custom_components.hombee.intelligence.inputs import (
-    CURRENT,
+    DEFAULT_TARGETS,
     OVERRIDES,
-    active_keys,
     guard,
     make_sample,
 )
@@ -61,17 +60,17 @@ def _register_history(connection, site):
 
 
 def integration(connection: sqlite3.Connection, site: str) -> dict:
-    """Audit the guards separately from offline proposal encoding.
+    """Audit interlocks and simulate outputs with sufficient historical data.
 
-    Missing/ambiguous inputs remain absent. A successful encoding does not
-    override a guard or show that a production command would be permitted.
+    No fan curves, auxiliary channels or heater permissions are assumed.
     """
     records = _register_history(connection, site)
     pending = next(records, None)
     values = {}
     guards = Counter()
     skipped = Counter()
-    encoded = 0
+    actionable = 0
+    previous = {}
     model = {}
     overrides = set()
     for row in samples(connection, site):
@@ -88,19 +87,13 @@ def integration(connection: sqlite3.Connection, site: str) -> dict:
             if now * 1000 - ts <= 86_400_000 and v is not None
         }
         guards[guard(raw) or "clear"] += 1
-        keys = active_keys(raw)
-        if not keys or any(key not in raw for key in (*keys, *CURRENT)):
-            skipped["no_active_setpoints"] += 1
-            continue
-        if any(raw[k] != raw[c] for k, c in zip(keys, CURRENT, strict=True)):
-            skipped["native_regulation"] += 1
-            continue
         data = make_sample(
             None,
             {},
             now,
             raw,
-            {},
+            DEFAULT_TARGETS,
+            previous=previous,
             meters={"power_kw": row["power_kw"]},
             hint={},
             forecast=[],
@@ -109,26 +102,33 @@ def integration(connection: sqlite3.Connection, site: str) -> dict:
         if decision.get("hold"):
             skipped[decision["reason"]] += 1
             continue
-        if set(_proposal(keys, data, decision)) != set(keys):
-            raise ValueError("Incomplete offline encoding")
-        encoded += 1
+        previous = decision
+        if guard(raw):
+            continue
+        commands = components.targets(
+            None, {"direct_outputs": list(components.GROUPS)}, raw, data, decision
+        )
+        if any(
+            k not in components.DIRECT or not 0 <= v <= 100 for k, v in commands.items()
+        ):
+            raise ValueError("Invalid actuator demand")
+        actionable += bool(commands)
     return {
         "guard_results": dict(guards),
         "missing_override_signals": len(set(OVERRIDES) - overrides),
-        "offline_only_encodings": encoded,
-        "skipped_encodings": dict(skipped),
+        "offline_direct_intervals": actionable,
+        "skipped_plans": dict(skipped),
     }
 
 
 def samples(connection: sqlite3.Connection, site: str):
-    """Align the active program and last known controls to each bucket end."""
+    """Align operating status and sensor readings to each bucket end."""
     controls = iter(
         connection.execute(
             """SELECT updated_ms, signal, state, value
         FROM history JOIN entities USING(id)
         WHERE site = ? AND signal IN (
-          'current_temperature_setpoint','current_humidity_setpoint',
-          'current_fan_gear','ret_air_co2_lev_mdb','current_program'
+          'ret_air_co2_lev_mdb','unit_status'
         ) ORDER BY updated_ms, history.rowid""",
             (site,),
         )
@@ -146,10 +146,10 @@ def samples(connection: sqlite3.Connection, site: str):
     for end, rows in groupby(metrics, key=lambda row: row[0]):
         while pending is not None and pending[0] <= end:
             timestamp, key, state, value = pending
-            values[key] = (timestamp, state if key == "current_program" else value)
+            values[key] = (timestamp, state if key == "unit_status" else value)
             pending = next(controls, None)
         current = {k: v for k, (ts, v) in values.items() if end - ts <= 86_400_000}
-        if current.get("current_program") not in {
+        if current.get("unit_status") not in {
             "manual",
             "comfort",
             "comfort_plus",
@@ -164,12 +164,13 @@ def samples(connection: sqlite3.Connection, site: str):
             "now": end / 1000,
             "temperature": data.get("return_temperature"),
             "humidity": data.get("return_humidity"),
-            "target_temperature": current.get("current_temperature_setpoint"),
-            "target_humidity": current.get("current_humidity_setpoint"),
-            "fan_gear": current.get("current_fan_gear"),
+            **DEFAULT_TARGETS,
+            "previous_temperature": DEFAULT_TARGETS["target_temperature"],
+            "previous_humidity": DEFAULT_TARGETS["target_humidity"],
+            "previous_gear": DEFAULT_TARGETS["fan_gear"],
             "co2": current.get("ret_air_co2_lev_mdb"),
             "power_kw": None if power is None else power / 1000,
-            "min_gear": current.get("current_fan_gear"),
+            "min_gear": DEFAULT_TARGETS["fan_gear"],
             "max_gear": 3,
             "comfort_band": 0.5,
         }

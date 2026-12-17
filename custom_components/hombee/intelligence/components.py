@@ -4,6 +4,14 @@ from __future__ import annotations
 
 from ..registers import REGISTERS_BY_KEY
 from .inputs import external_value
+from .pump import command_step, live_demand
+from .ventilation import (
+    MAX_OPENING,
+    fan_commands,
+    live_mix,
+    steam_fraction,
+    supply_flow,
+)
 
 AUTO = 101
 # Heater permissions are per entry, independent of the reversible coil.
@@ -32,8 +40,8 @@ PERMITS = (
     "msk_heat_img",
     "msk_cool_img",
     "msk_dehum_img",
-    "msk_hum_img",
-    "msk_heat_exchg_img",
+    "a_freeze_return_water_min_temperature",
+    "ain_afreeze_ret_wat_sens_val",
     "supply_temperature",
     "supply_air_flow_val_mdb",
     *(f"cooler{i}_req_final" for i in range(1, 5)),
@@ -64,6 +72,8 @@ PERMITS = (
         k
         for fan in ("supply_fan", "return_fan")
         for k in (
+            f"min_{fan}_set_value",
+            f"max_{fan}_set_value",
             f"en_{fan}",
             f"do_{fan}_do1_val",
             f"{fan}_speed_regulation_active",
@@ -119,31 +129,14 @@ def permit_changed(key, before, fresh, heaters):
     return any(
         before[k] != fresh[k]
         for k in PERMITS
-        if k not in ("supply_temperature", "supply_humidity", "supply_air_flow_val_mdb")
+        if k
+        not in (
+            "supply_temperature",
+            "supply_humidity",
+            "supply_air_flow_val_mdb",
+            "ain_afreeze_ret_wat_sens_val",
+        )
     )
-
-
-def _fans(raw, gear):
-    result = {}
-    if raw.get("air_quality_fan_regulation_active"):
-        return result
-    for name in ("supply_fan", "return_fan"):
-        speed = raw.get(f"{name}_speed_gear_{int(gear)}", 0)
-        if not (
-            raw.get(f"en_{name}")
-            and raw.get(f"do_{name}_do1_val")
-            and raw.get(f"{name}_speed_regulation_active")
-            and not raw.get(f"{name}_pressure_regulation_active")
-            and not raw.get(f"{name}_airflow_regulation_active")
-            and 0
-            < raw.get(f"min_{name}_set_value", 0)
-            <= speed
-            <= raw.get(f"max_{name}_set_value", 0)
-            <= 100
-        ):
-            return {}
-        result[name] = speed
-    return result
 
 
 def _modulate(raw, feedback, target, step=5):
@@ -154,15 +147,13 @@ def _modulate(raw, feedback, target, step=5):
     return round(max(0, current - step, min(100, current + step, target)))
 
 
-def _thermal(raw, error, heaters, water):
+def _thermal(raw, error, heaters, water, coil_demand=None):
     heat = bool(raw["unit_cool_heat_mode"])
     mode, opposite = ("heat", "cool") if heat else ("cool", "heat")
-    if not raw.get(f"msk_{mode}_img") or raw.get("msk_dehum_img"):
+    if raw.get(f"msk_{opposite}_img") or raw.get("msk_dehum_img"):
         return {}
-    # Leave stage selection, startup, mode reversal and stops to the PLC.
+    # Direction and run contacts are physical permissives, never comfort targets.
     demand = min(100, max(0, (error if heat else -error) * 50))
-    if not demand:
-        return {}
     result = {}
     for i, plant in enumerate(("heat_cool", "pc1", "pc2", "pc3")):
         if (
@@ -173,18 +164,20 @@ def _thermal(raw, error, heaters, water):
         ):
             name = f"heat_pump_{i}_{mode}ing" if i else "heating_cooling"
             feedback = f"{plant}_{mode}_req_final" if i else "ao_heat_cool_aout_val"
-            if raw.get(feedback, 0) > 0:
-                result[name] = _modulate(
-                    raw, feedback, demand, 1 if not i and 0 in water else 5
-                )
-    if heat:
+            result[name] = _modulate(
+                raw,
+                feedback,
+                coil_demand if not i and coil_demand is not None else demand,
+                command_step(not i and 0 in water),
+            )
+    if heat and raw.get("msk_heat_img"):
         for i in heaters:
             feedback = f"heater{i}_req_final"
             if raw.get(f"en_heater{i}") and raw.get(feedback, 0) > 0:
                 result[f"heater_{i}"] = _modulate(
                     raw, feedback, demand, 1 if i in water else 5
                 )
-    else:
+    elif not heat:
         for i in range(1, 5):
             feedback = f"cooler{i}_req_final"
             if raw.get(f"en_cooler{i}") and raw.get(feedback, 0) > 0:
@@ -192,38 +185,42 @@ def _thermal(raw, error, heaters, water):
     return result
 
 
-def _air(raw, sample, plan, error):
+def _air(raw, sample, plan, error, outdoor):
     result = {}
     if raw.get("do_on_off_damp_do1_val"):
         result["on_off_damper"] = 100
-    if raw.get("en_mix_damp") and sample.get("co2") is not None:
+    if raw.get("en_mix_damp") and outdoor:
+        result["mix_damper"] = outdoor.opening
+    elif raw.get("en_mix_damp") and sample.get("co2") is not None:
         # Commission only for increasing outdoor-air opening. Release on
         # clearance, so a temporary boost never ratchets the minimum upwards.
         excess = sample["co2"] - sample["co2_target"]
         opening = raw.get("mix_damper_request", 0)
-        if excess > 50 and 0 < opening <= 100:
-            result["mix_damper"] = min(100, opening + min(5, round(excess / 25)))
-    if (
-        raw.get("en_heat_exchg")
-        and raw.get("msk_heat_exchg_img")
-        and raw.get("do_heat_exchg_do1_val")
-    ):
+        if excess > 50 and 0 <= opening <= 100:
+            result["mix_damper"] = min(
+                MAX_OPENING, opening + min(5, round(excess / 25))
+            )
+    if raw.get("en_heat_exchg") and raw.get("do_heat_exchg_do1_val"):
         delta = sample["temperature"] - sample["outdoor_temperature"]
-        if abs(delta) >= 1:
+        if outdoor:
+            result["heat_exchanger"] = _modulate(
+                raw, "heat_exchg_req_final", outdoor.recovery
+            )
+        elif abs(delta) >= 1:
             result["heat_exchanger"] = _modulate(
                 raw, "heat_exchg_req_final", 100 if error * delta > 0 else 0
             )
     season = "winter" if sample["heating_season"] else "summer"
-    deficit = plan["humidity"] - sample["humidity"]
+    steam = steam_fraction(
+        sample["humidity"], plan["temperature"], plan["humidity"], outdoor
+    )
     if (
         raw.get("en_humidification")
         and raw.get("en_hum_reg_msk")
-        and raw.get("msk_hum_img")
         and not raw.get("msk_dehum_img")
         and 0 < raw["supply_humidity"] < raw[f"{season}_max_duct_humidity"]
-        and deficit > 0
     ):
-        result["humidifier"] = _modulate(raw, "humidifier_request", deficit * 10)
+        result["humidifier"] = _modulate(raw, "humidifier_request", steam * 100)
     return result
 
 
@@ -248,10 +245,27 @@ def targets(
     }
     selected.update(f"heater_{i}" for i in heaters)
     error = plan["temperature"] - sample["temperature"]
+    fans = fan_commands(raw, plan["fan_gear"], options)
+    outdoor = live_mix(sample, plan) if "mix_damper" in selected else None
+    coil_error = error
+    if outdoor and error * outdoor.delta_t > 0:
+        coil_error = error - max(-abs(error), min(abs(error), outdoor.delta_t))
     values = {
-        **_fans(raw, plan["fan_gear"]),
-        **_thermal(raw, error, heaters, water),
-        **_air(raw, sample, plan, error),
+        **fans,
+        **_thermal(
+            raw,
+            coil_error,
+            heaters,
+            water,
+            (
+                live_demand(
+                    sample, plan, supply_flow(sample, plan["fan_gear"]), outdoor
+                )
+                if "heating_cooling" in selected
+                else None
+            ),
+        ),
+        **_air(raw, sample, plan, error, outdoor),
     }
     result = {k: v for k, v in values.items() if k in selected and v is not None}
     for name in MAPPED:

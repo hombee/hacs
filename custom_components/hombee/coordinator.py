@@ -116,7 +116,9 @@ class HombeeAirRuntime:
         """Writes a point and refreshes the owning coordinator."""
         control = self.intelligence
         if control and (control.enabled or control.owned or control.lock.locked()):
-            await control.async_user_write(register, raw_value)
+            async with control.lock:
+                await control.pause_for_user()
+                await self.client.async_write(register, raw_value)
         else:
             await self.client.async_write(register, raw_value)
         await self.coordinator_for(register).async_request_refresh()

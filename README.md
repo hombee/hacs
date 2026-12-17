@@ -139,8 +139,16 @@ Each Air device has a **Hombee Air Intelligence** switch under Configuration.
 It starts off. Turning it on enables local predictive control and history
 reporting to Hombee. Configure direct outputs per unit after verifying PLC
 interlock priority. Turning the switch off stops reporting, discards pending
-uploads, releases owned outputs and restores owned program settings.
+uploads and returns owned outputs to 101. Intelligence writes only the
+28 manual overrides at HR400–427. It never writes a PLC program, fan gear,
+temperature or humidity target. Configure local fan curves for both fans.
+An empty configuration keeps all outputs under factory control.
 Check the switch attributes for a pending restore after a communication failure.
+
+For [outdoor airflow and occupancy](docs/air-intelligence.md#outdoor-airflow-and-occupancy),
+enter total nominal flow at full fan speed and the building's outdoor-air
+minimum in **Configure**. With Intelligence enabled, Economy, Comfort and
+Comfort+ set occupancy locally. HR414 commands are limited to 16%.
 
 Classify the heat sources under Configuration. Air-to-water systems use
 slower modulation. Only air-to-air systems can request resistance backup
@@ -176,13 +184,16 @@ reading marker, the corresponding selected probe supplies the reading.
 Zero is a valid measurement. Changing the lead sensor changes which measurement
 the climate entity reports. It does not rename the individual probe entities.
 
-Select a program using `climate.set_preset_mode`. The climate entity exposes
+With Intelligence off, select a program using `climate.set_preset_mode`.
+The climate entity exposes
 `auto` as its selectable HVAC mode; heating and cooling are resolved by the
 controller. Program selection is separate from the controller's additional
 low-level program and season settings.
 
-Temperature and humidity changes require an active preset. In economy, comfort,
-and comfort+, a change updates both that program's heating and cooling setpoints.
+With Intelligence enabled, temperature, humidity and fan controls change
+only the local Air objectives in HA. Initial values are 22 °C, 40% and level 2.
+With Intelligence off, temperature and humidity changes require an active
+preset. In economy, comfort and comfort+, a change updates both that program's heating and cooling setpoints.
 In manual mode it updates the corresponding manual setpoint. To keep different
 seasonal values, edit their individual `number` entities instead.
 

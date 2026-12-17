@@ -33,6 +33,8 @@ from .const import (
     installation_slug,
 )
 from .intelligence.components import GROUPS, MAPPED
+from .intelligence.plant import RATINGS
+from .intelligence.ventilation import BASE_FLOW, fan_curve
 from .lighting_options import HombeeLightingOptionsFlow
 from .modbus_client import (
     HombeeAirModbusClient,
@@ -189,13 +191,27 @@ class HombeeAirOptionsFlow(OptionsFlowWithReload):
             **{f"heater_{n}_kw": (0, 100) for n in range(1, 5)},
         }
         options = self.config_entry.options
-        if user_input is not None:
+        curves = ("supply_fan_curve", "return_fan_curve")
+        flows = (
+            "nominal_air_flow_m3h",
+            "minimum_fresh_air_m3h",
+            "air_model",
+            "use_wet_flow",
+        )
+        errors = {}
+        if user_input is not None and "fans" in user_input.get("direct_outputs", ()):
+            errors = {
+                key: "invalid_fan_curve"
+                for key in curves
+                if not fan_curve(user_input.get(key))
+            }
+        if user_input is not None and not errors:
             data = {
                 k: v
                 for k, v in options.items()
                 if k not in sensors
                 and k not in backup
-                and k not in ("min_gear", "direct_outputs")
+                and k not in ("min_gear", "direct_outputs", *curves, *flows)
             }
             return self.async_create_entry(title="", data={**data, **user_input})
         fields = {
@@ -209,6 +225,18 @@ class HombeeAirOptionsFlow(OptionsFlowWithReload):
             vol.Optional("co2_target", default=options.get("co2_target", 900)): vol.All(
                 vol.Coerce(int), vol.Range(min=400, max=2000)
             ),
+            vol.Optional("air_model"): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(RATINGS), mode=selector.SelectSelectorMode.DROPDOWN
+                )
+            ),
+            vol.Optional("use_wet_flow"): bool,
+            vol.Optional("nominal_air_flow_m3h"): vol.All(
+                vol.Coerce(float), vol.Range(min=1, max=100000)
+            ),
+            vol.Optional("minimum_fresh_air_m3h"): vol.All(
+                vol.Coerce(float), vol.Range(min=1, max=100000)
+            ),
             vol.Optional("direct_outputs"): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=list(GROUPS),
@@ -217,6 +245,7 @@ class HombeeAirOptionsFlow(OptionsFlowWithReload):
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
+            **{vol.Optional(key): str for key in curves},
             vol.Optional("min_gear"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
         }
         for key, (low, high) in backup.items():
@@ -234,8 +263,14 @@ class HombeeAirOptionsFlow(OptionsFlowWithReload):
             )
         return self.async_show_form(
             step_id="air",
+            errors=errors,
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(fields), options
+                vol.Schema(fields),
+                (
+                    user_input
+                    if errors
+                    else {"minimum_fresh_air_m3h": BASE_FLOW, **options}
+                ),
             ),
         )
 

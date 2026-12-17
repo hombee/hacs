@@ -9,22 +9,34 @@ and analytics. It does not start a stopped unit. The switch stays on during
 a temporary hold. Inspect its `control_status`, `reason`, `last_decision`,
 `manual_until`, `restore_pending` and `analytics` attributes to see why.
 
-Select Economy, Comfort, Comfort+ or Manual locally. The controller must report
-the same active program and status with fans running. Off, Standby, scheduled
-Auto, startup, unit-wide defrost, alarms, service overrides and conflicting effective
-targets keep the unit under native control. The register map must use 101 as
-the released value on all 28 service override inputs. Commissioning on a new
-firmware revision must verify this convention.
+Intelligence checks running status, fan operation, direction and interlocks.
+It can run during a schedule when the unit reports normal operation. It
+does not choose or edit a PLC program. Off, Standby, startup, unit-wide
+defrost, alarms and other service overrides prevent takeover.
 
 ## Direct outputs
 
-Use **Configure → Direct control** once per unit to select installed groups.
-The Intelligence switch then manages these outputs as well as the active
-program's seasonal temperature, humidity and fan gear. An empty selection
-with no mapped outputs or heater permissions retains program control alone. Check `direct_outputs`
-on the switch for the commands in effect. The planner runs every five
-minutes. Output demands are updated on the live scan, normally every ten
-seconds. Values are percentages and 101 releases a channel to the PLC.
+Select installed groups under **Configure → Direct control**. Intelligence
+can write only whole percentages (0–100) to manual overrides HR400–427 and
+101 to release them. The HA switch reports the actual owned channels in
+`direct_outputs`. An empty configuration holds with `no_direct_outputs`.
+`waiting` indicates a configured controller with no active output. The
+planner runs every five minutes. Output demands are updated on the live
+scan, normally every ten seconds.
+
+With the switch on, the climate entity edits local targets stored per Air
+unit in Home Assistant. Initial targets are 22 °C, 40% RH and fan level 2.
+They persist across restarts. PLC program targets do not seed, constrain or
+confirm these objectives. They can still appear in the raw history. With
+the switch off, the climate entity again displays and edits the PLC program.
+Upgrading discards the old program restoration journal without rewriting
+any program settings. Check the existing PLC values after an upgrade.
+
+For fans, enter both commissioned speed curves in the Air options. Each
+curve consists of three comma-separated percentages in nondecreasing order,
+one per local level, for the corresponding fan. The physical speed limits
+remain enforced. Previously selected fans without local curves cause a
+`fan_curves_missing` hold. The integration never imports PLC program speeds.
 
 These are service overrides. Before selecting a channel, confirm on the
 installed PLC that alarm, frost, fire and airflow interlocks retain priority,
@@ -37,21 +49,142 @@ alarms, change protection settings or write equipment enable flags.
 | 400–403 | Each heater requires an assigned type, individual permission and an enabled PLC channel. Resistance backup follows the separate defrost rules below. |
 | 404–407 | Modulate active cooling stages in cooling mode. |
 | 408–413 | Modulate the active direction of each enabled heat pump. |
-| 414 | Increase outdoor-air opening for high CO₂ only on a verified increasing-opening mixer. |
+| 414 | Control the outdoor-air fraction on a verified increasing-opening mixer. HAI commands at most 16%. |
 | 415 | Adjust heat recovery using indoor and outdoor temperature and the planned target. |
 | 416–417 | Apply the paired speed curves for the planned gear within the configured limits. Pressure, airflow and air quality regulation keep priority. |
-| 418 | Modulate active humidification below the duct humidity limit. |
+| 418 | Modulate humidification from the local RH error below the duct humidity limit. |
 | 419–424, 426 | Map a local percentage sensor for each known AUX function or diffuser. Missing, invalid or stale input releases that output. |
 | 425 | Modulate the reversible hydronic coil in its running direction. |
 | 427 | Maintain a verified open isolation damper during operation. |
 
-The PLC selects and starts normal heating and cooling stages. Normal thermal,
+The unit must already be running. The controller checks physical run and
+direction contacts, installed equipment and safety limits before modulation.
+With panel diagnostics, enabled fire, frost, fan pressure switch, cooler
+alarm and heater overload signals inhibit control. An enabled water return
+probe also inhibits control at or below its frost limit. A disabled probe
+cannot provide this protection. Normal thermal,
 humidity and recovery adjustments are limited to five percentage points
 from observed output per scan. Demands are released outside the seasonal
 supply temperature bounds or on an unapproved separate heater request. The integration
 checks permits before writes, journals the old and intended values and
 verifies the resulting register values. No direct commands are issued to
 a unit that lacks commissioned mappings.
+
+### Outdoor airflow and occupancy
+
+In **Configure**, enter the unit's total nominal supply flow at 100% fan
+speed in m³/h, including recirculation. Select the mixer for HR414 control.
+Select both fans to adjust speed and the heat exchanger for recovery control.
+HR427 remains a separate isolation damper. The 16% limit applies only to
+HAI commands for HR414. A release to 101 hands that channel back to the PLC.
+
+The model treats the building as one well-mixed zone. With Intelligence
+enabled, the climate presets select local occupancy profiles. Initially
+they follow the unit's operating status, with Comfort as the fallback.
+Choosing a profile in HA saves it locally across restarts without changing
+PLC programs, comfort targets or schedules.
+
+| Profile | Assumed occupancy | Outdoor airflow with the default floor |
+| --- | ---: | ---: |
+| Economy | 0 | 30 m³/h |
+| Comfort | 3 (2–3 people) | 60 m³/h |
+| Comfort+ | 10 (8–10 people) | 200 m³/h |
+
+The planner takes the greater of the configured building minimum and
+20 m³/h per assumed person. Set the minimum from the building design,
+including extraction requirements. The 30 m³/h default is a planning
+assumption, not a site assessment. A positive or unavailable configured
+presence sensor raises Economy to at least Comfort demand. High CO₂ can
+request more ventilation. When the mixer cannot meet the floor, HAI can
+raise the paired fans by one level per planning cycle within local limits.
+
+CO₂ is optional. No special setting is required for installations without a
+sensor. If the selected reading is absent, disabled, stale in HA or outside
+300–20,000 ppm, HAI uses the profile and building floor above. The decision
+reports `co2_available: false` and the sample carries no CO₂ value. Outdoor
+temperature, humidity and recovery optimization continue. A missing reading
+cannot authorize a reduction below the local baseline. An active PLC alarm,
+including A10, still triggers handback.
+
+With a configured mixer and usable rated flow, `profile_ventilation` tracks
+the profile without CO₂ feedback. After a high reading triggers a boost,
+loss of the sensor keeps that boost until the original five-minute planning
+deadline (`co2_boost_hold`). Then the fans can step down one gear per cycle
+if the outdoor-air floor and current Autopilot request permit it. Sensor
+recovery triggers replanning on the next scan. Air quality remains unknown
+while the reading is missing.
+
+The model prefers measured total supply and scales it for planned fan speed
+changes. Otherwise it multiplies nominal flow by the supply speed fraction.
+It estimates outdoor airflow as the supply flow times the opening fraction,
+limited to one sixth of nominal flow. The independent 16% command limit
+rounds down, so modeled delivery at full speed can be less than one sixth.
+A fresh-air flow sensor can increase the requested minimum or tighten the
+opening limit. Verify actual flow on site because damper travel and flow
+may not be proportional. Estimates never authorize resistance heating.
+Without a nominal rating or usable flow estimate, only the bounded CO₂
+boost operates on the mixer.
+
+Each scan evaluates the permitted whole-percent openings together with heat
+recovery. HAI compares the remaining heating or cooling load and the cost
+of adding or removing moisture. For example, warm outdoor air can reduce
+coil demand when the building needs heat. Cool humid air may be expensive
+to dry. Without outdoor humidity, the comparison uses temperature alone.
+In **Configure**, optionally choose the unit selection sheet matching the
+installed variant. The [plant catalogue](air-plant.md) supplies nominal flow,
+both design fan powers, wet exhaust flow, exchanger effectiveness, steam and
+coil capacities. An explicit nominal supply flow takes priority. Equal nominal
+flows can correspond to different units, so HAI never guesses a variant from
+that number. The sheet grants no actuator permissions.
+
+Enable the wet exhaust measurement option only when the return flow register
+has been verified to measure the wet branch. A measured zero then means no
+recoverable heat. Otherwise HAI estimates wet flow using the commissioned
+return speed and selection sheet. Measured fresh flow at a known damper
+opening calibrates the local slope. The planner and live mixer include heat
+recovery limited by the smaller active stream, condensation and the thermal
+and moisture cost of infiltration. A small imbalance penalty breaks close
+trade-offs. The wet exhaust never enters recirculation. Without a wet estimate
+HAI assumes balanced exchange. Without a sheet it uses 75% effectiveness and
+a 315 W full-speed fan prior. Estimated flows cannot prove balance.
+
+Inspect `last_decision` for the required and estimated outdoor flows, the
+capacity and command limits, measurement flags and `fresh_air_shortfall_m3h`.
+The shortfall uses measured outdoor flow when available, otherwise the
+model estimate. Positive shortfall indicates unmet demand at this scan.
+
+With wet flow information, inspect `wet_flow_m3h`, `wet_flow_measured`,
+`air_balance_m3h` and `recirculation_m3h`. Negative balance indicates possible
+infiltration. The normal alarm and handback rules remain in force.
+
+### Reversible heat pump
+
+The local coil type selector determines the HR425 model, independently of
+the sheet. Predictive modulation needs a selected heating/cooling output,
+known air-to-air or air-to-water type, nominal supply, a usable flow estimate
+and valid seasonal duct limits. Without these inputs the existing bounded
+error controller remains available where permitted. A typed coil without a
+sheet uses a design temperature lift of 11 K heating or 10 K cooling at full
+nominal flow as an initial capacity estimate.
+
+The 24-hour search carries both command and delivered heat between intervals.
+It integrates a ramp and first-order response. The initial time constants
+are 30 s for DX and 180 s for water. The 10 s scan limits are 5 and 1
+percentage points respectively. The same demand function runs on fresh
+observations between planning cycles. It combines learned building losses,
+ventilation, comfort-band drift, available free heating or cooling and duct
+headroom. The predicted supply margin is 1.5 K for DX and 2 K for water.
+Observed headroom below 2 K also reduces demand. Existing PLC permissives,
+defrost handling and the four independent heater permissions still apply.
+
+The weather and part-load efficiency curves are bounded engineering priors.
+They account for lift, outdoor temperature and a cycling penalty at low load.
+The [EnergyPlus coil reference](https://bigladdersoftware.com/epx/docs/26-2/engineering-reference/coils.html)
+describes the part-load method. The numerical priors here are illustrative,
+not certified performance maps. Water temperature and compressor state are
+not commanded. Use measured electricity to evaluate a commissioned unit.
+Inspect `diagnostics.coil_type`, `coil_lag_s`, `estimated_full_load_cop` and
+`estimated_fan_kw` in the local decision.
 
 ### Heater permissions
 
@@ -116,7 +249,7 @@ In the Air integration options, set the following for defrost backup.
 During confirmed pump defrost the controller pauses normal optimization,
 releases ordinary direct outputs and skips model learning. Only matching PC
 defrost bits are accepted in this dedicated cycle. Other alarms, unit-wide
-defrost, cooling, dehumidification, fan and program checks retain priority.
+defrost, cooling, dehumidification, fan and running status checks retain priority.
 The defrost branch can start a permitted bank from zero. It checks permits
 and the requested percentage again before writing. A continuous indication
 allows up to 15 minutes of assistance. Missing temperature, flow, power
@@ -133,22 +266,24 @@ lag, scan time and limited capacity can allow brief dips below target.
 
 ## Manual intervention and restart
 
-A manual HA register write or a detected panel setpoint change pauses supervision for
-30 minutes. On release the integration compares each point with its own last
-write before restoring it. Someone else's new value wins. Failed restores
-remain pending for retry on reconnection. During loss of HA power or Modbus,
-the PLC can retain the last setpoints and output demands until communication returns.
-Normal shutdown and entry unload attempt restoration. The switch setting,
-model and pending restoration journal survive restart. After an HA restart
-or controller reconnect, Intelligence reads the current program and outputs,
-recognizes surviving commands and recomputes demand from current readings.
-It waits for a running program before resuming. No separate watchdog is used.
+A manual HA register write pauses supervision for 30 minutes. Editing the
+local climate targets replans immediately. Changing PLC program targets
+alone has no effect on the local objectives. On release the integration
+writes 101 only if the channel still matches a command it owns. Someone
+else's override wins. Failed releases remain pending for retry on
+reconnection. During loss of HA power or Modbus, the PLC can retain the
+last output demands until communication returns. Normal shutdown and
+entry unload attempt release. The switch setting, targets, model and
+pending output journal survive restart. After an HA restart or controller
+reconnect, Intelligence checks the running state and live overrides, then
+recomputes demand from current readings. No separate watchdog is used.
 
 ## Sensors and power
 
 Use **Configure** on the Air entry. Leave optional entities blank to use
 native readings. Temperature and humidity follow the independent lead sensor
-selectors. Duct control uses the PLC regulation readings. For comfort at a
+selectors. When the lead probe is in the supply duct, HAI uses return air
+temperature to represent the occupied zone. For comfort at a
 specific indoor location, choose dedicated temperature (°C) and humidity (%)
 sensors. A missing required reading prevents a new move. A window contact
 in the open or unavailable state suspends optimization. Optional occupancy,
@@ -157,11 +292,11 @@ fresh-air flow (m³/h) can inform planning. External readings older than
 15 minutes are treated as unknown.
 
 The default temperature band is ±0.5 °C and the CO₂ target is 900 ppm.
-The band limits changes to the programmed setpoint. It cannot guarantee the
+The band bounds the local temperature plan. It cannot guarantee the
 resulting air temperature. Humidity targets stay within three percentage
-points of the original setting. A high CO₂ reading can boost ventilation.
-Lowering speed below the original program requires a commissioned minimum
-gear, confirmed absence, positive measured fresh-air delivery and low CO₂.
+points of the local objective. A high CO₂ reading can boost ventilation.
+Lowering speed below the local baseline requires a commissioned minimum
+gear, Economy occupancy, positive measured fresh-air delivery and low CO₂.
 Supply flow alone does not establish outdoor airflow.
 
 | Meter layout | Configuration |
@@ -212,9 +347,10 @@ in Autopilot, including its power sensor, maximum electrical input and phases.
 Use a confirmed climate temperature mapping for its zone. The local executor
 checks plan identity, time, manual overrides, protections and headroom.
 Temperature objectives expire with the action or lease. The optimizer can
-decline a target outside local constraints. Only matching PLC readback is
-reported as verified. A mapped Air entity has one writer. Direct register
-mappings for the manual temperature retain their additional readiness checks.
+decline a target outside local constraints. Verification confirms the leased
+objective displayed by the HA climate entity. It does not confirm that a
+room has reached the target. An Air climate objective requires an active
+thermal output. Direct program register actions are rejected for HAI units.
 Autopilot forecasts supply prices, excess PV and outdoor temperatures when
 available. Missing forecast slots use local inputs.
 
@@ -254,6 +390,11 @@ python scripts/replay_air_optimizer.py /path/to/Hombee-Air.sqlite --integration
 
 The first report compares one-step forecasts against persistence. The second
 checks unambiguous register mappings and reports guard outcomes separately
-from offline proposal encoding. Neither command connects to a controller.
+from simulated direct demands. Neither command connects to a controller.
 Recorded observations cannot show how a building would have responded to
 different commands. Measuring savings requires a controlled field comparison.
+
+## Offline simulation
+
+See the [drawing-based plant model](air-plant.md) for running the planner and
+component logic against simulated air streams without a connected unit.
