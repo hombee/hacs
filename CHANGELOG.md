@@ -1,3 +1,9 @@
+## [2.24.0](https://github.com/hombee/hacs/compare/v2.23.0...v2.24.0) (2026-12-17)
+
+### Features
+
+* **air:** expose revision-checked Intelligence configuration over WebSocket ([eb862ba](https://github.com/hombee/hacs/commit/eb862ba3956067e63ec920a554b8f8396ef428fe))
+
 ## [2.23.0](https://github.com/hombee/hacs/compare/v2.22.1...v2.23.0) (2026-12-17)
 
 ### Features
