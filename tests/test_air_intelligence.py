@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from autopilot.ha_autopilot_support import SimulatedPort, action, climate, plan
-from homeassistant.core import SupportsResponse
+from homeassistant.core import Context, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from test_climate import _setup_mock_client
@@ -180,11 +180,12 @@ async def unit(hass):
         await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def _switch(hass, enabled):
+async def _switch(hass, enabled, user_id=None):
     await hass.services.async_call(
         "switch",
         "turn_on" if enabled else "turn_off",
         {"entity_id": SWITCH},
+        context=Context(user_id=user_id),
         blocking=True,
     )
     await hass.async_block_till_done()
@@ -353,18 +354,20 @@ async def test_restart_recovery_never_overwrites_panel(hass, unit):
     assert hass.states.get(SWITCH).state == "off"
 
 
-async def test_reload_preserves_consent_and_history(hass, unit):
+async def test_reload_preserves_consent_and_history(hass, unit, hass_admin_user):
     client, control = unit
-    await _switch(hass, True)
+    await _switch(hass, True, hass_admin_user.id)
     with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
         assert await hass.config_entries.async_reload(control.entry.entry_id)
         await hass.async_block_till_done()
     current = control.entry.runtime_data.intelligence
     assert current.enabled and current.telemetry.enabled
+    assert current.telemetry.pairing_user == hass_admin_user.id
     assert current.telemetry.pending >= 2
     assert hass.states.get(SWITCH).state == "on"
     await _switch(hass, False)
     assert not current.telemetry.pending
+    assert current.telemetry.pairing_user is None
 
 
 async def test_expired_advice_reverts_to_local_planner(hass, unit):

@@ -157,9 +157,10 @@ during confirmed defrost. The default backup budget is zero.
 explains commissioning, power limits and handback.
 
 Control works over the LAN without an Autopilot subscription. For history
-delivery, link Home Assistant with an administrator credential and open
-[Connections and links](https://hombee.app/integrations/links) as the owner
-after enabling the switch. [Setup, measurements, limits and recovery](docs/air-intelligence.md)
+delivery, connect Home Assistant to Hombee as the HA owner or the administrator
+who enabled Intelligence. Pairing runs automatically in the background every
+five minutes. Offline records stay queued until pairing and delivery succeed.
+[Setup, measurements, limits and recovery](docs/air-intelligence.md)
 cover single and split meters, optional sensors and Autopilot coordination.
 
 ### Climate controls
