@@ -168,6 +168,7 @@ class AirIntelligence:
         await self.store.async_save(
             {
                 "enabled": self.enabled,
+                "pairing_user": self.telemetry.pairing_user,
                 "heaters": sorted(self.heaters),
                 "heater_types": self.heater_types,
                 "model": self.model,
@@ -182,6 +183,8 @@ class AirIntelligence:
     async def async_start(self):
         state = await self.store.async_load() or {}
         self.enabled = state.get("enabled") is True
+        if self.enabled and isinstance(state.get("pairing_user"), str):
+            self.telemetry.pairing_user = state["pairing_user"]
         types = state.get("heater_types")
         if isinstance(types, dict):
             self.heater_types = {
@@ -265,17 +268,20 @@ class AirIntelligence:
                 self.entry.entry_id, None
             )
 
-    async def async_set_enabled(self, enabled):
+    async def async_set_enabled(self, enabled, *, user_id=None):
         async with self.lock:
             if self.closed or self.enabled == enabled:
                 return
             if enabled and self.blocked():
                 raise HomeAssistantError("Release existing Autopilot control first")
+            previous_user = self.telemetry.pairing_user
+            self.telemetry.pairing_user = user_id if enabled else None
             self.enabled = enabled
             try:
                 await self.save()
             except _ERRORS:
                 self.enabled = not enabled
+                self.telemetry.pairing_user = previous_user
                 raise
             if enabled:
                 await self.telemetry.async_enable()

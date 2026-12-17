@@ -72,7 +72,9 @@ class AirIntelligenceSwitch(SwitchEntity):
         return self.control.attributes
 
     async def async_turn_on(self, **kwargs):
-        await self.control.async_set_enabled(True)
+        await self.control.async_set_enabled(
+            True, user_id=self._context.user_id if self._context else None
+        )
 
     async def async_turn_off(self, **kwargs):
         await self.control.async_set_enabled(False)
