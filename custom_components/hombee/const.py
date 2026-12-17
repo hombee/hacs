@@ -14,6 +14,7 @@ CONF_PANEL_DIAGNOSTICS = "panel_diagnostics"
 CONF_ENTRY_KIND = "entry_kind"
 ENTRY_KIND_AUTOPILOT = "autopilot"
 
+ENTRY_KIND_ENERGY_GROUP = "energy_group"
 ENTRY_KIND_BASE = "base"
 ENTRY_KIND_AIR = "air"
 ENTRY_KIND_MANAGED_LIGHTING = "managed_lighting"

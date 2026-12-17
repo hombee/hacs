@@ -21,6 +21,7 @@ from .const import (
     ENTRY_KIND_AIR,
     ENTRY_KIND_AUTOPILOT,
     ENTRY_KIND_BASE,
+    ENTRY_KIND_ENERGY_GROUP,
     ENTRY_KIND_MANAGED_LIGHTING,
     installation_slug,
 )
@@ -35,6 +36,7 @@ from .coordinator import (
 )
 from .doorbell_api import async_setup_doorbells
 from .energy.api import async_setup_energy
+from .energy.group_api import register_groups
 from .entity import device_info, is_writable
 from .intelligence import telemetry
 from .intelligence.controller import AirIntelligence, async_remove_state
@@ -87,6 +89,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     await async_setup_doorbells(hass)
     async_setup_protect(hass)
     await async_setup_energy(hass)
+    register_groups(hass)
     await telemetry.async_setup(hass)
     await async_setup_shelly_api(hass)
     return True
@@ -95,6 +98,9 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Sets up a Hombee feature from a config entry."""
     entry_kind = entry.data.get(CONF_ENTRY_KIND, ENTRY_KIND_AIR)
+    if entry_kind == ENTRY_KIND_ENERGY_GROUP:
+        await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+        return True
     if entry_kind == ENTRY_KIND_BASE:
         # Installation-level APIs are registered once by async_setup.
         return True
@@ -165,6 +171,10 @@ async def _async_setup_air_entry(
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unloads one Hombee config entry."""
+    if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_ENERGY_GROUP:
+        return await hass.config_entries.async_unload_platforms(
+            entry, [Platform.SENSOR]
+        )
     if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_BASE:
         return True
     if entry.data.get(CONF_ENTRY_KIND) == ENTRY_KIND_AUTOPILOT:
