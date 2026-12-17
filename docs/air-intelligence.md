@@ -14,6 +14,39 @@ It can run during a schedule when the unit reports normal operation. It
 does not choose or edit a PLC program. Off, Standby, startup, unit-wide
 defrost, alarms and other service overrides prevent takeover.
 
+## Configuration through MCP
+
+Use `get_hombee_air_configuration` with the Home Assistant installation key.
+The administrator connection returns one snapshot per loaded Air entry.
+Select the unit by `entryId`. Its `options` include explicitly saved overrides.
+The `control` object includes local targets, profile, heater types, permissions
+and switch state. Compare configured groups with `ownedOutputs`,
+`controlStatus` and `reason` to check actual takeover.
+
+For `update_hombee_air_configuration`, send the installation key, entry ID,
+the latest `revision` as `expectedRevision` and a new `idempotencyKey`.
+Choose one of the following edits.
+
+* Set fields in `options` or remove overrides by name in `resetOptions`.
+  Unmentioned fields survive the integration reload. A supplied
+  `direct_outputs` list replaces the entire selection. Both fan curves
+  must be present when selecting fans. Map AUX and diffuser inputs only
+  after commissioning their physical functions.
+* Set one field in `control`. Stage local objectives while disabled, then
+  enable separately. The profile `auto` follows the unit program.
+  Classify each heater before granting permission in a separate request.
+  Changing heat source type can revoke existing backup permissions.
+
+Each successful mutation returns the updated unit. Read again after a
+conflict, timeout or failed reload before deciding on another change.
+The administrator WebSocket commands are `hombee/air/options/get` and
+`hombee/air/options/update`. They never accept arbitrary register writes.
+
+The planner runs locally when Autopilot is absent, its advice expires,
+the solver versions differ or internet access fails. Valid advice is
+used again automatically. Local interlocks and the configured output
+selection apply in both modes.
+
 ## Direct outputs
 
 Select installed groups under **Configure → Direct control**. Intelligence

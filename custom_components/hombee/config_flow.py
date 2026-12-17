@@ -14,14 +14,12 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
-from homeassistant.helpers import selector
 
 from .assist import ASSIST_ENTRY_KIND, ASSIST_NAME
 from .autopilot.config_flow import CapabilitySteps, HombeeAutopilotOptions
 from .const import (
     CONF_ENTRY_KIND,
     CONF_INSTALLATION_ID,
-    CONF_PANEL_DIAGNOSTICS,
     DEFAULT_PORT,
     DOMAIN,
     ENTRY_KIND_AIR,
@@ -32,9 +30,8 @@ from .const import (
     MANAGED_LIGHTING_UNIQUE_ID,
     installation_slug,
 )
-from .intelligence.components import GROUPS, MAPPED
-from .intelligence.plant import RATINGS
-from .intelligence.ventilation import BASE_FLOW, fan_curve
+from .intelligence.options import OPTION_KEYS, curve_errors, option_schema
+from .intelligence.ventilation import BASE_FLOW
 from .lighting_options import HombeeLightingOptionsFlow
 from .modbus_client import (
     HombeeAirModbusClient,
@@ -168,104 +165,16 @@ class HombeeAirOptionsFlow(OptionsFlowWithReload):
         return await self.async_step_air(user_input)
 
     async def async_step_air(self, user_input=None) -> ConfigFlowResult:
-        sensors = (
-            "power_entity",
-            "energy_entity",
-            "pump_power_entity",
-            "pump_energy_entity",
-            "temperature_entity",
-            "humidity_entity",
-            "co2_entity",
-            "outdoor_humidity_entity",
-            "fresh_air_entity",
-            "defrost_entity",
-            "supply_flow_entity",
-            "price_entity",
-            "occupied_entity",
-            "window_entity",
-            *(name + "_entity" for name in MAPPED),
-        )
-        backup = {
-            "defrost_supply_target": (10, 35),
-            "defrost_max_kw": (0, 100),
-            **{f"heater_{n}_kw": (0, 100) for n in range(1, 5)},
-        }
         options = self.config_entry.options
-        curves = ("supply_fan_curve", "return_fan_curve")
-        flows = (
-            "nominal_air_flow_m3h",
-            "minimum_fresh_air_m3h",
-            "air_model",
-            "use_wet_flow",
-        )
-        errors = {}
-        if user_input is not None and "fans" in user_input.get("direct_outputs", ()):
-            errors = {
-                key: "invalid_fan_curve"
-                for key in curves
-                if not fan_curve(user_input.get(key))
-            }
+        errors = curve_errors(user_input or {})
         if user_input is not None and not errors:
-            data = {
-                k: v
-                for k, v in options.items()
-                if k not in sensors
-                and k not in backup
-                and k not in ("min_gear", "direct_outputs", *curves, *flows)
-            }
+            data = {k: v for k, v in options.items() if k not in OPTION_KEYS}
             return self.async_create_entry(title="", data={**data, **user_input})
-        fields = {
-            vol.Required(
-                CONF_PANEL_DIAGNOSTICS,
-                default=options.get(CONF_PANEL_DIAGNOSTICS, False),
-            ): bool,
-            vol.Optional(
-                "comfort_band", default=options.get("comfort_band", 0.5)
-            ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=2)),
-            vol.Optional("co2_target", default=options.get("co2_target", 900)): vol.All(
-                vol.Coerce(int), vol.Range(min=400, max=2000)
-            ),
-            vol.Optional("air_model"): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=list(RATINGS), mode=selector.SelectSelectorMode.DROPDOWN
-                )
-            ),
-            vol.Optional("use_wet_flow"): bool,
-            vol.Optional("nominal_air_flow_m3h"): vol.All(
-                vol.Coerce(float), vol.Range(min=1, max=100000)
-            ),
-            vol.Optional("minimum_fresh_air_m3h"): vol.All(
-                vol.Coerce(float), vol.Range(min=1, max=100000)
-            ),
-            vol.Optional("direct_outputs"): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=list(GROUPS),
-                    multiple=True,
-                    translation_key="air_outputs",
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                )
-            ),
-            **{vol.Optional(key): str for key in curves},
-            vol.Optional("min_gear"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
-        }
-        for key, (low, high) in backup.items():
-            fields[vol.Optional(key)] = vol.All(
-                vol.Coerce(float), vol.Range(min=low, max=high)
-            )
-        for key in sensors:
-            domain = (
-                "binary_sensor"
-                if key in ("window_entity", "occupied_entity", "defrost_entity")
-                else "sensor"
-            )
-            fields[vol.Optional(key)] = selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=domain)
-            )
         return self.async_show_form(
             step_id="air",
             errors=errors,
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(fields),
+                option_schema(options),
                 (
                     user_input
                     if errors
