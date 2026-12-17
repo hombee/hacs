@@ -1,3 +1,9 @@
+## [2.22.1](https://github.com/hombee/hacs/compare/v2.22.0...v2.22.1) (2026-12-17)
+
+### Bug Fixes
+
+* **air:** authorize automatic telemetry pairing after Intelligence activation ([e294adb](https://github.com/hombee/hacs/commit/e294adbcbc6dcd1d0c53c1d4e491ecc760634e84))
+
 ## [2.22.0](https://github.com/hombee/hacs/compare/v2.21.0...v2.22.0) (2026-12-17)
 
 ### Features
