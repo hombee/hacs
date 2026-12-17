@@ -36,7 +36,9 @@ def module(name, **attributes):
 stubs = {
     PACKAGE + ".adapter": adapter,
     "homeassistant.exceptions": module(
-        "homeassistant.exceptions", ConfigEntryNotReady=RuntimeError
+        "homeassistant.exceptions",
+        ConfigEntryNotReady=RuntimeError,
+        HomeAssistantError=RuntimeError,
     ),
     "homeassistant.helpers.dispatcher": module(
         "homeassistant.helpers.dispatcher", async_dispatcher_send=lambda *_: None
