@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from ..autopilot import linked
 from ..modbus_client import HombeeAirModbusError, build_read_plan
 from ..registers import REGISTERS_BY_KEY
-from . import components, defrost
+from . import bms, components, defrost
 from .inputs import (
     ALARMS,
     DEFAULT_TARGETS,
@@ -110,6 +110,7 @@ class AirIntelligence:
         self.heater_types = {}
         self.trim = defrost.Trim()
         self.owned = {}
+        self.bms = bms.Changeover(self)
         self.model = {}
         self.reason = "native"
         self.status = "off"
@@ -168,6 +169,7 @@ class AirIntelligence:
                 k: v[1] for k, v in self.owned.items() if k in components.DIRECT
             },
             "analytics": self.telemetry.status(),
+            "bms": self.bms.snapshot(),
             "restore_pending": bool(self.owned) and self.status == "error",
             "manual_until": self.manual_until if self.manual_until > time() else None,
             "autopilot": bool(advice),
@@ -186,6 +188,7 @@ class AirIntelligence:
                 "model": self.model,
                 "targets": self.targets,
                 "profile": self.profile,
+                "bms": self.bms.journal,
                 "outputs": {
                     k: v for k, v in self.owned.items() if k in components.DIRECT
                 },
@@ -233,6 +236,8 @@ class AirIntelligence:
                 and all(type(v) is int and 0 <= v <= components.AUTO for v in values)
             ):
                 self.owned[key] = values
+        if bms.COIL in self.owned:
+            self.bms.load(state.get("bms"))
         if "owned" in state:
             await self.save()
         await self.telemetry.async_load()
@@ -382,6 +387,8 @@ class AirIntelligence:
         async with self.edit(check):
             if self.closed:
                 raise HomeAssistantError("Air controller is closing")
+            if key == defrost.COIL and self.bms.enabled and option not in defrost.PUMPS:
+                raise HomeAssistantError("Disable BMS before removing the pump type")
             if self.heater_types.get(key, "unconfigured") == option:
                 return
             # A new source invalidates the previous pairing with every backup.
@@ -570,13 +577,17 @@ class AirIntelligence:
             keys,
             key=lambda k: (k not in components.HEATERS, k not in components.DIRECT),
         ):
-            values = self.owned[key]
             try:
+                if key == bms.COIL and self.bms.journal:
+                    await self.bms.release(writes)
+                values = self.owned[key]
                 actual = (await self.read([key]))[key]
                 if actual != components.AUTO and actual in values[1:]:
                     await self.write(key, components.AUTO)
                     writes[key] = components.AUTO
                 del self.owned[key]
+                if key == bms.COIL:
+                    self.bms.journal = {}
                 await self.save()
             except _ERRORS:
                 self.status = "error"
@@ -657,6 +668,7 @@ class AirIntelligence:
                 "unit_cool_heat_mode",
                 "fans_running",
                 *components.PERMITS,
+                *(bms.EXTRA if key == bms.COIL and self.bms.enabled else ()),
             ]
         )
         now = time()
@@ -692,6 +704,8 @@ class AirIntelligence:
             key, raw, fresh, self.heaters
         ):
             raise ValueError("permit_changed")
+        if key == bms.COIL and self.bms.enabled and value:
+            self.bms.verify_start(fresh)
         if self.hint and self.hint["expires_at"] <= time():
             raise ValueError("expired_plan")
 
@@ -721,6 +735,12 @@ class AirIntelligence:
             # Journal both sides of an ambiguous write before touching Modbus.
             self.owned[key] = [base, value, raw[key]]
             await self.save()
+            if key == bms.COIL and self.bms.enabled:
+                # The durable journal write can yield for a full PLC scan.
+                live = await self.bms.read()
+                if live[key] != raw[key]:
+                    raise ValueError("bms_override_changed")
+                self.bms.verify_start(live)
             await self.write(key, value)
             writes[key] = snapshot[key] = value
             if value == base:
@@ -757,6 +777,14 @@ class AirIntelligence:
                         f"{key}_{kind}": True for key, kind in self.heater_types.items()
                     },
                     **(decision or {}),
+                    **(
+                        {
+                            f"bms_phase_{self.bms.phase}": True,
+                            f"bms_request_{self.bms.request}": True,
+                        }
+                        if self.bms.enabled
+                        else {}
+                    ),
                 },
                 "autopilot": (sample or {}).get("autopilot", self.advice()),
                 "outcome": {
@@ -826,6 +854,12 @@ class AirIntelligence:
                 )
             )
         # Reconcile a reboot or an interrupted write against live overrides.
+        if self.bms.enabled or self.bms.journal:
+            raw.update(await self.bms.read())
+        planning = self.reconcile(raw, resume, now) or planning
+        return raw, self.check(raw, now), planning
+
+    def reconcile(self, raw, resume, now):
         outputs = self.owned.keys() & components.DIRECT
         released = {k for k in outputs if raw[k] == components.AUTO}
         if not resume and self.status == "active" and released and released != outputs:
@@ -834,10 +868,16 @@ class AirIntelligence:
             for key, values in list(self.owned.items()):
                 if raw[key] == values[0]:
                     del self.owned[key]
+                    if key == bms.COIL and not (
+                        self.bms.enabled
+                        and self.bms.matches(raw)
+                        and self.manual_until <= now
+                    ):
+                        self.bms.journal = {}
                 elif len(values) == 3 and raw[key] == values[2]:
                     self.owned[key] = [values[0], values[2]]
-            planning = True
-        return raw, self.check(raw, now), planning
+            return True
+        return False
 
     def forecast(self, linked_plan, now):
         rows = next(
@@ -874,6 +914,15 @@ class AirIntelligence:
             return True
         return False
 
+    async def plan_cycle(self, sample, linked_plan, reason, active, planning):
+        if reason:
+            return {"hold": True, "reason": reason}, []
+        if active:
+            return {"reason": "defrost"}, []
+        if not planning:
+            return self.last_decision, []
+        return await self.solve(sample, linked_plan)
+
     async def cycle(self, force):
         now = time()
         force = self.expire_hint(now) or force
@@ -881,7 +930,6 @@ class AirIntelligence:
         raw, reason, planning = await self.observe(
             force or linked.changed(self.applied_plan, linked_plan), now
         )
-        flexibility = []
         active = self.defrost_active(raw, now)
         planning = planning or bool(active) or self.reason == "defrost"
         if not planning and not (
@@ -907,16 +955,11 @@ class AirIntelligence:
         if "window_entity" in self.entry.options and sample["window_open"] is None:
             reason = reason or "window_unavailable"
         reason = reason or sample_fault(sample)
-        if reason:
-            decision = {"hold": True, "reason": reason}
-        elif active:
-            decision = {"reason": "defrost"}
-        elif not planning:
-            decision = self.last_decision
-        else:
-            decision, flexibility = await self.solve(sample, linked_plan)
-            if decision is None:
-                return
+        decision, flexibility = await self.plan_cycle(
+            sample, linked_plan, reason, active, planning
+        )
+        if decision is None:
+            return
         if planning:
             self.applied_plan = linked_plan
         self.last_decision = decision
@@ -935,6 +978,8 @@ class AirIntelligence:
         if planning or self.status != "active":
             self.next_cycle = now + (PLAN_SECONDS if self.status == "active" else 60)
             await self.save()
+        if writes.keys() & bms.SELECTION.keys():
+            self.next_cycle = 0
         await self.record(
             "cycle" if planning or reason else "sample",
             raw,
@@ -972,10 +1017,15 @@ class AirIntelligence:
             )
         off = {k: 0 for k, v in backup.items() if not v}
         direct.update(backup)
+        managed = self.bms.enabled or bool(self.bms.journal)
+        if managed:
+            direct.pop(bms.COIL, None)
         release = {
             k: components.AUTO
             for k in self.owned
-            if k in components.DIRECT and k not in direct
+            if k in components.DIRECT
+            and k not in direct
+            and not (managed and k == bms.COIL)
         }
         decision = {
             **{
@@ -994,6 +1044,14 @@ class AirIntelligence:
         }
         self.last_decision = decision
         writes = await self.apply(raw, {**off, **release, **direct})
+        if managed:
+            if active or not self.bms.enabled:
+                if bms.COIL in self.owned:
+                    writes.update(await self.restore([bms.COIL]))
+            else:
+                await self.bms.step(raw, sample, decision, writes)
+                if bms.COIL in self.owned:
+                    decision[bms.COIL] = self.owned[bms.COIL][1]
         if self.hint and not self.thermal_control:
             self.clear_hint()
         return writes

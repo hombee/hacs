@@ -30,7 +30,8 @@ from .const import (
     MANAGED_LIGHTING_UNIQUE_ID,
     installation_slug,
 )
-from .intelligence.options import OPTION_KEYS, curve_errors, option_schema
+from .intelligence import defrost
+from .intelligence.options import OPTION_KEYS, bms_enabled, curve_errors, option_schema
 from .intelligence.ventilation import BASE_FLOW
 from .lighting_options import HombeeLightingOptionsFlow
 from .modbus_client import (
@@ -167,6 +168,14 @@ class HombeeAirOptionsFlow(OptionsFlowWithReload):
     async def async_step_air(self, user_input=None) -> ConfigFlowResult:
         options = self.config_entry.options
         errors = curve_errors(user_input or {})
+        if bms_enabled(user_input or {}) and (
+            "heating_cooling" not in user_input.get("direct_outputs", ())
+            or self.config_entry.runtime_data.intelligence.heater_types.get(
+                defrost.COIL
+            )
+            not in defrost.PUMPS
+        ):
+            errors["bms_coil_mode"] = "missing_coil"
         if user_input is not None and not errors:
             data = {k: v for k, v in options.items() if k not in OPTION_KEYS}
             return self.async_create_entry(title="", data={**data, **user_input})

@@ -10,9 +10,11 @@ from homeassistant.exceptions import HomeAssistantError
 from . import defrost
 from .inputs import TARGET_LIMITS
 from .options import (
+    BMS_TIMERS,
     CURVES,
     OPTION_KEYS,
     SENSORS,
+    bms_enabled,
     curve_errors,
     option_schema,
     sensor_domain,
@@ -54,6 +56,7 @@ def _snapshot(unit):
         "autopilot": bool(unit.advice()),
         "reason": unit.reason,
         "controlStatus": unit.control_status,
+        "bms": unit.bms.snapshot(),
         "ownedOutputs": sorted(unit.owned),
     }
 
@@ -80,12 +83,13 @@ def _validate_patch(options):
             raise vol.Invalid(f"Invalid entity domain for {key}")
         if key in CURVES and not fan_curve(value):
             raise vol.Invalid(f"Invalid fan curve for {key}")
-        if key in ("min_gear", "co2_target") and type(value) is not int:
+        if key in ("min_gear", "co2_target", *BMS_TIMERS) and type(value) is not int:
             raise vol.Invalid(f"Expected an integer for {key}")
         if key not in (
             *SENSORS,
             *CURVES,
             "air_model",
+            "bms_coil_mode",
             "direct_outputs",
             "panel_diagnostics",
             "use_wet_flow",
@@ -151,7 +155,21 @@ async def _apply(hass, unit, msg, user_id):
         options = _patch(
             entry.options, msg.get("options", {}), msg.get("resetOptions", [])
         )
+        if bms_enabled(options) and (
+            "heating_cooling" not in options.get("direct_outputs", ())
+            or unit.heater_types.get(defrost.COIL) not in defrost.PUMPS
+        ):
+            raise vol.Invalid(
+                "Select a reversible heat pump and direct coil control first"
+            )
+        keys = set(msg.get("options", {})) | set(msg.get("resetOptions", []))
         if not hass.config_entries.async_update_entry(entry, options=options):
+            return unit
+        if all(key.startswith("bms_") for key in keys):
+            # A reload would hand HR425 to the PLC between two policies.
+            if unit.enabled:
+                await unit._process(True)
+                unit.notify()
             return unit
     if await hass.config_entries.async_reload(entry.entry_id):
         return hass.data["hombee_air_intelligence"][entry.entry_id]

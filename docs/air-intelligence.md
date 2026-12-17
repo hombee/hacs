@@ -50,8 +50,9 @@ selection apply in both modes.
 ## Direct outputs
 
 Select installed groups under **Configure → Direct control**. Intelligence
-can write only whole percentages (0–100) to manual overrides HR400–427 and
-101 to release them. The HA switch reports the actual owned channels in
+writes whole percentages (0–100) to manual overrides HR400–427 and
+101 to release them. Optional BMS pump control additionally manages
+HR100 and HR110. The HA switch reports the actual owned channels in
 `direct_outputs`. An empty configuration holds with `no_direct_outputs`.
 `waiting` indicates a configured controller with no active output. The
 planner runs every five minutes. Output demands are updated on the live
@@ -87,7 +88,7 @@ alarms, change protection settings or write equipment enable flags.
 | 416–417 | Apply the paired speed curves for the planned gear within the configured limits. Pressure, airflow and air quality regulation keep priority. |
 | 418 | Modulate humidification from the local RH error below the duct humidity limit. |
 | 419–424, 426 | Map a local percentage sensor for each known AUX function or diffuser. Missing, invalid or stale input releases that output. |
-| 425 | Modulate the reversible hydronic coil in its running direction. |
+| 425 | Modulate the reversible coil and optionally start or stop it via BMS. |
 | 427 | Maintain a verified open isolation damper during operation. |
 
 The unit must already be running. The controller checks physical run and
@@ -189,6 +190,53 @@ model estimate. Positive shortfall indicates unmet demand at this scan.
 With wet flow information, inspect `wet_flow_m3h`, `wet_flow_measured`,
 `air_balance_m3h` and `recirculation_m3h`. Negative balance indicates possible
 infiltration. The normal alarm and handback rules remain in force.
+
+### Pump start, stop and BMS season
+
+The default `disabled` policy keeps the existing HR425 modulation in the
+PLC's running direction. To authorize starts, select the reversible coil
+(`heating_cooling`) and its heat pump type (`intelligence_coil_type`).
+Verify that the unit-wide season may change, that HR100 = 1 selects BMS,
+that HR110 = 1 means winter and that DI50 confirms it. Both automatic
+season selection and transition mode must already be off. Confirm NO4
+is run, NO7 is heat and NO8 is cool, including physical mutual exclusion
+and stop on zero. Do not enable this on a different wiring scheme.
+Software can verify reported contacts at scan time only.
+
+Use **Configure** or read `get_hombee_air_configuration` and send
+`update_hombee_air_configuration` with the current revision. Preserve
+existing groups if replacing `direct_outputs`. A policy-only patch can
+change the running controller without releasing the coil.
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `bms_coil_mode` | `auto`, `heat_only`, `cool_only`, `off` (hold zero under HAI), `disabled` (PLC direction) | `disabled` |
+| `bms_min_run_s` | Minimum normal run, 60 to 3600 seconds | 300 |
+| `bms_min_off_s` | Minimum confirmed stop before starting, 180 to 3600 seconds | 300 |
+| `bms_changeover_s` | Confirmed stop before changing direction, 30 to 3600 seconds | 300 |
+| `bms_cooling_min_outdoor_c` | Cooling lockout below this temperature, −25 to 35 °C | 5 |
+
+The default outdoor limits follow the [LG HM143MR U34 operating envelope](https://www.lg.com/uk/business/hvac/residential-solutions/heating/air-to-water-heat-pumps_back/monobloc/hm143mr-u341/).
+Heating is limited to −25 through 35 °C and cooling to 48 °C maximum.
+Only lower the cooling threshold on equipment rated for it.
+
+The controller compares the local plan to zone temperature, with a smaller
+stop band than start band. It uses the same live demand calculation and
+pump-specific ramp as modulation. A change of direction first brings HR425
+to zero. The two stop timers run together from observed zero demand, zero Y4
+and all three contacts off. The selector is written with the coil stopped.
+A separate scan must confirm the BMS source and actual season before start.
+The controller checks feedback again before increasing demand. A conflicting
+direction forces zero even during minimum run. The controller never writes
+the contacts, comfort setpoints, protections or heater permissions.
+
+Read `bms` in the configuration response for phase, requested mode, reported
+contacts, winter flag, selection, HR425 and Y4. These observations do not
+change the configuration revision. The original source and BMS selection
+are journaled locally. A restart requires a fresh confirmed stop. Handback
+stops the coil and restores owned selections before returning HR425 to 101.
+An unconfirmed stop leaves restoration pending. Factory control can restart
+the pump after handback, including on an interlock or controller shutdown.
 
 ### Reversible heat pump
 

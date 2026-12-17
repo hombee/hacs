@@ -1,0 +1,310 @@
+"""Exercise the actual HA writer against a reversible, interlocked PLC model."""
+
+from itertools import product
+from unittest.mock import patch
+
+import pytest
+from homeassistant.exceptions import HomeAssistantError
+from test_air_intelligence import _air_read, _air_update, _switch, hass_config_dir, unit
+
+from custom_components.hombee.intelligence import bms, defrost
+from custom_components.hombee.intelligence.bms import (
+    COIL,
+    COOL,
+    HEAT,
+    OUTPUT,
+    SEASON,
+    SOURCE,
+    START,
+    WINTER,
+)
+
+__all__ = ["hass_config_dir", "unit"]
+
+OPTIONS = {
+    "direct_outputs": ["heating_cooling"],
+    "bms_coil_mode": "auto",
+    "bms_min_off_s": 180,
+    "bms_min_run_s": 60,
+    "bms_changeover_s": 30,
+}
+
+
+@pytest.fixture
+async def pump(hass, unit, monkeypatch):
+    client, control = unit
+    hass.config_entries.async_update_entry(control.entry, options=OPTIONS)
+    control.heater_types[defrost.COIL] = "air_to_water"
+    raw = client.raw
+    raw.update(
+        {
+            bms.AUTO_SEASON: 0,
+            bms.TRANSITION: 0,
+            SOURCE: 3,
+            "msk_heat_img": False,
+            SEASON: 1,
+            COOL: False,
+            "outdoor_temperature": 120,
+            "summer_min_duct_temperature": 120,
+            "summer_max_duct_temperature": 400,
+            "temp_to_regulation": 195,
+        }
+    )
+    write = client.async_write
+
+    def send(point, value):
+        key = point.key
+        assert key in (COIL, SEASON, SOURCE)
+        if key != COIL:
+            assert bms.neutral(raw)
+        elif 0 < value < 101:
+            assert bms.aligned(raw, raw[WINTER])
+            assert bms.neutral(raw) or bms.running(raw, raw[WINTER])
+        result = write(point, value)
+        if key == COIL and value != 101:
+            raw[START] = bool(value)
+            raw[HEAT] = bool(value and raw[WINTER])
+            raw[COOL] = bool(value and not raw[WINTER])
+            raw[OUTPUT] = 10 * value
+        if key != COIL:
+            raw[WINTER] = bool(raw[SEASON]) if raw[SOURCE] == 1 else True
+        assert not (raw[HEAT] and raw[COOL])
+        return result
+
+    monkeypatch.setattr(client, "async_write", send)
+    clock = [0]
+    monkeypatch.setattr(bms, "monotonic", lambda: clock[0])
+    await control.runtime.fast.async_refresh()
+    await _switch(hass, True)
+    assert raw[COIL] == 0 and not raw[HEAT]
+
+    async def scan(seconds=10):
+        clock[0] += seconds
+        await control.run(force=True)
+
+    return client, control, scan
+
+
+async def heating(pump):
+    client, control, scan = pump
+    await scan()
+    await scan(30)
+    assert client.raw[SOURCE] == 1 and not client.raw[START]
+    await scan(149)
+    assert control.bms.phase == "minimum_off"
+    await scan(1)
+    assert bms.running(client.raw, True), (control.reason, control.bms.snapshot())
+    await scan()
+
+
+async def test_changeover_and_restore(hass, pump):
+    client, control, scan = pump
+    raw = client.raw
+    await heating(pump)
+    await control.async_set_target("target_temperature", 17)
+    await control.runtime.fast.async_refresh()
+    await hass.async_block_till_done()
+    assert control.status == "active", control.reason
+    await scan()
+    assert control.bms.phase == "minimum_run" and raw[HEAT]
+    await scan(60)
+    assert bms.neutral(raw) and raw[SEASON] == 1
+    await scan()
+    await scan(30)
+    assert raw[SEASON] == 0 and bms.neutral(raw)
+    await scan(150)
+    assert bms.running(raw, False)
+    await _switch(hass, False)
+    assert client.writes[-4:] == [(COIL, 0), (SOURCE, 3), (SEASON, 1), (COIL, 101)]
+    assert not control.owned and not control.bms.journal
+
+
+@pytest.mark.parametrize(
+    "point", [START, HEAT, COOL, OUTPUT, bms.AUTO_SEASON, bms.TRANSITION]
+)
+async def test_stuck_signal_blocks_selection(pump, point):
+    client, control, scan = pump
+    client.raw[point] = 1
+    await scan()
+    await scan(3600)
+    assert client.writes == [(COIL, 0)]
+    client.raw[point] = 0
+    await scan()
+    assert control.bms.phase == "changeover"
+
+
+async def test_wrong_direction_stops_and_never_switches(pump):
+    client, control, scan = pump
+    await heating(pump)
+    client.raw[COOL] = True
+    await scan()
+    assert control.bms.phase == "feedback_mismatch"
+    assert client.writes[-1] == (COIL, 0)
+    assert bms.neutral(client.raw)
+
+
+async def test_cold_weather_prevents_cooling(hass, pump):
+    client, control, scan = pump
+    client.raw["outdoor_temperature"] = 49
+    await control.async_set_target("target_temperature", 17)
+    await control.runtime.fast.async_refresh()
+    await hass.async_block_till_done()
+    assert control.status == "active", control.reason
+    await scan()
+    await scan(3600)
+    assert control.bms.request == "off"
+    assert client.writes == [(COIL, 0)]
+
+
+async def test_bms_admin_options(hass, unit, hass_ws_client):
+    client, control = unit
+    ws = await hass_ws_client(hass)
+    before = (await _air_read(ws))["result"]["units"][0]
+    assert not (await _air_update(ws, 2, before, options=OPTIONS))["success"]
+    control.heater_types[defrost.COIL] = "air_to_water"
+    await control.save()
+    before = (await _air_read(ws, 3))["result"]["units"][0]
+    for n, change in enumerate(
+        [
+            {"bms_min_off_s": 179},
+            {"bms_min_run_s": True},
+            {"bms_coil_mode": "both"},
+            {"direct_outputs": []},
+            {"bms_changeover_s": 1.5},
+            {"bms_cooling_min_outdoor_c": 40},
+        ],
+        4,
+    ):
+        assert not (await _air_update(ws, n, before, options={**OPTIONS, **change}))[
+            "success"
+        ]
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        result = await _air_update(ws, 10, before, options=OPTIONS)
+        assert result["success"], result
+        after = result["result"]["units"][0]
+        assert after["options"] == OPTIONS and after["bms"]["requestedMode"] == "off"
+
+
+async def test_sensor_jump_hands_back_in_neutral_order(hass, pump):
+    client, control, scan = pump
+    await heating(pump)
+    client.raw["temp_to_regulation"] = 265
+    await control.runtime.fast.async_refresh()
+    await hass.async_block_till_done()
+    await scan()
+    assert control.reason == "unexpected_temperature_change"
+    assert client.writes[-3:] == [(COIL, 0), (SOURCE, 3), (COIL, 101)]
+
+
+async def test_mcp_off_is_not_factory_release(hass, pump, hass_ws_client):
+    client, control, scan = pump
+    await heating(pump)
+    ws = await hass_ws_client(hass)
+    before = (await _air_read(ws))["result"]["units"][0]
+    assert before["bms"]["heat"] and not before["bms"]["cool"]
+    await scan()
+    result = await _air_update(ws, 2, before, options={"bms_coil_mode": "off"})
+    assert result["success"], result
+    assert result["result"]["units"][0]["bms"]["override"] == 0
+    await scan(3600)
+    assert bms.neutral(client.raw) and COIL in control.owned
+    assert (COIL, 101) not in client.writes
+    current = (await _air_read(ws, 3))["result"]["units"][0]
+    result = await _air_update(ws, 4, current, resetOptions=["bms_coil_mode"])
+    assert result["success"], result
+    assert client.writes[-2:] == [(SOURCE, 3), (COIL, 101)]
+
+
+async def test_restart_requalifies_off_time_and_keeps_original_source(pump):
+    client, control, scan = pump
+    await heating(pump)
+    saved = await control.store.async_load()
+    control.bms = bms.Changeover(control)
+    control.bms.load(saved["bms"])
+    await scan()
+    assert bms.neutral(client.raw)
+    await scan(3600)
+    assert control.bms.phase == "minimum_off"
+    await scan(180)
+    assert bms.running(client.raw, True)
+    await control.async_set_enabled(False)
+    assert client.raw[SOURCE] == 3 and client.raw[COIL] == 101
+
+
+async def test_handback_waits_for_stuck_contact_and_retries(pump):
+    client, control, scan = pump
+    await heating(pump)
+    await control.async_set_target("target_temperature", 17)
+    await scan(61)
+    client.raw[HEAT] = True
+    with pytest.raises(HomeAssistantError, match="restore pending"):
+        await control.async_set_enabled(False)
+    assert control.owned and client.raw[COIL] == 0 and client.raw[SOURCE] == 1
+    client.raw[HEAT] = False
+    await scan()
+    assert not control.owned and client.raw[SOURCE] == 3 and client.raw[COIL] == 101
+
+
+async def test_external_source_change_is_respected(pump):
+    client, control, scan = pump
+    await heating(pump)
+    client.raw[SOURCE] = 4
+    await scan()
+    assert client.raw[SOURCE] == 4 and client.raw[COIL] == 101
+    assert control.manual_until > 0
+
+
+@pytest.mark.parametrize("winter", [False, True])
+def test_start_invariant_across_every_relay_combination(winter):
+    raw = {
+        SOURCE: 1,
+        SEASON: int(winter),
+        WINTER: winter,
+        bms.AUTO_SEASON: 0,
+        bms.TRANSITION: 0,
+        "outdoor_temperature": 120,
+    }
+    for start, heat, cool, override, output in product(
+        (False, True), (False, True), (False, True), (0, 50, 101), (0, 500)
+    ):
+        raw.update(
+            {START: start, HEAT: heat, COOL: cool, COIL: override, OUTPUT: output}
+        )
+        if bms.neutral(raw):
+            assert not any((start, heat, cool, override, output))
+        if bms.running(raw, winter):
+            assert (
+                start and heat != cool and heat == winter and override == 50 and output
+            )
+        if heat and cool:
+            assert not bms.neutral(raw) and not bms.running(raw, winter)
+
+
+@pytest.mark.parametrize(("heat", "low", "high"), [(True, -250, 350), (False, 50, 480)])
+def test_operating_envelope(heat, low, high):
+    for value in (low - 1, low, high, high + 1):
+        assert bms.allowed({"outdoor_temperature": value}, OPTIONS, heat) == (
+            low <= value <= high
+        )
+
+
+async def test_plc_reset_does_not_replace_calendar_with_bms(pump):
+    client, control, scan = pump
+    await heating(pump)
+    client.raw[COIL] = 101
+    await scan()
+    assert bms.neutral(client.raw)
+    await control.async_set_enabled(False)
+    assert client.raw[SOURCE] == 3 and client.raw[COIL] == 101
+
+
+async def test_no_start_before_observed_season_follows_request(pump):
+    client, control, scan = pump
+    await scan()
+    await scan(30)
+    client.raw[WINTER] = False
+    await scan(400)
+    assert control.bms.phase == "waiting_for_season" and bms.neutral(client.raw)
+    client.raw[WINTER] = True
+    await scan()
+    assert bms.running(client.raw, True)

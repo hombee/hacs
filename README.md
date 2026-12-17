@@ -139,8 +139,9 @@ Each Air device has a **Hombee Air Intelligence** switch under Configuration.
 It starts off. Turning it on enables local predictive control and history
 reporting to Hombee. Configure direct outputs per unit after verifying PLC
 interlock priority. Turning the switch off stops reporting, discards pending
-uploads and returns owned outputs to 101. Intelligence writes only the
-28 manual overrides at HR400–427. It never writes a PLC program, fan gear,
+uploads and returns owned outputs to 101. Intelligence writes manual overrides at HR400–427.
+[Optional BMS pump control](docs/air-intelligence.md#pump-start-stop-and-bms-season)
+also uses HR100 and HR110 to select a single direction at standstill. It never writes a PLC program, fan gear,
 temperature or humidity target. Configure local fan curves for both fans.
 An empty configuration keeps all outputs under factory control.
 Check the switch attributes for a pending restore after a communication failure.

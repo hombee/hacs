@@ -193,6 +193,20 @@ def _with_generated_sections(
             },
         }
     }
+    updated["selector"]["bms_mode"] = {
+        "options": {
+            "disabled": "Bez sterowania sezonem" if pl else "Leave season to PLC",
+            "auto": "Automatyczny" if pl else "Automatic",
+            "heat_only": "Tylko grzanie" if pl else "Heating only",
+            "cool_only": "Tylko chłodzenie" if pl else "Cooling only",
+            "off": "Postój pompy" if pl else "Hold pump off",
+        }
+    }
+    options.setdefault("error", {})["missing_coil"] = (
+        "Wybierz typ pompy i bezpośrednie sterowanie chłodnico-nagrzewnicą."
+        if pl
+        else "Select a pump type and direct control of the reversible coil."
+    )
     options.setdefault("error", {})["invalid_fan_curve"] = (
         "Podaj trzy niemalejące liczby całkowite od 1 do 100 oddzielone przecinkami."
         if pl
@@ -240,6 +254,31 @@ def _with_generated_sections(
                 "Wywiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami"
                 if pl
                 else "HAI return fan speeds for levels 1, 2 and 3 in %, comma-separated"
+            ),
+            "bms_coil_mode": (
+                "Sterowanie pompą przez BMS (wybierz typ, sprawdź NO4/7/8)"
+                if pl
+                else "BMS pump control (select pump type, verify NO4/7/8)"
+            ),
+            "bms_min_run_s": (
+                "Minimalna praca pompy (s, domyślnie 300)"
+                if pl
+                else "Minimum run (s, default 300)"
+            ),
+            "bms_min_off_s": (
+                "Minimalny postój pompy (s, domyślnie 300)"
+                if pl
+                else "Minimum off (s, default 300)"
+            ),
+            "bms_changeover_s": (
+                "Postój przed zmianą sezonu (s, domyślnie 300)"
+                if pl
+                else "Off before changeover (s, default 300)"
+            ),
+            "bms_cooling_min_outdoor_c": (
+                "Minimalna temperatura zewnętrzna chłodzenia (°C, domyślnie 5)"
+                if pl
+                else "Minimum outdoor temperature for cooling (°C, default 5)"
             ),
             "direct_outputs": (
                 "Sterowanie bezpośrednie (tylko po potwierdzeniu pierwszeństwa "
