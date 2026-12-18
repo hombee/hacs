@@ -117,7 +117,6 @@ class HombeeAirRuntime:
         control = self.intelligence
         if control and (control.enabled or control.owned or control.lock.locked()):
             async with control.lock:
-                await control.pause_for_user()
                 await self.client.async_write(register, raw_value)
         else:
             await self.client.async_write(register, raw_value)

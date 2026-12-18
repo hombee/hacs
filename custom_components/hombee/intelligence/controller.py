@@ -45,7 +45,6 @@ from .ventilation import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-_MANUAL = 1800
 _ERRORS = (
     HomeAssistantError,
     HombeeAirModbusError,
@@ -114,7 +113,6 @@ class AirIntelligence:
         self.model = {}
         self.reason = "native"
         self.status = "off"
-        self.manual_until = 0
         self.next_cycle = 0
         self.targets = DEFAULT_TARGETS.copy()
         self.profile = None
@@ -171,7 +169,6 @@ class AirIntelligence:
             "analytics": self.telemetry.status(),
             "bms": self.bms.snapshot(),
             "restore_pending": bool(self.owned) and self.status == "error",
-            "manual_until": self.manual_until if self.manual_until > time() else None,
             "autopilot": bool(advice),
             "autopilot_site": advice.get("site_id"),
             "autopilot_plan": advice.get("plan_id"),
@@ -192,7 +189,6 @@ class AirIntelligence:
                 "outputs": {
                     k: v for k, v in self.owned.items() if k in components.DIRECT
                 },
-                "manual_until": self.manual_until,
             }
         )
 
@@ -216,7 +212,6 @@ class AirIntelligence:
                 in (*defrost.PUMPS, "resistive")
             )
         self.model = state.get("model", {})
-        self.manual_until = state.get("manual_until", 0)
         # Never replay a previous version's program journal, even on disable.
         profile = state.get("profile")
         if isinstance(profile, str) and profile in PEOPLE:
@@ -599,19 +594,6 @@ class AirIntelligence:
             await self.runtime.slow.async_refresh()
         return writes
 
-    async def pause_for_user(self):
-        """Called under the runtime write lock before a native HA operation."""
-        if self.enabled or self.owned:
-            self.manual_until = time() + _MANUAL
-            self.clear_hint()
-            restored = await self.handback("manual")
-            if restored and self.enabled:
-                await self.record("handback", self.raw(), writes=restored)
-            await self.save()
-            self.notify()
-            if self.owned:
-                raise HomeAssistantError("Control restore pending until reconnection")
-
     def defrost_active(self, raw, now):
         return defrost.signal(
             self.hass, self.entry.options, now, raw, self.heater_types
@@ -648,7 +630,7 @@ class AirIntelligence:
             or not self.runtime.slow.last_update_success
         ):
             return "communication"
-        if now < self.manual_until or self.blocked():
+        if self.blocked():
             return "manual"
         if not self.direct_configured:
             return "no_direct_outputs"
@@ -856,22 +838,18 @@ class AirIntelligence:
         # Reconcile a reboot or an interrupted write against live overrides.
         if self.bms.enabled or self.bms.journal:
             raw.update(await self.bms.read())
-        planning = self.reconcile(raw, resume, now) or planning
+        planning = self.reconcile(raw, resume) or planning
         return raw, self.check(raw, now), planning
 
-    def reconcile(self, raw, resume, now):
+    def reconcile(self, raw, resume):
         outputs = self.owned.keys() & components.DIRECT
         released = {k for k in outputs if raw[k] == components.AUTO}
-        if not resume and self.status == "active" and released and released != outputs:
-            self.manual_until = now + _MANUAL
         if resume or self.status == "off" or released:
             for key, values in list(self.owned.items()):
                 if raw[key] == values[0]:
                     del self.owned[key]
                     if key == bms.COIL and not (
-                        self.bms.enabled
-                        and self.bms.matches(raw)
-                        and self.manual_until <= now
+                        self.bms.enabled and self.bms.matches(raw)
                     ):
                         self.bms.journal = {}
                 elif len(values) == 3 and raw[key] == values[2]:

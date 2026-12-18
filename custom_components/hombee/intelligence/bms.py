@@ -310,7 +310,6 @@ class Changeover:
             or raw[COIL] not in self.unit.owned[COIL][1:]
             or not self.matches(raw)
         ):
-            self.unit.manual_until = sample["now"] + 1800
             raise ValueError("bms_external_selection")
         self.request = self.requested(raw, sample, plan)
         if (
