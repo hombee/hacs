@@ -16,6 +16,7 @@ from custom_components.hombee.catalog_translations import (  # noqa: E402
 )
 from custom_components.hombee.const import PRESET_TO_PROGRAM  # noqa: E402
 from custom_components.hombee.entity import is_writable  # noqa: E402
+from custom_components.hombee.intelligence.plant import RATINGS  # noqa: E402
 from custom_components.hombee.lighting_translations import (  # noqa: E402
     lighting_translations,
 )
@@ -110,13 +111,46 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
             "Pompa ciepła powietrze-woda" if pl else "Air-to-water heat pump"
         ),
     }
+    bms_modes = {
+        "auto": "Automatyczny" if pl else "Automatic",
+        "heat_only": "Tylko grzanie" if pl else "Heating only",
+        "cool_only": "Tylko chłodzenie" if pl else "Cooling only",
+        "off": "Postój pompy" if pl else "Hold pump off",
+    }
+    entities["switch"]["intelligence"] = {"name": "Intelligence"}
+    entities["switch"]["intelligence_use_wet_flow"] = {
+        "name": ("HAI: pomiar wywiewu mokrego" if pl else "HAI wet exhaust flow sensor")
+    }
+    entities["switch"]["intelligence_panel_diagnostics"] = {
+        "name": "HAI: diagnostyka panelu" if pl else "HAI panel diagnostics"
+    }
     entities["select"]["intelligence_coil_type"] = {
-        "name": "Typ chłodnico-nagrzewnicy" if pl else "Reversible coil type",
+        "name": "HAI: typ chłodnico-nagrzewnicy" if pl else "HAI reversible coil type",
         "state": pumps,
+    }
+    entities["select"]["intelligence_bms_coil_mode"] = {
+        "name": "HAI: tryb pompy ciepła" if pl else "HAI pump mode",
+        "state": bms_modes,
+    }
+    entities["select"]["intelligence_air_model"] = {
+        "name": "HAI: model centrali" if pl else "HAI unit model",
+        "state": {
+            "none": "Brak" if pl else "None",
+            **{k.lower().replace("-", "_"): k for k in RATINGS},
+        },
+    }
+    entities["select"]["intelligence_min_gear"] = {
+        "name": "HAI: minimalny bieg wentylatorów" if pl else "HAI minimum fan gear",
+        "state": {
+            "auto": "Automatyczny" if pl else "Automatic",
+            "1": "1",
+            "2": "2",
+            "3": "3",
+        },
     }
     for n in range(1, 5):
         entities["select"][f"intelligence_heater_{n}_type"] = {
-            "name": f"Typ nagrzewnicy {n}" if pl else f"Heater {n} type",
+            "name": f"HAI: typ nagrzewnicy {n}" if pl else f"HAI heater {n} type",
             "state": {
                 **pumps,
                 "resistive": "Nagrzewnica oporowa" if pl else "Resistance heater",
@@ -124,11 +158,98 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
         }
         entities["switch"][f"intelligence_heater_{n}"] = {
             "name": (
-                f"Zezwól Intelligence na regulację nagrzewnicy {n}"
-                if language == "pl"
-                else f"Allow Intelligence to adjust heater {n}"
+                f"HAI: zezwolenie na nagrzewnicę {n}" if pl else f"HAI allow heater {n}"
             )
         }
+    hai_numbers = {
+        "intelligence_comfort_band": (
+            "HAI: pasmo komfortu" if pl else "HAI comfort band"
+        ),
+        "intelligence_co2_target": ("HAI: docelowe CO₂" if pl else "HAI CO₂ target"),
+        "intelligence_nominal_air_flow_m3h": (
+            "HAI: przepływ nominalny" if pl else "HAI nominal airflow"
+        ),
+        "intelligence_minimum_fresh_air_m3h": (
+            "HAI: minimalny dopływ powietrza zewnętrznego"
+            if pl
+            else "HAI minimum outdoor airflow"
+        ),
+        "intelligence_bms_min_run_s": (
+            "HAI: minimalny czas pracy pompy" if pl else "HAI pump minimum run time"
+        ),
+        "intelligence_bms_min_off_s": (
+            "HAI: minimalny czas postoju pompy" if pl else "HAI pump minimum off time"
+        ),
+        "intelligence_bms_changeover_s": (
+            "HAI: czas przełączenia kierunku pompy"
+            if pl
+            else "HAI pump changeover delay"
+        ),
+        "intelligence_bms_cooling_min_outdoor_c": (
+            "HAI: minimalna temperatura zewnętrzna chłodzenia"
+            if pl
+            else "HAI minimum outdoor cooling temperature"
+        ),
+        "intelligence_defrost_supply_target": (
+            "HAI: minimalna temperatura nawiewu w odszranianiu"
+            if pl
+            else "HAI defrost minimum supply temperature"
+        ),
+        "intelligence_defrost_max_kw": (
+            "HAI: maksymalna moc dogrzewania w odszranianiu"
+            if pl
+            else "HAI defrost backup peak power"
+        ),
+        **{
+            f"intelligence_heater_{n}_kw": (
+                f"HAI: moc znamionowa nagrzewnicy {n}"
+                if pl
+                else f"HAI heater {n} rated power"
+            )
+            for n in range(1, 5)
+        },
+    }
+    for key, label in hai_numbers.items():
+        entities["number"][key] = {"name": label}
+    entities.setdefault("text", {})["intelligence_supply_fan_curve"] = {
+        "name": ("HAI: krzywa wentylatora nawiewu" if pl else "HAI supply fan curve")
+    }
+    entities["text"]["intelligence_return_fan_curve"] = {
+        "name": ("HAI: krzywa wentylatora wywiewu" if pl else "HAI return fan curve")
+    }
+    entities["sensor"]["intelligence_status"] = {
+        "name": "HAI: status" if pl else "HAI status",
+        "state": {
+            "off": "Wyłączone" if pl else "Off",
+            "active": "Aktywne" if pl else "Active",
+            "waiting": "Oczekuje" if pl else "Waiting",
+            "hold": "Wstrzymane" if pl else "Hold",
+            "error": "Błąd" if pl else "Error",
+        },
+    }
+    entities["sensor"]["intelligence_bms_phase"] = {
+        "name": "HAI: faza pompy ciepła" if pl else "HAI pump phase",
+        "state": {
+            "disabled": "Wyłączona" if pl else "Disabled",
+            "idle": "Bezczynna" if pl else "Idle",
+            "stopping": "Zatrzymywanie" if pl else "Stopping",
+            "waiting_for_stop": "Oczekiwanie na stop" if pl else "Waiting for stop",
+            "changeover": "Zmiana kierunku" if pl else "Changeover",
+            "waiting_for_season": (
+                "Oczekiwanie na sezon" if pl else "Waiting for season"
+            ),
+            "minimum_off": "Minimalny postój" if pl else "Minimum off",
+            "starting": "Uruchamianie" if pl else "Starting",
+            "running": "Praca" if pl else "Running",
+            "minimum_run": "Minimalna praca" if pl else "Minimum run",
+            "inhibited": "Zablokowana" if pl else "Inhibited",
+            "feedback_mismatch": (
+                "Niezgodność sygnałów" if pl else "Feedback mismatch"
+            ),
+            "restoring": "Przywracanie" if pl else "Restoring",
+            "external": "Zewnętrzna" if pl else "External",
+        },
+    }
     return entities
 
 
@@ -161,53 +282,18 @@ def _with_generated_sections(
     # Lighting owns its translations. Keep the other features' option flows.
     options = updated.setdefault("options", {})
     pl = language == "pl"
-    updated.setdefault("selector", {})["air_outputs"] = {
+    selectors = updated.setdefault("selector", {})
+    selectors.pop("air_outputs", None)
+    selectors["bms_mode"] = {
         "options": {
-            "fans": (
-                "Nawiew i wywiew (prędkość)" if pl else "Supply and return fan speeds"
-            ),
-            "heating_cooling": (
-                "Wodna chłodnico-nagrzewnica"
-                if pl
-                else "Hydronic heating and cooling coil"
-            ),
-            "heat_exchanger": "Odzysk ciepła" if pl else "Heat recovery",
-            "humidifier": "Nawilżacz" if pl else "Humidifier",
-            "mix_damper": (
-                "Mieszanie (więcej = więcej świeżego powietrza)"
-                if pl
-                else "Mixing (higher = more outdoor air)"
-            ),
-            "on_off_damper": (
-                "Przepustnica odcinająca (100% = otwarta)"
-                if pl
-                else "Isolation damper (100% = open)"
-            ),
-            **{
-                f"cooler_{i}": f"Chłodnica {i}" if pl else f"Cooler {i}"
-                for i in range(1, 5)
-            },
-            **{
-                f"heat_pump_{i}": f"Pompa ciepła {i}" if pl else f"Heat pump {i}"
-                for i in range(1, 4)
-            },
-        }
-    }
-    updated["selector"]["bms_mode"] = {
-        "options": {
-            "disabled": "Bez sterowania sezonem" if pl else "Leave season to PLC",
             "auto": "Automatyczny" if pl else "Automatic",
             "heat_only": "Tylko grzanie" if pl else "Heating only",
             "cool_only": "Tylko chłodzenie" if pl else "Cooling only",
             "off": "Postój pompy" if pl else "Hold pump off",
         }
     }
-    options.setdefault("error", {})["missing_coil"] = (
-        "Wybierz typ pompy i bezpośrednie sterowanie chłodnico-nagrzewnicą."
-        if pl
-        else "Select a pump type and direct control of the reversible coil."
-    )
-    options.setdefault("error", {})["invalid_fan_curve"] = (
+    options.setdefault("error", {}).pop("missing_coil", None)
+    options["error"]["invalid_fan_curve"] = (
         "Podaj trzy niemalejące liczby całkowite od 1 do 100 oddzielone przecinkami."
         if pl
         else "Enter three nondecreasing integers from 1 to 100 separated by commas."
@@ -279,13 +365,6 @@ def _with_generated_sections(
                 "Minimalna temperatura zewnętrzna chłodzenia (°C, domyślnie 5)"
                 if pl
                 else "Minimum outdoor temperature for cooling (°C, default 5)"
-            ),
-            "direct_outputs": (
-                "Sterowanie bezpośrednie (tylko po potwierdzeniu pierwszeństwa "
-                "zabezpieczeń PLC i powrotu do automatu przy 101)"
-                if pl
-                else "Direct control (verify PLC interlock priority "
-                "and automatic mode at 101 first)"
             ),
             "air_diffuser_entity": (
                 "Sterowanie nawiewnikiem (%), tylko po weryfikacji zabezpieczeń PLC"

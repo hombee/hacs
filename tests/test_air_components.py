@@ -36,6 +36,11 @@ INPUTS = {
     "heat_exchg_req_final": 1000,
     "en_mix_damp": True,
     "mix_damper_request": 9,
+    "season_source": 1,
+    "unit_season_bms": 1,
+    "auto_season": 0,
+    "unit_season_transition_period_unlock": 0,
+    "outdoor_temperature": 100,
 }
 for _side in ("return_fan", "supply_fan"):
     INPUTS.update(
@@ -155,11 +160,16 @@ async def test_unclean_restart_uses_new_measurements(hass, direct):
 async def test_other_writer_and_alarm(hass, direct):
     client, control = direct
     await _switch(hass, True)
+    # External override on an HAI-controlled channel is re-asserted rather than held.
     client.raw[SUPPLY] = 54
     await _scan(hass, control)
+    assert control.status == "active" and client.raw[SUPPLY] == 100
+    # Unpermitted heater override still trips the safety interlock.
+    client.raw["heater_1_manual_override"] = 50
+    await _scan(hass, control)
     assert control.reason == "service_override"
-    assert client.raw[SUPPLY] == 54 and client.raw[RETURN] == 101
-    client.raw[SUPPLY] = 101
+    assert client.raw["heater_1_manual_override"] == 50 and client.raw[RETURN] == 101
+    client.raw["heater_1_manual_override"] = 101
     await _scan(hass, control)
     await control.run(force=True)
     assert client.raw[COIL] == 80
@@ -244,20 +254,19 @@ async def test_commissioned_outputs_and_season(hass, direct, heat):
     assert all(0 <= v <= 100 for v in result.values())
 
 
-async def test_ui_can_select_and_clear_outputs(hass, direct):
+async def test_ui_can_save_and_clear_air_options(hass, direct):
     client, control = direct
     flow = hass.config_entries.options
     with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
-        for selected in (["fans", "heating_cooling"], []):
+        for curves in (CURVES, {}):
             result = await flow.async_init(control.entry.entry_id)
             assert result["step_id"] == "air"
-            data = {"panel_diagnostics": False}
-            if selected:
-                data.update(CURVES, direct_outputs=selected)
+            data = {"panel_diagnostics": False, **curves}
             saved = await flow.async_configure(result["flow_id"], data)
             await hass.async_block_till_done()
             assert saved["type"] == "create_entry"
-            assert control.entry.options.get("direct_outputs", []) == selected
+            for key in CURVES:
+                assert control.entry.options.get(key) == curves.get(key)
             assert "aux_reg_2_entity" not in control.entry.options
 
 
@@ -405,6 +414,19 @@ async def _commission(hass, direct, source="air_to_air", **options):
         supply_temperature=190,
         supply_air_flow_val_mdb=600,
     )
+    orig_write = client.async_write
+
+    async def write_with_pump(point, value):
+        res = await orig_write(point, value)
+        if point.key == COIL and value == 0:
+            client.raw.update(
+                do_heat_cool_com_dout_val=False,
+                do_heat_cool_heat_dout_val=False,
+                ao_heat_cool_aout_val=0,
+            )
+        return res
+
+    client.async_write = write_with_pump
     await _scan(hass, control)
     return client, control
 
@@ -623,22 +645,19 @@ async def test_options_save_and_clear_backup(hass, direct):
                 assert control.entry.options.get(key) == options.get(key)
 
 
-async def test_local_curves_required_for_fan_pair(hass, direct):
-    client, control = direct
+async def test_local_curves_validated_for_fan_pair(hass, direct):
+    _client, control = direct
     flow = hass.config_entries.options
     result = await flow.async_init(control.entry.entry_id)
     data = {
         "panel_diagnostics": False,
-        "direct_outputs": ["fans"],
         "supply_fan_curve": "75,30,101",
     }
     saved = await flow.async_configure(result["flow_id"], data)
-    assert saved["errors"] == dict.fromkeys(CURVES, "invalid_fan_curve")
-    hass.config_entries.async_update_entry(
-        control.entry, options={"direct_outputs": ["fans"]}
-    )
+    assert saved["errors"] == {"supply_fan_curve": "invalid_fan_curve"}
+    hass.config_entries.async_update_entry(control.entry, options={})
     await _switch(hass, True)
-    assert control.reason == "fan_curves_missing" and not client.writes
+    assert control.status == "active" and SUPPLY not in control.owned
 
 
 async def test_control_without_native_pid_demand(hass, direct):
@@ -684,10 +703,10 @@ async def test_mixed_legacy_journal_only_releases_confirmed_outputs(hass, direct
     with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
         assert await hass.config_entries.async_reload(control.entry.entry_id)
         await hass.async_block_till_done()
-    assert client.writes == [(COIL, 101)]
+    assert client.writes == [(COIL, 101), (RETURN, 88)]
     assert (
         client.raw[SUPPLY] == 42
-        and client.raw[RETURN] == 73
+        and client.raw[RETURN] == 88
         and client.raw[preset] == 238
     )
 

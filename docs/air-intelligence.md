@@ -3,11 +3,16 @@
 ## Setup and control
 
 In Home Assistant, open **Settings → Devices & services → Hombee → Devices**.
-Choose the Air unit and turn on **Hombee Air Intelligence** under Configuration.
+Choose the Air unit and turn on **Hombee Air Intelligence** under Controls.
 Each unit starts with the switch off. The switch controls both local supervision
-and analytics. It does not start a stopped unit. The switch stays on during
-a temporary hold. Inspect its `control_status`, `reason`, `last_decision`,
-`restore_pending` and `analytics` attributes to see why.
+and analytics, and takes full control over all installed components immediately.
+While Intelligence is enabled, all direct PLC register writes through Home
+Assistant (entities, services, and controller clock sync) are blocked; HAI
+configuration entities under **Configuration** remain editable both while
+Intelligence is on and off. It does not start a stopped unit. The switch stays
+on during a temporary hold. Inspect its `control_status`, `reason`,
+`last_decision`, `restore_pending` and `analytics` attributes (or the
+diagnostic **HAI status** and **HAI pump phase** sensors) to see why.
 
 Intelligence checks running status, fan operation, direction and interlocks.
 It can run during a schedule when the unit reports normal operation. It
@@ -28,10 +33,8 @@ the latest `revision` as `expectedRevision` and a new `idempotencyKey`.
 Choose one of the following edits.
 
 * Set fields in `options` or remove overrides by name in `resetOptions`.
-  Unmentioned fields survive the integration reload. A supplied
-  `direct_outputs` list replaces the entire selection. Both fan curves
-  must be present when selecting fans. Map AUX and diffuser inputs only
-  after commissioning their physical functions.
+  Unmentioned fields survive the update. Both fan curves must be valid when set.
+  Map AUX and diffuser inputs only after commissioning their physical functions.
 * Set one field in `control`. Stage local objectives while disabled, then
   enable separately. The profile `auto` follows the unit program.
   Classify each heater before granting permission in a separate request.
@@ -49,13 +52,13 @@ selection apply in both modes.
 
 ## Direct outputs
 
-Select installed groups under **Configure → Direct control**. Intelligence
-writes whole percentages (0–100) to manual overrides HR400–427 and
-101 to release them. Optional BMS pump control additionally manages
-HR100 and HR110. The HA switch reports the actual owned channels in
-`direct_outputs`. An empty configuration holds with `no_direct_outputs`.
-`waiting` indicates a configured controller with no active output. The
-planner runs every five minutes. Output demands are updated on the live
+When enabled, Intelligence automatically takes full control over all installed
+component groups (fans when curves are configured, reversible coil, heat
+exchanger, humidifier, mixing damper, isolation damper, coolers, and heat pumps)
+and journals each channel's pre-HAI value before writing whole percentages
+(0–100) to HR400–427. When Intelligence is turned off, every channel it
+controlled is restored to its pre-HAI value (typically 101 for automatic mode).
+The planner runs every five minutes. Output demands are updated on the live
 scan, normally every ten seconds.
 
 With the switch on, the climate entity edits local targets stored per Air
@@ -193,24 +196,25 @@ infiltration. The normal alarm and handback rules remain in force.
 
 ### Pump start, stop and BMS season
 
-The default `disabled` policy keeps the existing HR425 modulation in the
-PLC's running direction. To authorize starts, select the reversible coil
-(`heating_cooling`) and its heat pump type (`intelligence_coil_type`).
-Verify that the unit-wide season may change, that HR100 = 1 selects BMS,
-that HR110 = 1 means winter and that DI50 confirms it. Both automatic
-season selection and transition mode must already be off. Confirm NO4
-is run, NO7 is heat and NO8 is cool, including physical mutual exclusion
-and stop on zero. Do not enable this on a different wiring scheme.
-Software can verify reported contacts at scan time only.
+When the reversible coil has a heat pump type (`intelligence_coil_type`),
+Intelligence automatically takes full BMS season and pump control (`bms_coil_mode`
+defaults to `auto`). Conflicting PLC season settings (`auto_season`,
+`unit_season_transition_period_unlock`, `season_source`, `unit_season_bms`)
+are journaled and overridden immediately once the coil is safely stopped, and
+restored to their pre-HAI values when Intelligence is turned off. Hardware
+interlocks remain enforced: the coil is always brought to neutral before
+changing season, and minimum run, off, changeover, and outdoor temperature
+limits are respected. Confirm NO4 is run, NO7 is heat and NO8 is cool,
+including physical mutual exclusion and stop on zero. Do not enable this on a
+different wiring scheme. Software can verify reported contacts at scan time only.
 
-Use **Configure** or read `get_hombee_air_configuration` and send
-`update_hombee_air_configuration` with the current revision. Preserve
-existing groups if replacing `direct_outputs`. A policy-only patch can
-change the running controller without releasing the coil.
+Use the **HAI** entities under **Configuration**, **Configure**, or
+`get_hombee_air_configuration` / `update_hombee_air_configuration` with the
+current revision. Policy changes apply live without releasing the coil.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `bms_coil_mode` | `auto`, `heat_only`, `cool_only`, `off` (hold zero under HAI), `disabled` (PLC direction) | `disabled` |
+| `bms_coil_mode` | `auto`, `heat_only`, `cool_only`, `off` (hold zero under HAI) | `auto` |
 | `bms_min_run_s` | Minimum normal run, 60 to 3600 seconds | 300 |
 | `bms_min_off_s` | Minimum confirmed stop before starting, 180 to 3600 seconds | 300 |
 | `bms_changeover_s` | Confirmed stop before changing direction, 30 to 3600 seconds | 300 |
@@ -347,15 +351,17 @@ lag, scan time and limited capacity can allow brief dips below target.
 
 ## Manual intervention and restart
 
-Manual HA register writes execute under the controller lock without pausing
-supervision. Editing the local climate targets replans immediately. Changing
-PLC program targets alone has no effect on the local objectives. On release the
-integration writes 101 only if the channel still matches a command it owns.
-Someone else's override wins. Failed releases remain pending for retry on
-reconnection. During loss of HA power or Modbus, the PLC can retain the
-last output demands until communication returns. Normal shutdown and
-entry unload attempt release. The switch setting, targets, model and
-pending output journal survive restart. After an HA restart or controller
+While Intelligence is enabled, all direct PLC register writes through Home
+Assistant (entities, services, and controller clock sync) are blocked and never
+sent to the controller. HAI configuration entities remain editable both while
+Intelligence is on and off, and editing local climate targets replans
+immediately. Changing PLC program targets while HAI is off has no effect on
+the local objectives. When Intelligence is turned off, every output and BMS
+season register it took over is restored to its pre-HAI value. Failed releases
+remain pending for retry on reconnection. During loss of HA power or Modbus,
+the PLC can retain the last output demands until communication returns. Normal
+shutdown and entry unload attempt release. The switch setting, targets, model
+and pending output journal survive restart. After an HA restart or controller
 reconnect, Intelligence checks the running state and live overrides, then
 recomputes demand from current readings. No separate watchdog is used.
 

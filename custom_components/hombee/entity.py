@@ -16,11 +16,14 @@ from .modbus_client import HombeeAirModbusError
 from .registers import (
     TIER_ADVANCED_WRITABLE,
     TIER_READ_ONLY,
-    TIER_SERVICE_WRITABLE,
     HombeeAirRegister,
 )
 
-_DIAGNOSTIC_SECTIONS = ("alarms", "advanced_diagnostics")
+_DIAGNOSTIC_SECTIONS = ("alarms", "advanced_diagnostics", "fan_setup")
+_PRIMARY_CONTROLS = frozenset({"program_mode", "bms_unit_enable"})
+_PRIMARY_SENSORS = frozenset(
+    {"ao_heat_cool_aout_val", "heat_exchg_req_final", "unit_cool_heat_mode"}
+)
 
 
 def device_info(slug: str, title: str) -> DeviceInfo:
@@ -30,6 +33,7 @@ def device_info(slug: str, title: str) -> DeviceInfo:
         name=title,
         manufacturer=MANUFACTURER,
         model=MODEL,
+        serial_number=slug,
     )
 
 
@@ -83,6 +87,11 @@ class HombeeAirRegisterEntity(CoordinatorEntity[HombeeAirCoordinator]):
 
     async def async_write_raw(self, raw_value: int | bool) -> None:
         """Optimistically applies and queues a write for this point."""
+        if self._runtime.plc_writes_blocked:
+            raise HomeAssistantError(
+                "Cannot write controller parameters while "
+                "Hombee Air Intelligence is enabled"
+            )
         self._optimistic_raw = raw_value
         self._optimistic_deadline = monotonic() + OPTIMISTIC_HOLD_SECONDS
         self.async_write_ha_state()
@@ -118,15 +127,13 @@ class HombeeAirRegisterEntity(CoordinatorEntity[HombeeAirCoordinator]):
 
 
 def _entity_category(register: HombeeAirRegister) -> EntityCategory | None:
-    if register.access_tier in (
-        TIER_SERVICE_WRITABLE,
-        TIER_ADVANCED_WRITABLE,
-    ):
+    if is_writable(register):
+        if register.key in _PRIMARY_CONTROLS:
+            return None
         return EntityCategory.CONFIG
-    if (
-        register.access_tier == TIER_READ_ONLY
-        and register.section in _DIAGNOSTIC_SECTIONS
-    ):
+    if register.key in _PRIMARY_SENSORS:
+        return None
+    if register.section in _DIAGNOSTIC_SECTIONS:
         return EntityCategory.DIAGNOSTIC
     return None
 

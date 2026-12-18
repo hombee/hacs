@@ -1,7 +1,6 @@
 """Exercise the actual HA writer against a reversible, interlocked PLC model."""
 
 from itertools import product
-from unittest.mock import patch
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
@@ -22,7 +21,6 @@ from custom_components.hombee.intelligence.bms import (
 __all__ = ["hass_config_dir", "unit"]
 
 OPTIONS = {
-    "direct_outputs": ["heating_cooling"],
     "bms_coil_mode": "auto",
     "bms_min_off_s": 180,
     "bms_min_run_s": 60,
@@ -54,7 +52,7 @@ async def pump(hass, unit, monkeypatch):
 
     def send(point, value):
         key = point.key
-        assert key in (COIL, SEASON, SOURCE)
+        assert key in (COIL, SEASON, SOURCE, bms.AUTO_SEASON, bms.TRANSITION)
         if key != COIL:
             assert bms.neutral(raw)
         elif 0 < value < 101:
@@ -66,7 +64,7 @@ async def pump(hass, unit, monkeypatch):
             raw[HEAT] = bool(value and raw[WINTER])
             raw[COOL] = bool(value and not raw[WINTER])
             raw[OUTPUT] = 10 * value
-        if key != COIL:
+        if key in (SEASON, SOURCE):
             raw[WINTER] = bool(raw[SEASON]) if raw[SOURCE] == 1 else True
         assert not (raw[HEAT] and raw[COOL])
         return result
@@ -119,9 +117,7 @@ async def test_changeover_and_restore(hass, pump):
     assert not control.owned and not control.bms.journal
 
 
-@pytest.mark.parametrize(
-    "point", [START, HEAT, COOL, OUTPUT, bms.AUTO_SEASON, bms.TRANSITION]
-)
+@pytest.mark.parametrize("point", [START, HEAT, COOL, OUTPUT])
 async def test_stuck_signal_blocks_selection(pump, point):
     client, control, scan = pump
     client.raw[point] = 1
@@ -131,6 +127,30 @@ async def test_stuck_signal_blocks_selection(pump, point):
     client.raw[point] = 0
     await scan()
     assert control.bms.phase == "changeover"
+
+
+async def test_conflicting_plc_season_flags_are_overridden_and_restored(hass, pump):
+    client, _control, scan = pump
+    await _switch(hass, False)
+    client.raw[bms.AUTO_SEASON] = 1
+    client.raw[bms.TRANSITION] = 1
+    client.raw[SOURCE] = 3
+    client.writes.clear()
+    await _switch(hass, True)
+    assert client.raw[COIL] == 0
+    await scan()
+    assert client.raw[bms.AUTO_SEASON] == 0
+    await scan()
+    assert client.raw[bms.TRANSITION] == 0
+    await scan(30)
+    assert client.raw[SOURCE] == 1
+    await scan(180)
+    assert bms.running(client.raw, True)
+    await _switch(hass, False)
+    assert client.raw[SOURCE] == 3
+    assert client.raw[bms.AUTO_SEASON] == 1
+    assert client.raw[bms.TRANSITION] == 1
+    assert client.raw[COIL] == 101
 
 
 async def test_wrong_direction_stops_and_never_switches(pump):
@@ -153,14 +173,13 @@ async def test_cold_weather_prevents_cooling(hass, pump):
     await scan()
     await scan(3600)
     assert control.bms.request == "off"
-    assert client.writes == [(COIL, 0)]
+    assert client.raw[COIL] == 0 and not client.raw[COOL]
+    assert client.raw[SOURCE] == 1
 
 
 async def test_bms_admin_options(hass, unit, hass_ws_client):
-    client, control = unit
+    _client, control = unit
     ws = await hass_ws_client(hass)
-    before = (await _air_read(ws))["result"]["units"][0]
-    assert not (await _air_update(ws, 2, before, options=OPTIONS))["success"]
     control.heater_types[defrost.COIL] = "air_to_water"
     await control.save()
     before = (await _air_read(ws, 3))["result"]["units"][0]
@@ -168,6 +187,7 @@ async def test_bms_admin_options(hass, unit, hass_ws_client):
         [
             {"bms_min_off_s": 179},
             {"bms_min_run_s": True},
+            {"bms_coil_mode": "disabled"},
             {"bms_coil_mode": "both"},
             {"direct_outputs": []},
             {"bms_changeover_s": 1.5},
@@ -178,11 +198,10 @@ async def test_bms_admin_options(hass, unit, hass_ws_client):
         assert not (await _air_update(ws, n, before, options={**OPTIONS, **change}))[
             "success"
         ]
-    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
-        result = await _air_update(ws, 10, before, options=OPTIONS)
-        assert result["success"], result
-        after = result["result"]["units"][0]
-        assert after["options"] == OPTIONS and after["bms"]["requestedMode"] == "off"
+    result = await _air_update(ws, 12, before, options=OPTIONS)
+    assert result["success"], result
+    after = result["result"]["units"][0]
+    assert after["options"] == OPTIONS and after["bms"]["requestedMode"] == "off"
 
 
 async def test_sensor_jump_hands_back_in_neutral_order(hass, pump):
@@ -212,7 +231,10 @@ async def test_mcp_off_is_not_factory_release(hass, pump, hass_ws_client):
     current = (await _air_read(ws, 3))["result"]["units"][0]
     result = await _air_update(ws, 4, current, resetOptions=["bms_coil_mode"])
     assert result["success"], result
-    assert client.writes[-2:] == [(SOURCE, 3), (COIL, 101)]
+    assert "bms_coil_mode" not in result["result"]["units"][0]["options"]
+    assert COIL in control.owned and client.raw[SOURCE] == 1
+    await scan(180)
+    assert bms.running(client.raw, True)
 
 
 async def test_restart_requalifies_off_time_and_keeps_original_source(pump):
@@ -245,13 +267,19 @@ async def test_handback_waits_for_stuck_contact_and_retries(pump):
     assert not control.owned and client.raw[SOURCE] == 3 and client.raw[COIL] == 101
 
 
-async def test_external_source_change_is_respected(pump):
-    client, control, scan = pump
+async def test_external_source_change_is_overridden_safely(hass, pump):
+    client, _control, scan = pump
     await heating(pump)
     client.raw[SOURCE] = 4
     await scan()
-    assert client.raw[SOURCE] == 4 and client.raw[COIL] == 101
-    assert control.status == "error" and "manual_until" not in control.attributes
+    assert bms.neutral(client.raw)
+    await scan()
+    await scan(30)
+    assert client.raw[SOURCE] == 1
+    await scan(180)
+    assert bms.running(client.raw, True)
+    await _switch(hass, False)
+    assert client.raw[SOURCE] == 3 and client.raw[COIL] == 101
 
 
 @pytest.mark.parametrize("winter", [False, True])

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -16,9 +18,31 @@ from .catalog_translations import OPTION_STATE_KEYS
 from .const import DOMAIN, LIGHTING_UPDATED
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .entity import HombeeAirRegisterEntity, device_info, is_writable
-from .intelligence.defrost import TYPE_OPTIONS
+from .intelligence.defrost import COIL, TYPE_OPTIONS
+from .intelligence.options import BMS_MODES, bms_policy
+from .intelligence.plant import RATINGS
 from .managed_lighting import ManagedLightingManager
 from .registers import REGISTERS, HombeeAirRegister
+
+
+@dataclass(frozen=True, slots=True)
+class _HaiSelectSpec:
+    option_key: str
+    options: tuple[str, ...]
+    default: str
+    icon: str
+
+
+_AIR_MODEL_BY_KEY = {k.lower().replace("-", "_"): k for k in RATINGS}
+_AIR_MODEL_TO_KEY = {v: k for k, v in _AIR_MODEL_BY_KEY.items()}
+
+_HAI_OPTION_SELECTS: tuple[_HaiSelectSpec, ...] = (
+    _HaiSelectSpec(
+        "bms_coil_mode", tuple(BMS_MODES), "auto", "mdi:sun-snowflake-variant"
+    ),
+    _HaiSelectSpec("air_model", ("none", *_AIR_MODEL_BY_KEY), "none", "mdi:hvac"),
+    _HaiSelectSpec("min_gear", ("auto", "1", "2", "3"), "auto", "mdi:fan-speed-1"),
+)
 
 
 async def async_setup_entry(
@@ -53,6 +77,9 @@ async def async_setup_entry(
         return
     async_add_entities(AirHeaterType(runtime, entry.title, key) for key in TYPE_OPTIONS)
     async_add_entities(
+        AirOptionSelect(runtime, entry.title, spec) for spec in _HAI_OPTION_SELECTS
+    )
+    async_add_entities(
         HombeeAirSelect(runtime, register, entry.title)
         for register in REGISTERS
         if is_writable(register) and not register.is_binary and register.options
@@ -65,11 +92,11 @@ class AirHeaterType(SelectEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:heat-pump"
 
     def __init__(self, runtime, title, key):
         self.control = runtime.intelligence
         self.key = key
+        self._attr_icon = "mdi:heat-pump" if key == COIL else "mdi:radiator"
         self._attr_device_info = device_info(runtime.slug, title)
         self._attr_translation_key = key
         self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_{key}"
@@ -88,6 +115,55 @@ class AirHeaterType(SelectEntity):
 
     async def async_select_option(self, option):
         await self.control.async_set_heater_type(self.key, option)
+
+
+class AirOptionSelect(SelectEntity):
+    """Enumerated HAI configuration option editable whether HAI is on or off."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, runtime, title: str, spec: _HaiSelectSpec) -> None:
+        self.control = runtime.intelligence
+        self._option_key = spec.option_key
+        self._default = spec.default
+        self._attr_options = list(spec.options)
+        self._attr_icon = spec.icon
+        self._attr_device_info = device_info(runtime.slug, title)
+        self._attr_translation_key = f"intelligence_{spec.option_key}"
+        self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_intelligence_{spec.option_key}"
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self.control.signal, self.async_write_ha_state
+            )
+        )
+
+    @property
+    def current_option(self) -> str:
+        opts = self.control.entry.options
+        if self._option_key == "bms_coil_mode":
+            return bms_policy(opts)
+        value = opts.get(self._option_key)
+        if value is None:
+            return self._default
+        if self._option_key == "air_model":
+            return _AIR_MODEL_TO_KEY.get(str(value), self._default)
+        text = str(value)
+        return text if text in self._attr_options else self._default
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in self._attr_options:
+            raise HomeAssistantError(f"Unknown option for {self._option_key}: {option}")
+        if self._option_key == "air_model":
+            value = None if option == "none" else _AIR_MODEL_BY_KEY[option]
+        elif self._option_key == "min_gear":
+            value = None if option == "auto" else int(option)
+        else:
+            value = option
+        await self.control.async_set_option(self._option_key, value)
 
 
 class HombeeAirSelect(HombeeAirRegisterEntity, SelectEntity):

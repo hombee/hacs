@@ -200,11 +200,7 @@ def make_sample(
         "wet_flow_m3h": (
             read("return_air_flow_val_mdb") if options.get("use_wet_flow") else None
         ),
-        "coil_type": (
-            coil_type
-            if "heating_cooling" in options.get("direct_outputs", ())
-            else None
-        ),
+        "coil_type": coil_type,
         "coil_percent": read("ao_heat_cool_aout_val"),
         "duct_min": read(f"{season}_min_duct_temperature"),
         "duct_max": read(f"{season}_max_duct_temperature"),

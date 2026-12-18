@@ -69,6 +69,8 @@ async def async_stop_controller_time_sync(runtime: HombeeAirRuntime) -> None:
 def _async_schedule_controller_time_sync(
     hass: HomeAssistant, runtime: HombeeAirRuntime
 ) -> None:
+    if runtime.plc_writes_blocked:
+        return
     task = runtime.controller_time_sync_task
     if task is not None and not task.done():
         return
@@ -84,8 +86,12 @@ def _async_schedule_controller_time_sync(
 
 async def _async_sync_controller_time(runtime: HombeeAirRuntime) -> None:
     try:
+        if runtime.plc_writes_blocked:
+            return
         now = dt_util.now()
         for key, raw_value in _clock_payload(now):
+            if runtime.plc_writes_blocked:
+                return
             await runtime.async_write(REGISTERS_BY_KEY[key], raw_value)
     except HombeeAirModbusError as error:
         _LOGGER.warning("Failed to synchronize Hombee Air controller time: %s", error)

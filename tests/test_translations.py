@@ -50,19 +50,34 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     polish = _load_translation(COMPONENT_PATH / "translations/pl.json")
 
     permissions = {f"intelligence_heater_{n}" for n in range(1, 5)}
+    hai_entities = (
+        1  # switch.intelligence
+        + 2  # option switches
+        + len(permissions)
+        + 5  # coil + heater types
+        + 3  # option selects
+        + 14  # option numbers
+        + 2  # option texts
+        + 2  # diagnostic sensors
+    )
     expected = (
         len(REGISTERS)
         + len(PANEL_SENSORS)
         + len(PANEL_FLAGS)
-        + 4
-        + len(permissions)
-        + 5
+        + 4  # climate + 3 lighting entities
+        + hai_entities
     )
     for translation in (strings, english, polish):
         assert _entity_count(translation) == expected
         selects = translation["entity"]["select"]
         pumps = {"unconfigured", "air_to_air", "air_to_water"}
         assert set(selects["intelligence_coil_type"]["state"]) == pumps
+        assert set(selects["intelligence_bms_coil_mode"]["state"]) == {
+            "auto",
+            "heat_only",
+            "cool_only",
+            "off",
+        }
         for key in permissions:
             assert set(selects[key + "_type"]["state"]) == pumps | {"resistive"}
         switches = translation["entity"]["switch"]
@@ -70,9 +85,9 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
         for key in permissions:
             n = key[-1]
             assert switches[key]["name"] == (
-                f"Zezwól Intelligence na regulację nagrzewnicy {n}"
+                f"HAI: zezwolenie na nagrzewnicę {n}"
                 if translation is polish
-                else f"Allow Intelligence to adjust heater {n}"
+                else f"HAI allow heater {n}"
             )
         for platform, points in (
             ("sensor", PANEL_SENSORS),
@@ -143,6 +158,15 @@ def test_air_climate_preset_attributes_have_labels_and_icons() -> None:
     assert preset_icons.keys() == PRESET_TO_PROGRAM.keys()
     assert all(icon.startswith("mdi:") for icon in preset_icons.values())
     assert len(set(preset_icons.values())) == len(preset_icons)
+    # Every Hombee Air register and panel entity has a valid mdi icon.
+    for register in REGISTERS:
+        plat = _platform(register)
+        assert icons["entity"][plat][register.key]["default"].startswith("mdi:")
+    for platform, points in (("sensor", PANEL_SENSORS), ("binary_sensor", PANEL_FLAGS)):
+        for point in points:
+            assert icons["entity"][platform][f"panel_{point.key}"][
+                "default"
+            ].startswith("mdi:")
 
 
 def _air_climate_preset_attributes(entity: dict[str, Any]) -> dict[str, str]:

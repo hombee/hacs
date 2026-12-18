@@ -1,4 +1,4 @@
-"""Air configuration shared by the HA options flow and the local admin API."""
+"""Air configuration shared by the HA options flow, config entities, and admin API."""
 
 import voluptuous as vol
 from homeassistant.helpers import selector
@@ -6,10 +6,10 @@ from homeassistant.helpers import selector
 from ..const import CONF_PANEL_DIAGNOSTICS
 from .components import GROUPS, MAPPED
 from .plant import RATINGS
-from .ventilation import fan_curve
+from .ventilation import BASE_FLOW, fan_curve
 
 BMS_TIMERS = {"bms_min_run_s": 60, "bms_min_off_s": 180, "bms_changeover_s": 30}
-BMS_MODES = ["disabled", "auto", "heat_only", "cool_only", "off"]
+BMS_MODES = ["auto", "heat_only", "cool_only", "off"]
 CURVES = ("supply_fan_curve", "return_fan_curve")
 SENSORS = (
     "power_entity",
@@ -33,6 +33,7 @@ BACKUP = {
     "defrost_max_kw": (0, 100),
     **{f"heater_{n}_kw": (0, 100) for n in range(1, 5)},
 }
+ALL_GROUPS = tuple(GROUPS)
 
 
 def sensor_domain(key):
@@ -41,15 +42,25 @@ def sensor_domain(key):
     return "sensor"
 
 
+def selected_outputs(_options=None):
+    """HAI always takes full control over all installed component groups."""
+    return ALL_GROUPS
+
+
+def bms_policy(options):
+    mode = options.get("bms_coil_mode")
+    return mode if mode in BMS_MODES else "auto"
+
+
 def bms_enabled(options):
-    return options.get("bms_coil_mode") in BMS_MODES[1:]
+    return bms_policy(options) in BMS_MODES
 
 
 def curve_errors(options):
-    if "fans" not in options.get("direct_outputs", ()):
-        return {}
     return {
-        key: "invalid_fan_curve" for key in CURVES if not fan_curve(options.get(key))
+        key: "invalid_fan_curve"
+        for key in CURVES
+        if options.get(key) and not fan_curve(options.get(key))
     }
 
 
@@ -77,7 +88,9 @@ def option_schema(options):
         vol.Optional("minimum_fresh_air_m3h"): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)
         ),
-        vol.Optional("bms_coil_mode"): selector.SelectSelector(
+        vol.Optional(
+            "bms_coil_mode", default=bms_policy(options)
+        ): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=BMS_MODES,
                 translation_key="bms_mode",
@@ -90,14 +103,6 @@ def option_schema(options):
         },
         vol.Optional("bms_cooling_min_outdoor_c"): vol.All(
             vol.Coerce(float), vol.Range(min=-25, max=35)
-        ),
-        vol.Optional("direct_outputs"): selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=list(GROUPS),
-                multiple=True,
-                translation_key="air_outputs",
-                mode=selector.SelectSelectorMode.DROPDOWN,
-            )
         ),
         **{vol.Optional(key): str for key in CURVES},
         vol.Optional("min_gear"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
@@ -114,3 +119,15 @@ def option_schema(options):
 
 
 OPTION_KEYS = frozenset(str(key) for key in option_schema({}).schema)
+DEFAULT_OPTIONS = {
+    "comfort_band": 0.5,
+    "co2_target": 900,
+    "minimum_fresh_air_m3h": BASE_FLOW,
+    "bms_coil_mode": "auto",
+    "bms_min_run_s": 300,
+    "bms_min_off_s": 300,
+    "bms_changeover_s": 300,
+    "bms_cooling_min_outdoor_c": 5.0,
+    "defrost_max_kw": 0.0,
+    **{f"heater_{n}_kw": 0.0 for n in range(1, 5)},
+}

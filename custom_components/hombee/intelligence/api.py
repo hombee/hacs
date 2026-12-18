@@ -7,6 +7,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError
 
+from ..const import CONF_PANEL_DIAGNOSTICS
 from . import defrost
 from .inputs import TARGET_LIMITS
 from .options import (
@@ -14,7 +15,6 @@ from .options import (
     CURVES,
     OPTION_KEYS,
     SENSORS,
-    bms_enabled,
     curve_errors,
     option_schema,
     sensor_domain,
@@ -90,7 +90,6 @@ def _validate_patch(options):
             *CURVES,
             "air_model",
             "bms_coil_mode",
-            "direct_outputs",
             "panel_diagnostics",
             "use_wet_flow",
         ) and type(value) not in (int, float):
@@ -103,18 +102,12 @@ def _patch(current, patch, reset):
         raise vol.Invalid("Empty patch or unknown Air option")
     if len(keys) != len(reset) or keys.intersection(patch):
         raise vol.Invalid("Conflicting Air options")
-    if "direct_outputs" in patch and (
-        not isinstance(patch["direct_outputs"], list)
-        or not all(isinstance(item, str) for item in patch["direct_outputs"])
-    ):
-        raise vol.Invalid("Direct outputs must be a list of group names")
     _validate_patch(patch)
     merged = {k: v for k, v in current.items() if k in OPTION_KEYS and k not in keys}
     merged.update(patch)
     parsed = option_schema({})(merged)
-    outputs = parsed.get("direct_outputs", [])
-    if len(set(outputs)) != len(outputs) or curve_errors(parsed):
-        raise vol.Invalid("Select unique outputs and supply both curves for fans")
+    if curve_errors(parsed):
+        raise vol.Invalid("Supply valid comma-separated three-speed fan curves")
     # Keep explicit options distinct from defaults, and preserve unrelated entry data.
     return {
         **{k: v for k, v in current.items() if k not in keys},
@@ -155,20 +148,16 @@ async def _apply(hass, unit, msg, user_id):
         options = _patch(
             entry.options, msg.get("options", {}), msg.get("resetOptions", [])
         )
-        if bms_enabled(options) and (
-            "heating_cooling" not in options.get("direct_outputs", ())
-            or unit.heater_types.get(defrost.COIL) not in defrost.PUMPS
-        ):
-            raise vol.Invalid(
-                "Select a reversible heat pump and direct coil control first"
-            )
         keys = set(msg.get("options", {})) | set(msg.get("resetOptions", []))
         if not hass.config_entries.async_update_entry(entry, options=options):
             return unit
-        if all(key.startswith("bms_") for key in keys):
-            # A reload would hand HR425 to the PLC between two policies.
+        if CONF_PANEL_DIAGNOSTICS not in keys:
+            # Update live without handing HR425 back to the PLC.
             if unit.enabled:
+                unit.next_cycle = 0
                 await unit._process(True)
+                unit.notify()
+            else:
                 unit.notify()
             return unit
     if await hass.config_entries.async_reload(entry.entry_id):

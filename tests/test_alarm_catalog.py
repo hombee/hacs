@@ -68,8 +68,8 @@ def test_new_plc_alarm_names_are_mapped() -> None:
     }
 
     assert alarms_by_code[151].address == 250
-    assert alarms_by_code[151].name == "Additional sensor 3 alarm (A151)"
+    assert alarms_by_code[151].name == "Additional sensor 3 fault (A151)"
     assert alarms_by_code[152].address == 251
-    assert alarms_by_code[152].name == "Heat pump 1 alarm (A152)"
+    assert alarms_by_code[152].name == "Heat pump 1 fault (A152)"
     assert alarms_by_code[284].address == 383
     assert alarms_by_code[284].name == "UV lamp fault (A284)"

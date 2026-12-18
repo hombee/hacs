@@ -85,9 +85,7 @@ PERMITS = (
 
 
 def configured(options):
-    return bool(options.get("direct_outputs")) or any(
-        options.get(name + "_entity") for name in MAPPED
-    )
+    return True
 
 
 def permitted(raw, heaters):
@@ -238,11 +236,7 @@ def targets(
     """Omission means release an owned output to its native regulator."""
     if not permitted(raw, heaters | resistive):
         return {}
-    selected = {
-        name
-        for group in options.get("direct_outputs", ())
-        for name in GROUPS.get(group, ())
-    }
+    selected = {name for names in GROUPS.values() for name in names}
     selected.update(f"heater_{i}" for i in heaters)
     error = plan["temperature"] - sample["temperature"]
     fans = fan_commands(raw, plan["fan_gear"], options)
