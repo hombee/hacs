@@ -33,11 +33,14 @@ class _HaiSelectSpec:
     icon: str
 
 
+_AIR_MODEL_BY_KEY = {k.lower().replace("-", "_"): k for k in RATINGS}
+_AIR_MODEL_TO_KEY = {v: k for k, v in _AIR_MODEL_BY_KEY.items()}
+
 _HAI_OPTION_SELECTS: tuple[_HaiSelectSpec, ...] = (
     _HaiSelectSpec(
         "bms_coil_mode", tuple(BMS_MODES), "auto", "mdi:sun-snowflake-variant"
     ),
-    _HaiSelectSpec("air_model", ("none", *RATINGS), "none", "mdi:hvac"),
+    _HaiSelectSpec("air_model", ("none", *_AIR_MODEL_BY_KEY), "none", "mdi:hvac"),
     _HaiSelectSpec("min_gear", ("auto", "1", "2", "3"), "auto", "mdi:fan-speed-1"),
 )
 
@@ -146,6 +149,8 @@ class AirOptionSelect(SelectEntity):
         value = opts.get(self._option_key)
         if value is None:
             return self._default
+        if self._option_key == "air_model":
+            return _AIR_MODEL_TO_KEY.get(str(value), self._default)
         text = str(value)
         return text if text in self._attr_options else self._default
 
@@ -153,7 +158,7 @@ class AirOptionSelect(SelectEntity):
         if option not in self._attr_options:
             raise HomeAssistantError(f"Unknown option for {self._option_key}: {option}")
         if self._option_key == "air_model":
-            value = None if option == "none" else option
+            value = None if option == "none" else _AIR_MODEL_BY_KEY[option]
         elif self._option_key == "min_gear":
             value = None if option == "auto" else int(option)
         else:

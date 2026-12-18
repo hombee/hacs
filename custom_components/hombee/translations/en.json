@@ -1604,14 +1604,14 @@
         "name": "HAI unit model",
         "state": {
           "none": "None",
-          "LV2200-water": "LV2200-water",
-          "LV2200-DX": "LV2200-DX",
-          "L2700-DX": "L2700-DX",
-          "LV3600-DX": "LV3600-DX",
-          "LS1250": "LS1250",
-          "LS2200": "LS2200",
-          "LS3300": "LS3300",
-          "LS4850": "LS4850"
+          "lv2200_water": "LV2200-water",
+          "lv2200_dx": "LV2200-DX",
+          "l2700_dx": "L2700-DX",
+          "lv3600_dx": "LV3600-DX",
+          "ls1250": "LS1250",
+          "ls2200": "LS2200",
+          "ls3300": "LS3300",
+          "ls4850": "LS4850"
         }
       },
       "intelligence_min_gear": {

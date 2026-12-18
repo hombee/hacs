@@ -134,7 +134,10 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
     }
     entities["select"]["intelligence_air_model"] = {
         "name": "HAI: model centrali" if pl else "HAI unit model",
-        "state": {"none": "Brak" if pl else "None", **{k: k for k in RATINGS}},
+        "state": {
+            "none": "Brak" if pl else "None",
+            **{k.lower().replace("-", "_"): k for k in RATINGS},
+        },
     }
     entities["select"]["intelligence_min_gear"] = {
         "name": "HAI: minimalny bieg wentylatorów" if pl else "HAI minimum fan gear",
