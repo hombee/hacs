@@ -1,3 +1,9 @@
+## [2.25.1](https://github.com/hombee/hacs/compare/v2.25.0...v2.25.1) (2026-12-18)
+
+### Bug Fixes
+
+* **air:** remove manual_until pause from Air Intelligence ([234b5d7](https://github.com/hombee/hacs/commit/234b5d72226b65696112aee65806a246954d517f))
+
 ## [2.25.0](https://github.com/hombee/hacs/compare/v2.24.0...v2.25.0) (2026-12-17)
 
 ### Features
