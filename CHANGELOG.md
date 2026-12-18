@@ -1,3 +1,9 @@
+## [2.26.0](https://github.com/hombee/hacs/compare/v2.25.1...v2.26.0) (2026-12-18)
+
+### Features
+
+* **air:** enforce full HAI control, block PLC writes, expose HAI config entities, and normalize UI ([800af55](https://github.com/hombee/hacs/commit/800af55e32f351e60a4257580dbfbe8fecb195b0))
+
 ## [2.25.1](https://github.com/hombee/hacs/compare/v2.25.0...v2.25.1) (2026-12-18)
 
 ### Bug Fixes
