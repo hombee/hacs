@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import ceil, exp, floor
 
+from ..const import FAN_AUTO
 from .model import (
     AIR_TO_MASS,
     MASS_TO_AIR,
@@ -20,14 +21,17 @@ from .model import (
     learned_parameters,
     valid,
 )
-from .plant import DENSITY, RATINGS, Air, Rating, fan_power
+from .plant import DENSITY, RATINGS, Air, Rating
 from .psychrometrics import dew_point, enthalpy, humidity_ratio, relative_humidity
 from .pump import Pump, configured_pump
 from .ventilation import (
     PLAN_SECONDS,
     Mixing,
+    continuous_fan_speeds,
     exchange,
+    fan_power_kw,
     mixing,
+    nearest_gear,
     steam_fraction,
     supply_flow,
     ventilation_gear,
@@ -41,9 +45,9 @@ _REQUIRED = {
     "humidity": (1, 100),
     "outdoor_temperature": (-60, 65),
     "target_temperature": (5, 35),
-    "target_humidity": (20, 80),
+    "target_humidity": (0, 80),
     "previous_temperature": (5, 35),
-    "previous_humidity": (20, 80),
+    "previous_humidity": (0, 80),
     "comfort_band": (0.1, 2),
 }
 
@@ -142,63 +146,145 @@ class _Plant:
     heating_season: bool | None
     pump: Pump | None
     steam: Rating | None
+    auto_fan: bool = False
+    off_fan_kw: float = 0.0
+    on_fan_kw: float = 0.0
+    off_mix: Mixing | None = None
+    on_mix: Mixing | None = None
+    on_pump: Pump | None = None
+    off_speeds: tuple[int, int] | None = None
+    on_speeds: tuple[int, int] | None = None
+    hvac_mode: str = "auto"
+    temp_low: float | None = None
+    temp_high: float | None = None
+    pump_allowed: bool = True
 
 
-def _fan_power(sample, gear):
-    """Use the commissioned speed curve with the model's full-speed prior."""
-    speed = sample.get(f"speed_{int(gear)}")
-    wet = sample.get(f"wet_speed_{int(gear)}")
-    rating = RATINGS.get(sample.get("air_model"))
-    if rating and valid(speed, 1, 100) and valid(wet, 1, 100):
-        return fan_power(rating, speed, wet)
-    if valid(speed, 1, 100):
-        return 0.315 * (speed / 100) ** 3
-    return 0.035 * gear**2
+def _fan_power(sample, gear, supply_speed=None, wet_speed=None):
+    """Use continuous auto speeds or commissioned curves with cubic affinity prior."""
+    speed = (
+        supply_speed
+        if valid(supply_speed, 1, 100)
+        else sample.get(f"speed_{int(gear)}")
+    )
+    wet = (
+        wet_speed if valid(wet_speed, 1, 100) else sample.get(f"wet_speed_{int(gear)}")
+    )
+    return fan_power_kw(sample, speed, wet, gear)
+
+
+def _target_window(sample: dict, hvac_mode: str, band: float):
+    target = sample["target_temperature"]
+    if hvac_mode == "heat_cool":
+        low = _get(sample, "target_temperature_low", 5, 35)
+        high = _get(sample, "target_temperature_high", 5, 35)
+        if low is not None and high is not None and low <= high:
+            goal = low if sample.get("heating_season", True) else high
+            return goal, low, high, max(5, low - band), min(35, high + band)
+    return target, None, None, max(5, target - band), min(35, target + band)
 
 
 def _plant(sample: dict, model: dict, request: dict, gear: int) -> _Plant:
     band = sample["comfort_band"]
-    target = sample["target_temperature"]
+    hvac_mode = sample.get("hvac_mode", "auto")
+    effective_target, temp_low, temp_high, hint_low, hint_high = _target_window(
+        sample, hvac_mode, band
+    )
     humidity = sample["target_humidity"]
     current = sample["previous_gear"]
     flow = supply_flow(sample, current) or 150 * current
     planned_flow = supply_flow(sample, gear) or flow * gear / current
     supply = _get(sample, "supply_temperature", -20, 70)
     power = _get(sample, "power_kw", 0.01, 100)
+    outdoor_rh = _get(sample, "outdoor_humidity", 1, 100)
     scale = 1.0
     if power is not None and supply is not None and abs(supply - model["air"]) > 3:
         pump = configured_pump(sample, flow)
-        if pump and pump.initial > 0:
-            observed_load = (
-                pump.initial
-                * pump.capacity
-                / pump.cop(sample["outdoor_temperature"], pump.initial)
+        if pump and pump.running:
+            observed_load = pump.electric_kw(
+                sample["outdoor_temperature"],
+                1.0,
+                outdoor_rh=outdoor_rh,
             )
         else:
             observed_load = abs(supply - model["air"]) * flow / 7500
         reference = _fan_power(sample, current) + observed_load
         scale = clamp(power / reference, 0.5, 3.0)
-    hint = _get(request, "temperature", max(5, target - band), min(35, target + band))
+    hint = (
+        None
+        if hvac_mode in ("off", "fan_only")
+        else _get(request, "temperature", hint_low, hint_high)
+    )
+    base_pump = configured_pump(sample, supply_flow(sample, gear))
+    pump_allowed = not (
+        hvac_mode in ("off", "fan_only")
+        or (hvac_mode == "heat" and base_pump is not None and not base_pump.heating)
+        or (hvac_mode == "cool" and base_pump is not None and base_pump.heating)
+    )
+    auto_fan = False
+    off_speeds = on_speeds = None
+    off_fan_kw = on_fan_kw = _fan_power(sample, gear)
+    off_mix = on_mix = mixing(sample, gear)
+    on_pump = base_pump
+    if sample.get("fan_mode") == FAN_AUTO:
+        off_s, off_r = continuous_fan_speeds(
+            sample, pump_on=False, pump=base_pump, outdoor_rh=outdoor_rh
+        )
+        on_s, on_r = (
+            continuous_fan_speeds(
+                sample, pump_on=True, pump=base_pump, outdoor_rh=outdoor_rh
+            )
+            if pump_allowed
+            else (off_s, off_r)
+        )
+        if off_s is not None and on_s is not None:
+            auto_fan = True
+            off_speeds = (off_s, off_r)
+            on_speeds = (on_s, on_r)
+            off_fan_kw = _fan_power(sample, gear, off_s, off_r)
+            on_fan_kw = _fan_power(sample, gear, on_s, on_r)
+            off_mix = mixing(sample, gear, supply_speed=off_s, wet_speed=off_r)
+            on_mix = mixing(sample, gear, supply_speed=on_s, wet_speed=on_r)
+            on_flow = supply_flow(sample, gear, on_s)
+            on_pump = configured_pump(sample, on_flow) or base_pump
+            planned_flow = supply_flow(sample, gear, off_s) or planned_flow
+    plant_humidity = (
+        0.0
+        if humidity <= 0
+        else _get(
+            request, "humidity", max(0, humidity - 3), min(80, humidity + 3), humidity
+        )
+    )
     return _Plant(
         model,
-        hint if hint is not None else target,
-        _get(
-            request, "humidity", max(20, humidity - 3), min(80, humidity + 3), humidity
-        ),
+        hint if hint is not None else effective_target,
+        plant_humidity,
         band,
         gear,
         sample.get("occupied") is not False,
         planned_flow,
-        _fan_power(sample, gear),
-        mixing(sample, gear),
+        off_fan_kw if auto_fan else _fan_power(sample, gear),
+        off_mix if auto_fan else mixing(sample, gear),
         humidity_ratio(sample["temperature"], sample["humidity"]),
         scale,
         _get(request, "power_limit_kw", 0, 100),
         hint is not None,
         0.65 * model["trend"] / (1 + exp(-model["trend_odds"])),
         sample.get("heating_season"),
-        configured_pump(sample, supply_flow(sample, gear)),
+        base_pump,
         RATINGS.get(sample.get("air_model")) if sample.get("steam_control") else None,
+        auto_fan=auto_fan,
+        off_fan_kw=off_fan_kw,
+        on_fan_kw=on_fan_kw,
+        off_mix=off_mix,
+        on_mix=on_mix,
+        on_pump=on_pump,
+        off_speeds=off_speeds,
+        on_speeds=on_speeds,
+        hvac_mode=hvac_mode,
+        temp_low=temp_low,
+        temp_high=temp_high,
+        pump_allowed=pump_allowed,
     )
 
 
@@ -276,6 +362,7 @@ def _weather(sample: dict, request: dict):
 class _Action:
     temperature: float
     humidity: float
+    pump_on: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,6 +386,112 @@ def _passive(plant, air, mass, outside):
     )
 
 
+def _pump_step(
+    plant: _Plant,
+    pump: Pump,
+    interval: _Weather,
+    action: _Action,
+    *,
+    mixed: Air,
+    outside: float,
+    previous: float,
+    command: float,
+    error: float,
+    passive: float,
+    coupling: float,
+    active_fan_kw: float,
+):
+    outdoor_rh = (
+        relative_humidity(outside, interval.outside_ratio)
+        if interval.outside_ratio is not None
+        else None
+    )
+    cycle_penalty = duct_penalty = 0.0
+    if action.pump_on is not None:
+        u = 1.0 if action.pump_on else 0.0
+        mean, terminal, _, end = pump.advance(previous, u, interval.hours * 3600)
+        leaving = pump.leaving(mixed, mean)
+        compressor = (
+            pump.electric_kw(outside, 1.0, outdoor_rh=outdoor_rh) if u >= 0.5 else 0.0
+        )
+        if u >= 0.5:
+            margin = pump.duct_margin
+            leaving_viol = (
+                max(0.0, leaving.t - (pump.high - margin))
+                if pump.heating
+                else max(0.0, (pump.low + margin) - leaving.t)
+            )
+            mixed_viol = (
+                max(0.0, mixed.t - (pump.high - margin))
+                if pump.heating
+                else max(0.0, (pump.low + margin) - mixed.t)
+            )
+            duct_penalty = 30.0 * (leaving_viol + mixed_viol) ** 2
+            if command < 0.5:
+                compressor += (
+                    pump.startup_kwh(outside, outdoor_rh=outdoor_rh) / interval.hours
+                )
+                cycle_penalty = pump.start_wear
+    else:
+        duty = pump.duty_cycle(error, passive, coupling, mixed.t)
+        mean, terminal, _, end = pump.advance(previous, duty, interval.hours * 3600)
+        leaving = pump.leaving(mixed, mean)
+        compressor = pump.electric_kw(outside, duty, outdoor_rh=outdoor_rh)
+        if plant.auto_fan and duty > 0:
+            active_fan_kw = plant.off_fan_kw + duty * (
+                plant.on_fan_kw - plant.off_fan_kw
+            )
+        if 0.0 < duty < 1.0:
+            expected_starts = 4.0 * duty * (1.0 - duty)
+            compressor += (
+                expected_starts
+                * pump.startup_kwh(outside, outdoor_rh=outdoor_rh)
+                / interval.hours
+            )
+            cycle_penalty = expected_starts * pump.start_wear * interval.hours
+    return (
+        coupling * (leaving.t - mixed.t),
+        leaving.w - mixed.w,
+        compressor,
+        terminal,
+        end,
+        active_fan_kw,
+        cycle_penalty,
+        duct_penalty,
+    )
+
+
+def _discomfort(
+    plant: _Plant, next_air: float, rh: float, action: _Action, duct_penalty: float
+) -> float:
+    if plant.hvac_mode in ("off", "fan_only"):
+        temp_discomfort = 0.0
+    elif plant.temp_low is not None and plant.temp_high is not None:
+        difference = max(0.0, plant.temp_low - next_air, next_air - plant.temp_high)
+        action_diff = max(
+            0.0,
+            plant.temp_low - action.temperature,
+            action.temperature - plant.temp_high,
+        )
+        temp_discomfort = (
+            0.8 * difference**2
+            + (3.0 if plant.requested else 0.05) * action_diff**2
+            + 20 * max(0, difference - plant.band) ** 2
+        )
+    else:
+        difference = abs(next_air - plant.temperature)
+        temp_discomfort = (
+            0.8 * difference**2
+            + (3.0 if plant.requested else 0.05)
+            * (action.temperature - plant.temperature) ** 2
+            + 20 * max(0, difference - plant.band) ** 2
+        )
+    hum_discomfort = (
+        0.015 * max(0, abs(rh - plant.humidity) - 3) ** 2 if plant.humidity > 0 else 0.0
+    )
+    return temp_discomfort + hum_discomfort + 0.2 * max(0, rh - 65) ** 2 + duct_penalty
+
+
 def _transition(
     plant: _Plant, interval: _Weather, state: tuple, action: _Action, scenario: int
 ) -> tuple:
@@ -306,40 +499,77 @@ def _transition(
     coupling = plant.model["physics"][1]
     outside = interval.outdoor + scenario * interval.spread
     passive = _passive(plant, air, mass, outside)
+    active_mix = (
+        plant.on_mix
+        if plant.auto_fan and action.pump_on is True
+        else (plant.off_mix if plant.auto_fan else plant.mix)
+    )
+    active_fan_kw = (
+        plant.on_fan_kw
+        if plant.auto_fan and action.pump_on is True
+        else (plant.off_fan_kw if plant.auto_fan else plant.fan_kw)
+    )
     outdoor_air = (
         exchange(
-            plant.mix,
+            active_mix,
             air,
             ratio,
             outside,
             interval.outside_ratio,
-            target=action.temperature,
+            target=(
+                air if plant.hvac_mode in ("off", "fan_only") else action.temperature
+            ),
             humidity=action.humidity,
         )
-        if plant.mix
+        if active_mix
         else None
     )
     delta_t = outdoor_air.delta_t if outdoor_air else 0
     ventilation_lift = coupling * delta_t
     passive += ventilation_lift + coupling * (outdoor_air.leak_t if outdoor_air else 0)
     error = action.temperature - air
-    condensate = 0
-    terminal = end = 0
-    if pump := plant.pump:
+    condensate = terminal = end = cycle_penalty = duct_penalty = 0.0
+    if pump := (
+        plant.on_pump if plant.auto_fan and action.pump_on is True else plant.pump
+    ):
         mixed = Air(air + delta_t, ratio + (outdoor_air.delta_w if outdoor_air else 0))
-        load = pump.demand(error, passive, coupling, mixed.t)
-        mean, terminal, mean_command, end = pump.advance(
-            previous, command, load, interval.hours * 3600
+        eff_action = (
+            _Action(action.temperature, action.humidity, False)
+            if not plant.pump_allowed
+            else action
         )
-        leaving = pump.leaving(mixed, mean)
-        lift = coupling * (leaving.t - mixed.t)
-        condensate = leaving.w - mixed.w
-        compressor = mean_command * pump.capacity / pump.cop(outside, mean_command)
+        (
+            lift,
+            condensate,
+            compressor,
+            terminal,
+            end,
+            active_fan_kw,
+            cycle_penalty,
+            duct_penalty,
+        ) = _pump_step(
+            plant,
+            pump,
+            interval,
+            eff_action,
+            mixed=mixed,
+            outside=outside,
+            previous=previous,
+            command=command,
+            error=error,
+            passive=passive,
+            coupling=coupling,
+            active_fan_kw=active_fan_kw,
+        )
+    elif plant.hvac_mode in ("off", "fan_only"):
+        lift = compressor = 0.0
     else:
+        allow_heat = plant.heating_season is not False and plant.hvac_mode != "cool"
+        allow_cool = plant.heating_season is not True and plant.hvac_mode != "heat"
         lift = clamp(
             0.85 * error - passive,
-            0 if plant.heating_season is True else -10 * coupling,
-            0 if plant.heating_season is False else 16 * coupling,
+            -10 * coupling if allow_cool else 0,
+            16 * coupling if allow_heat else 0,
         )
         if abs(lift) < 0.04:
             lift = 0
@@ -361,7 +591,9 @@ def _transition(
         else 0 if ambient is None else 0.025 * plant.gear * (ambient - ratio)
     )
     moisture_gain += condensate
-    if plant.steam:
+    if action.humidity <= 0:
+        latent = latent_kw = 0.0
+    elif plant.steam:
         fraction = steam_fraction(
             relative_humidity(air, ratio),
             action.temperature,
@@ -394,17 +626,9 @@ def _transition(
         humidity_ratio(next_air, 100),
     )
     rh = relative_humidity(next_air, moisture)
-    difference = abs(next_air - plant.temperature)
-    discomfort = (
-        0.8 * difference**2
-        + (3.0 if plant.requested else 0.05)
-        * (action.temperature - plant.temperature) ** 2
-        + 20 * max(0, difference - plant.band) ** 2
-        + 0.015 * max(0, abs(rh - plant.humidity) - 3) ** 2
-        + 0.2 * max(0, rh - 65) ** 2
-    )
-    kw = plant.power_scale * (plant.fan_kw + compressor + latent_kw)
-    return (next_air, next_mass, moisture, terminal, end), discomfort, kw
+    discomfort = _discomfort(plant, next_air, rh, action, duct_penalty)
+    kw = plant.power_scale * (active_fan_kw + compressor + latent_kw)
+    return (next_air, next_mass, moisture, terminal, end), discomfort, kw, cycle_penalty
 
 
 def _cost(interval, kw):
@@ -424,14 +648,17 @@ def _cost(interval, kw):
 
 def _advance(plant: _Plant, interval: _Weather, path: _Path, action: _Action) -> _Path:
     states = []
-    worst = nominal = maximum = 0.0
+    worst = nominal = maximum = cycle = 0.0
     for scenario, state in zip((-1, 0, 1), path.states, strict=True):
-        updated, discomfort, kw = _transition(plant, interval, state, action, scenario)
+        updated, discomfort, kw, pen = _transition(
+            plant, interval, state, action, scenario
+        )
         states.append(updated)
         worst = max(worst, discomfort)
         maximum = max(maximum, kw)
         if scenario == 0:
             nominal = kw
+            cycle = pen
     cap = min(
         (v for v in (plant.cap, interval.headroom) if v is not None), default=maximum
     )
@@ -442,6 +669,7 @@ def _advance(plant: _Plant, interval: _Weather, path: _Path, action: _Action) ->
     score = (
         path.score
         + cost
+        + cycle
         + 0.03 * move
         + 0.01 * switch
         + interval.hours
@@ -458,8 +686,50 @@ def _advance(plant: _Plant, interval: _Weather, path: _Path, action: _Action) ->
     )
 
 
+def _binary_actions(sample: dict, plant: _Plant, path: _Path, *, lower, upper, options):
+    pump = plant.pump
+    if not plant.pump_allowed:
+        pump_choices: tuple[bool, ...] = (False,)
+    else:
+        pump_choices = (False, True)
+        if path.first is None:
+            if sample.get("pump_min_run_remaining_s", 0) > 0 and pump.running:
+                pump_choices = (True,)
+            elif sample.get("pump_min_off_remaining_s", 0) > 0 and not pump.running:
+                pump_choices = (False,)
+    edge = upper if pump.heating else lower
+    other = lower if pump.heating else upper
+    on_temps = dict.fromkeys(
+        (
+            round(plant.temperature, 1),
+            round(plant.temperature if plant.requested else edge, 1),
+        )
+    )
+    off_temps = dict.fromkeys((round(plant.temperature, 1), round(other, 1)))
+    for option in options:
+        for pump_on in pump_choices:
+            for temperature in on_temps if pump_on else off_temps:
+                yield _Action(temperature, option, pump_on)
+
+
 def _actions(sample: dict, plant: _Plant, path: _Path, step: _Weather):
-    target = sample["target_temperature"]
+    humidity = round(plant.humidity, 1)
+    # Humidity changes only to track user intent or reduce excess moisture.
+    options = [humidity]
+    if humidity > 22 and sample["humidity"] > humidity + 5:
+        options.append(round(max(sample["target_humidity"] - 3, humidity - 2), 1))
+    if plant.hvac_mode in ("off", "fan_only"):
+        neutral = round(sample["target_temperature"], 1)
+        pump_flag = False if plant.pump is not None and step.hours <= 0.25 else None
+        for option in options:
+            yield _Action(neutral, option, pump_flag)
+        return
+    if plant.temp_low is not None and plant.temp_high is not None:
+        target = (
+            plant.temp_low if plant.heating_season is not False else plant.temp_high
+        )
+    else:
+        target = sample["target_temperature"]
     lower = max(5, ceil((target - plant.band) * 10 - 1e-8) / 10)
     upper = min(35, floor((target + plant.band) * 10 + 1e-8) / 10)
     if path.first is None:
@@ -467,6 +737,11 @@ def _actions(sample: dict, plant: _Plant, path: _Path, step: _Weather):
             upper = min(upper, round(target, 1))
         if sample["temperature"] < lower:
             lower = max(lower, round(target, 1))
+    if plant.pump is not None and step.hours <= 0.25:
+        yield from _binary_actions(
+            sample, plant, path, lower=lower, upper=upper, options=options
+        )
+        return
     delta = max(0.2, step.hours * 2)
     candidates = (plant.temperature, lower, upper, path.action.temperature)
     temperatures = dict.fromkeys(
@@ -483,14 +758,9 @@ def _actions(sample: dict, plant: _Plant, path: _Path, step: _Weather):
         for x in candidates
         if lower <= x <= upper
     )
-    humidity = round(plant.humidity, 1)
-    # Humidity changes only to track user intent or reduce excess moisture.
-    options = [humidity]
-    if sample["humidity"] > humidity + 5 and humidity > 22:
-        options.append(round(max(sample["target_humidity"] - 3, humidity - 2), 1))
     for temperature in temperatures:
         for option in options:
-            yield _Action(temperature, option)
+            yield _Action(temperature, option, None)
 
 
 def _plan(sample: dict, plant: _Plant, request: dict) -> _Path:
@@ -499,46 +769,71 @@ def _plan(sample: dict, plant: _Plant, request: dict) -> _Path:
         plant.model["mass"],
         plant.ratio,
         plant.pump.initial if plant.pump else 0,
-        plant.pump.initial if plant.pump else 0,
+        (1.0 if plant.pump.running else 0.0) if plant.pump else 0,
     )
     current = _Action(
         sample["previous_temperature"],
         sample["previous_humidity"],
+        plant.pump.running if plant.pump else None,
     )
     paths = [_Path((state,) * 3, current)]
+    width = 10 if plant.pump else 6
     for interval in _weather(sample, request):
         candidates = [
             _advance(plant, interval, path, action)
             for path in paths
             for action in _actions(sample, plant, path, interval)
         ]
-        # Keep a diversity of control modes even if one dominates locally.
+        # Keep a diversity of control modes and thermal states across tariff shifts.
+        ranked = sorted(candidates, key=lambda path: path.score)
         paths = []
         seen = set()
-        for candidate in sorted(candidates, key=lambda path: path.score):
-            key = (candidate.action, candidate.first)
-            if key not in seen:
-                paths.append(candidate)
-                seen.add(key)
-            if len(paths) == 6:
-                break
+        if plant.pump:
+            # Keep best path per (first_on, current_on, thermal_bucket).
+            for candidate in ranked:
+                bucket = round(candidate.states[1][0] * 3)
+                key = (
+                    candidate.first.pump_on if candidate.first else None,
+                    candidate.action.pump_on,
+                    bucket,
+                )
+                if key not in seen:
+                    paths.append(candidate)
+                    seen.add(key)
+                if len(paths) >= width:
+                    break
+        else:
+            for candidate in ranked:
+                key = (candidate.action, candidate.first)
+                if key not in seen:
+                    paths.append(candidate)
+                    seen.add(key)
+                if len(paths) >= width:
+                    break
+        paths.sort(key=lambda path: path.score)
     return paths[0]
 
 
 def _flexibility(sample, plant, request, path):
     """Replay the plan and fixed comfort reference through the same plant."""
+    if plant.hvac_mode in ("off", "fan_only"):
+        return []
     state = (
         plant.model["air"],
         plant.model["mass"],
         plant.ratio,
         plant.pump.initial if plant.pump else 0,
-        plant.pump.initial if plant.pump else 0,
+        (1.0 if plant.pump.running else 0.0) if plant.pump else 0,
     )
     baseline = state
     reference = _Action(sample["target_temperature"], sample["target_humidity"])
     previous = _Path(
         (state,) * 3,
-        _Action(sample["previous_temperature"], sample["previous_humidity"]),
+        _Action(
+            sample["previous_temperature"],
+            sample["previous_humidity"],
+            plant.pump.running if plant.pump else None,
+        ),
     )
     slots = {}
     starts = {row["start"] for row in sample["forecast"]}
@@ -546,8 +841,8 @@ def _flexibility(sample, plant, request, path):
         start = int(step.now // 900) * 900
         if start not in starts:
             break
-        baseline, _, base_kw = _transition(plant, step, baseline, reference, 0)
-        updated, _, planned = _transition(plant, step, state, action, 0)
+        baseline, _, base_kw, _ = _transition(plant, step, baseline, reference, 0)
+        updated, _, planned, _ = _transition(plant, step, state, action, 0)
         powers = [planned]
         # If the room is already too dry or humid, allow alternatives that
         # improve humidity at least as much as the chosen trajectory.
@@ -555,12 +850,20 @@ def _flexibility(sample, plant, request, path):
             5, abs(relative_humidity(updated[0], updated[2]) - plant.humidity)
         )
         for alternative in _actions(sample, plant, previous, step):
-            candidate, _, power = _transition(plant, step, state, alternative, 0)
-            if (
-                abs(candidate[0] - sample["target_temperature"]) <= plant.band
-                and abs(relative_humidity(candidate[0], candidate[2]) - plant.humidity)
+            candidate, _, power, _ = _transition(plant, step, state, alternative, 0)
+            temp_ok = (
+                plant.temp_low - plant.band
+                <= candidate[0]
+                <= plant.temp_high + plant.band
+                if plant.temp_low is not None and plant.temp_high is not None
+                else abs(candidate[0] - sample["target_temperature"]) <= plant.band
+            )
+            rh_ok = (
+                plant.humidity <= 0
+                or abs(relative_humidity(candidate[0], candidate[2]) - plant.humidity)
                 <= rh_limit
-            ):
+            )
+            if temp_ok and rh_ok:
                 powers.append(power)
         row = slots.setdefault(
             start,
@@ -574,12 +877,24 @@ def _flexibility(sample, plant, request, path):
             },
         )
         row["hours"] += step.hours
+        outdoor_rh = (
+            relative_humidity(step.outdoor, step.outside_ratio)
+            if step.outside_ratio is not None
+            else None
+        )
         for key, value in (
             ("baselineKw", base_kw),
             ("plannedKw", planned),
             ("minKw", min(powers)),
             ("maxKw", max(powers)),
-            ("cop", plant.pump.cop(step.outdoor, updated[4]) if plant.pump else 0),
+            (
+                "cop",
+                (
+                    plant.pump.cop(step.outdoor, 1.0, outdoor_rh=outdoor_rh)
+                    if plant.pump
+                    else 0
+                ),
+            ),
         ):
             row[key] += value * step.hours
         state = updated
@@ -623,6 +938,27 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
     plant = _plant(sample, updated, request, gear)
     path = _plan(sample, plant, request)
     action = path.first
+    chosen_speeds = None
+    active_fan_kw = plant.fan_kw
+    active_flow = plant.flow
+    if plant.auto_fan:
+        # In auto fan mode, pick optimal ON or OFF continuous speeds.
+        use_on = (
+            action.pump_on
+            if action.pump_on is not None
+            else (
+                (action.temperature - sample["temperature"])
+                * (1 if sample.get("heating_season", True) else -1)
+                > 0.2
+            )
+        )
+        chosen_speeds = plant.on_speeds if use_on else plant.off_speeds
+        active_fan_kw = plant.on_fan_kw if use_on else plant.off_fan_kw
+        if chosen_speeds is not None:
+            gear = nearest_gear(chosen_speeds[0], sample)
+            active_flow = supply_flow(sample, gear, chosen_speeds[0]) or active_flow
+            if ventilation not in ("co2_boost", "co2_boost_hold"):
+                ventilation = "auto_fan"
     forecast = sample.get("forecast")
     quarters = (
         isinstance(forecast, list)
@@ -653,7 +989,13 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "marginal_price": forecast[0].get("marginal_price") if quarters else None,
         "headroom_kw": forecast[0].get("headroom_kw") if quarters else None,
         "ventilation_floor": sample["min_gear"],
-        "supply_flow_m3h": round(plant.flow, 1),
+        "hvac_mode": sample.get("hvac_mode", "auto"),
+        "fan_mode": sample.get("fan_mode"),
+        "supply_speed_target": chosen_speeds[0] if chosen_speeds else None,
+        "return_speed_target": chosen_speeds[1] if chosen_speeds else None,
+        "supply_flow_m3h": round(active_flow, 1),
+        "nominal_air_flow_m3h": sample.get("nominal_air_flow_m3h"),
+        "maximum_air_flow_m3h": sample.get("maximum_air_flow_m3h"),
         "supply_coupling": updated["physics"][1],
         "passive_rate": _passive(
             plant, updated["air"], updated["mass"], sample["outdoor_temperature"]
@@ -661,12 +1003,21 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "air_model": sample.get("air_model"),
         "coil_type": plant.pump.kind if plant.pump else None,
         "coil_lag_s": plant.pump.lag if plant.pump else None,
+        "pump_control_mode": "binary" if plant.pump else None,
+        "pump_on": action.pump_on,
         "estimated_full_load_cop": (
-            round(plant.pump.cop(sample["outdoor_temperature"], 1), 2)
+            round(
+                (plant.on_pump or plant.pump).cop(
+                    sample["outdoor_temperature"],
+                    1.0,
+                    outdoor_rh=_get(sample, "outdoor_humidity", 1, 100),
+                ),
+                2,
+            )
             if plant.pump
             else None
         ),
-        "estimated_fan_kw": round(plant.fan_kw * plant.power_scale, 3),
+        "estimated_fan_kw": round(active_fan_kw * plant.power_scale, 3),
         "people": sample.get("people"),
         "co2_available": valid(sample.get("co2"), 300, 20000),
         "co2_boost_until": (
@@ -684,11 +1035,22 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
             if quarters and request.get("site_id")
             else {}
         ),
+        **({"pump_on": action.pump_on} if action.pump_on is not None else {}),
+        **(
+            {
+                "supply_speed": chosen_speeds[0],
+                "return_speed": chosen_speeds[1],
+            }
+            if chosen_speeds is not None
+            else {}
+        ),
         "temperature": action.temperature,
         "humidity": action.humidity,
         "fan_gear": gear,
         "reason": (
-            ventilation if gear != sample["previous_gear"] else "predictive_control"
+            ventilation
+            if not plant.auto_fan and gear != sample["previous_gear"]
+            else "predictive_control"
         ),
         "diagnostics": diagnostics,
     }, updated

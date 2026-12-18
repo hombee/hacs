@@ -286,10 +286,9 @@
         "data": {
           "air_model": "Karta doborowa centrali (opcjonalna)",
           "use_wet_flow": "Używaj potwierdzonego pomiaru wywiewu mokrego z centrali",
-          "nominal_air_flow_m3h": "Całkowity przepływ nominalny przy 100% wentylatorów (m³/h)",
+          "nominal_air_flow_m3h": "Wydajność nominalna centrali przy 100% wentylatorów (m³/h)",
+          "maximum_air_flow_m3h": "Maksymalna wydajność centrali dla budynku, 6 wymian/h (m³/h)",
           "minimum_fresh_air_m3h": "Minimalny dopływ powietrza zewnętrznego dla budynku (m³/h)",
-          "supply_fan_curve": "Nawiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami",
-          "return_fan_curve": "Wywiew HAI, prędkości dla biegów 1, 2 i 3 w % oddzielone przecinkami",
           "bms_coil_mode": "Sterowanie pompą przez BMS (wybierz typ, sprawdź NO4/7/8)",
           "bms_min_run_s": "Minimalna praca pompy (s, domyślnie 300)",
           "bms_min_off_s": "Minimalny postój pompy (s, domyślnie 300)",
@@ -330,7 +329,7 @@
       }
     },
     "error": {
-      "invalid_fan_curve": "Podaj trzy niemalejące liczby całkowite od 1 do 100 oddzielone przecinkami.",
+      "invalid_max_air_flow": "Maksymalna wydajność centrali nie może przekraczać wydajności nominalnej.",
       "invalid_profile": "Sprawdź wartości i godziny HH:MM. Poranne i wieczorne przejścia muszą zmieścić się między pobudką a snem.",
       "invalid_limits": "Podaj limity jasności od 1 do 100. Minimum nie może przekraczać maksimum.",
       "invalid_area": "To pomieszczenie już nie istnieje.",
@@ -1293,7 +1292,10 @@
         "name": "HAI: docelowe CO₂"
       },
       "intelligence_nominal_air_flow_m3h": {
-        "name": "HAI: przepływ nominalny"
+        "name": "HAI: wydajność nominalna centrali"
+      },
+      "intelligence_maximum_air_flow_m3h": {
+        "name": "HAI: wydajność maksymalna centrali"
       },
       "intelligence_minimum_fresh_air_m3h": {
         "name": "HAI: minimalny dopływ powietrza zewnętrznego"
@@ -3112,14 +3114,6 @@
       },
       "adaptive_brightness": {
         "name": "Automatyczna jasność"
-      }
-    },
-    "text": {
-      "intelligence_supply_fan_curve": {
-        "name": "HAI: krzywa wentylatora nawiewu"
-      },
-      "intelligence_return_fan_curve": {
-        "name": "HAI: krzywa wentylatora wywiewu"
       }
     },
     "climate": {

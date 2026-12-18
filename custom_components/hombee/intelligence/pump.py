@@ -1,18 +1,30 @@
-"""Reversible coil priors for HR425. No compressor or backup enable commands."""
+"""Binary (0/100%) heat pump physics for air-to-air (DX) and air-to-water coils."""
 
 from dataclasses import dataclass
 from math import exp
 
-from ..const import FAST_SCAN_INTERVAL
 from .model import clamp, valid
 from .plant import CP, DENSITY, RATINGS, condition
 
 AIR_KW = DENSITY * CP / 3600
+BINARY_OFF = 0
+BINARY_ON = 100
+
+# Thermal coil time constant tau (s): hydronic water loop vs DX coil.
 LAG_SECONDS = {"air_to_water": 180.0, "air_to_air": 30.0}
-
-
-def command_step(water):
-    return 1 if water else 5
+# Equivalent full-load electrical seconds lost per cold 0 -> 1 start (hydronic warm-up
+# and pipe losses vs compressor pressure equalization / cooling fin re-evaporation).
+STARTUP_LOSS_SECONDS = {"air_to_water": 90.0, "air_to_air": 35.0}
+# Parasitic hydronic circulation pump draw (kW) while the water coil loop is active.
+AUX_POWER_KW = {"air_to_water": 0.06, "air_to_air": 0.0}
+# EN 14825 cycling degradation coefficient Cd for sub-hourly averaged far-horizon steps.
+CYCLING_DEGRADATION = {"air_to_water": 0.22, "air_to_air": 0.15}
+# Regularization penalty per compressor start so MPC consolidates runs even at 0 tariff.
+START_WEAR_SCORE = {"air_to_water": 0.05, "air_to_air": 0.02}
+# Supply duct temperature safety margin (K) before shutting off binary 100% output.
+DUCT_MARGIN = {"air_to_water": 2.0, "air_to_air": 1.5}
+# Fallback binary hysteresis (start_fraction, stop_overshoot_fraction) of band.
+HYSTERESIS = {"air_to_water": (0.35, 0.20), "air_to_air": (0.25, 0.15)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +37,11 @@ class Pump:
     high: float
     initial: float
     band: float
+    running: bool = False
+
+    @property
+    def water(self):
+        return self.kind == "air_to_water"
 
     @property
     def lag(self):
@@ -34,66 +51,127 @@ class Pump:
     def direction(self):
         return 1 if self.heating else -1
 
-    def cop(self, outside, load):
-        """Bounded weather, lift and cycling priors, without a vendor map."""
-        water = self.kind == "air_to_water"
-        lift = load * self.capacity / (self.flow * AIR_KW)
+    @property
+    def aux_kw(self):
+        return AUX_POWER_KW[self.kind]
+
+    @property
+    def duct_margin(self):
+        return DUCT_MARGIN[self.kind]
+
+    @property
+    def start_wear(self):
+        return START_WEAR_SCORE[self.kind]
+
+    def full_lift(self):
+        """Steady-state sensible air temperature lift (K) at binary 100% output."""
+        return self.capacity / (self.flow * AIR_KW)
+
+    def cop(self, outside, duty=1.0, *, outdoor_rh=None):
+        """Weather, airflow lift, frost/defrost and cycling-aware COP prior.
+
+        Under binary relay control the compressor always runs at full thermal capacity
+        when energized, so air-side lift is evaluated at full output (higher supply
+        airflow lowers condensing/evaporating lift and raises COP). For far-horizon
+        hourly steps with partial duty cycle, EN 14825 cycling degradation applies.
+        """
+        water = self.water
+        lift = self.full_lift()
         if self.heating:
-            base = (4.1 if water else 4.3) + 0.085 * (outside - 7)
+            base = (4.0 if water else 4.3) + 0.085 * (outside - 7.0)
+            lift_penalty = (0.042 if water else 0.032) * max(0.0, lift - 7.0)
+            # Outdoor coil frosting peaks around 0..+2 C under humid conditions.
+            frost = max(0.0, 1.0 - abs(outside - 1.0) / 6.0)
+            if frost > 0:
+                rh_factor = (
+                    clamp((outdoor_rh - 65.0) / 30.0, 0.25, 1.0)
+                    if valid(outdoor_rh, 1, 100)
+                    else 0.65
+                )
+                frost_factor = 1.0 - (0.10 if water else 0.12) * frost * rh_factor
+            else:
+                frost_factor = 1.0
         else:
-            base = (3.1 if water else 3.4) - 0.075 * (outside - 35)
-        # Below the assumed modulation range, cycling reduces efficiency.
-        part = 1 - 0.15 * max(0, 1 - load / 0.25)
-        return clamp((base - 0.035 * max(0, lift - 8)) * part, 1.15, 6)
+            base = (3.0 if water else 3.4) - 0.075 * (outside - 35.0)
+            lift_penalty = (0.040 if water else 0.032) * max(0.0, lift - 7.0)
+            frost_factor = 1.0
+        duty_clamped = clamp(duty, 0.0, 1.0)
+        part = 1.0 - CYCLING_DEGRADATION[self.kind] * (1.0 - duty_clamped)
+        return clamp((base - lift_penalty) * frost_factor * part, 1.15, 6.0)
+
+    def electric_kw(self, outside, duty=1.0, *, outdoor_rh=None):
+        """Average electrical input (kW) for binary ON (duty=1) or hourly duty cycle."""
+        duty_clamped = clamp(duty, 0.0, 1.0)
+        if duty_clamped <= 0:
+            return 0.0
+        cop = self.cop(outside, duty_clamped, outdoor_rh=outdoor_rh)
+        return duty_clamped * (self.capacity / cop + self.aux_kw)
+
+    def startup_kwh(self, outside, *, outdoor_rh=None):
+        """Extra electrical energy penalty (kWh) per cold 0 -> 1 compressor start."""
+        return (
+            self.electric_kw(outside, 1.0, outdoor_rh=outdoor_rh)
+            * STARTUP_LOSS_SECONDS[self.kind]
+            / 3600.0
+        )
 
     def limit(self, mixed):
-        # Reserve headroom for inertia, sensor quantisation and plant error.
-        margin = 2 if self.kind == "air_to_water" else 1.5
-        head = (self.high - mixed if self.heating else mixed - self.low) - margin
-        return clamp(head * self.flow * AIR_KW / self.capacity, 0, 1)
+        """Maximum sustainable average duty fraction inside supply duct limits."""
+        head = (
+            self.high - mixed if self.heating else mixed - self.low
+        ) - self.duct_margin
+        return clamp(head * self.flow * AIR_KW / self.capacity, 0.0, 1.0)
 
-    def demand(self, error, passive, coupling, mixed):
-        """Feed forward envelope and ventilation losses, then correct zone error."""
-        gain = 0.45 if self.kind == "air_to_water" else 0.62
-        # Coast inside the comfort band when passive drift can be tolerated.
-        # Start compensating earlier on a slow water circuit. Preserve the
-        # full effect of free cooling/heating when it helps close the error.
-        lead = 0.25 if self.kind == "air_to_water" else 0.12
+    def can_run_at(self, mixed, supply=None, *, currently_on=False):
+        """Whether binary 100% operation currently has safe supply-duct headroom."""
+        margin = self.duct_margin if currently_on else self.duct_margin + 2.5
+        mixed_head = self.high - mixed if self.heating else mixed - self.low
+        if mixed_head <= margin:
+            return False
+        if supply is not None:
+            supply_head = self.high - supply if self.heating else supply - self.low
+            if supply_head <= margin:
+                return False
+        return True
+
+    def coast_overrun(self, coupling, delivered=None):
+        """Residual zone temperature swing (K) delivered after 100 -> 0 stop."""
+        level = self.initial if delivered is None else delivered
+        return (
+            max(coupling * self.full_lift(), 0.25)
+            * (self.lag / 3600.0)
+            * clamp(level, 0.0, 1.0)
+        )
+
+    def duty_cycle(self, error, passive, coupling, mixed):
+        """Average duty cycle [0, 1] for coarse hourly horizon steps."""
+        gain = 0.45 if self.water else 0.62
+        lead = 0.25 if self.water else 0.12
         predicted = self.direction * (error - lead * passive)
-        need = clamp((predicted / self.band - 0.25) / 0.65, 0, 1)
+        need = clamp((predicted / self.band - 0.25) / 0.65, 0.0, 1.0)
         if passive * self.direction < 0:
             passive *= need
         elif passive * self.direction > 0:
-            # Give useful outdoor conditions time to close the gap.
             gain *= 0.7
         lift = (gain * error - passive) * self.direction
-        # A saturated outlet is not proof of how much moisture a real coil
-        # removes. Do not spend predicted condensation as extra duct headroom.
         fraction = lift * self.flow * AIR_KW / (coupling * self.capacity)
-        return clamp(fraction, 0, self.limit(mixed))
+        return clamp(fraction, 0.0, self.limit(mixed))
 
-    def advance(self, previous, command, load, seconds):
-        """Integrate a slew-limited ramp followed by a constant command.
+    def advance(self, previous, command, seconds):
+        """Integrate exact first-order coil thermal lag for a step command u in [0, 1].
 
-        The thermal response follows tau * dy/dt = command - y. Integrating
-        the same equation gives mean delivery without stepping the horizon.
+        Under binary relay control u is 0 or 1 on near-horizon steps (no artificial
+        slew ramp). Conserves heat: seconds * (u - mean) == lag * (terminal - previous).
         """
-        rate = command_step(self.kind == "air_to_water") / (
-            100 * FAST_SCAN_INTERVAL.total_seconds()
-        )
-        duration = min(seconds, abs(load - command) / rate)
-        slope = rate if load > command else -rate
-        end = command + slope * duration
-        offset = slope * self.lag
-        ramp = end - offset + (previous - command + offset) * exp(-duration / self.lag)
-        terminal = end + (ramp - end) * exp(-(seconds - duration) / self.lag)
-        mean_command = end - 0.5 * (end - command) * duration / seconds
-        mean = mean_command + self.lag * (previous - terminal) / seconds
+        u = clamp(command, 0.0, 1.0)
+        decay = exp(-seconds / self.lag)
+        terminal = u + (previous - u) * decay
+        mean = u + (previous - u) * (self.lag / seconds) * (1.0 - decay)
         return (
-            clamp(mean, 0, 1),
-            clamp(terminal, 0, 1),
-            clamp(mean_command, 0, 1),
-            clamp(end, 0, 1),
+            clamp(mean, 0.0, 1.0),
+            clamp(terminal, 0.0, 1.0),
+            u,
+            u,
         )
 
     def leaving(self, mixed, load):
@@ -121,7 +199,9 @@ def configured_pump(sample, flow):
     else:
         capacity = nominal * AIR_KW * (11 if heating else 10)
     percent = sample.get("coil_percent")
-    initial = percent / 100 if valid(percent, 0, 100) else 0
+    initial = percent / 100 if valid(percent, 0, 100) else 0.0
+    coil_on = sample.get("coil_on")
+    running = bool(coil_on) if isinstance(coil_on, bool) else initial > 0
     return Pump(
         kind,
         heating,
@@ -131,27 +211,86 @@ def configured_pump(sample, flow):
         high,
         initial,
         sample.get("comfort_band", 0.5),
+        running,
     )
 
 
-def live_demand(sample, plan, flow, outdoor):
-    """Re-evaluate the first MPC action with fresh mixed air and duct feedback."""
+def binary_hysteresis(error, *, currently_on, on_threshold=0.2, off_threshold=-0.1):
+    """Generic binary 0/100 hysteresis when no full pump thermal model is configured."""
+    if currently_on:
+        return BINARY_ON if error > off_threshold else BINARY_OFF
+    return BINARY_ON if error >= on_threshold else BINARY_OFF
+
+
+def _planned_binary(
+    planned_on, on, *, zone_error, plan_error, coast, band, passive_dir
+):
+    if planned_on:
+        # Stop ahead of the comfort ceiling or MPC target once coast-down covers it,
+        # and require positive error before restarting so coast-down never chatters.
+        if on:
+            want_off = zone_error - coast <= -band or plan_error - coast <= -0.25 * band
+            return BINARY_OFF if want_off else BINARY_ON
+        want_off = zone_error <= -0.85 * band or plan_error <= 0.05 * band
+        return BINARY_OFF if want_off else BINARY_ON
+    # Emergency catch between 5-minute replans if the zone leaves the comfort band.
+    return BINARY_ON if zone_error >= band and passive_dir <= 0.1 else BINARY_OFF
+
+
+def live_demand(sample, plan, flow, outdoor, *, currently_on=None):
+    """Return a strictly binary heat pump command (0 or 100) or None if unconfigured.
+
+    Follows the MPC binary plan when available, while enforcing real-time supply-duct
+    margins, hydronic/DX coast-down overrun anticipation, and comfort-band boundaries.
+    """
     pump = configured_pump(sample, flow)
     if not pump:
         return None
-    diag = plan.get("diagnostics", {})
+    hvac_mode = sample.get("hvac_mode", "auto")
+    if (
+        hvac_mode in ("off", "fan_only")
+        or (hvac_mode == "heat" and not pump.heating)
+        or (hvac_mode == "cool" and pump.heating)
+    ):
+        return BINARY_OFF
+    on = pump.running if currently_on is None else bool(currently_on)
     air = sample["temperature"]
     supply = sample["supply_temperature"]
-    delta = outdoor.delta_t if outdoor else 0
-    leak = outdoor.leak_t if outdoor else 0
-    coupling = diag.get("supply_coupling", 0.055)
-    passive = diag.get("passive_rate", 0) + coupling * (delta + leak)
+    delta = outdoor.delta_t if outdoor else 0.0
+    leak = outdoor.leak_t if outdoor else 0.0
     mixed = air + delta
-    error = plan["temperature"] - air
-    load = pump.demand(error, passive, coupling, mixed)
-    # Back off early if measured lift exceeds the assumed full-load slope.
-    # Do not let a measured headroom correction increase the planned load.
-    head = pump.high - supply if pump.heating else supply - pump.low
-    if head < 2:
-        load = min(load, max(0, pump.initial - 0.05))
-    return round(100 * load)
+    if not pump.can_run_at(mixed, supply, currently_on=on):
+        return BINARY_OFF
+    diag = plan.get("diagnostics", {})
+    coupling = diag.get("supply_coupling", 0.055)
+    passive = diag.get("passive_rate", 0.0) + coupling * (delta + leak)
+    coast = pump.coast_overrun(coupling) if on else 0.0
+    plan_error = (plan["temperature"] - air) * pump.direction
+    zone_goal = (
+        (
+            sample["target_temperature_low"]
+            if pump.heating
+            else sample["target_temperature_high"]
+        )
+        if hvac_mode == "heat_cool"
+        else sample["target_temperature"]
+    )
+    zone_error = (zone_goal - air) * pump.direction
+    band = sample["comfort_band"]
+    planned_on = plan.get("pump_on")
+    if isinstance(planned_on, bool):
+        return _planned_binary(
+            planned_on,
+            on,
+            zone_error=zone_error,
+            plan_error=plan_error,
+            coast=coast,
+            band=band,
+            passive_dir=passive * pump.direction,
+        )
+    on_frac, off_frac = HYSTERESIS[pump.kind]
+    lead_h = 0.25 if pump.water else 0.12
+    projected = plan_error - lead_h * (passive * pump.direction)
+    if on:
+        return BINARY_ON if plan_error - coast > -off_frac * band else BINARY_OFF
+    return BINARY_ON if projected >= on_frac * band else BINARY_OFF

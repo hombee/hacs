@@ -6,11 +6,10 @@ from homeassistant.helpers import selector
 from ..const import CONF_PANEL_DIAGNOSTICS
 from .components import GROUPS, MAPPED
 from .plant import RATINGS
-from .ventilation import BASE_FLOW, fan_curve
+from .ventilation import BASE_FLOW
 
 BMS_TIMERS = {"bms_min_run_s": 60, "bms_min_off_s": 180, "bms_changeover_s": 30}
 BMS_MODES = ["auto", "heat_only", "cool_only", "off"]
-CURVES = ("supply_fan_curve", "return_fan_curve")
 SENSORS = (
     "power_entity",
     "energy_entity",
@@ -56,12 +55,20 @@ def bms_enabled(options):
     return bms_policy(options) in BMS_MODES
 
 
-def curve_errors(options):
-    return {
-        key: "invalid_fan_curve"
-        for key in CURVES
-        if options.get(key) and not fan_curve(options.get(key))
-    }
+def airflow_errors(options):
+    nominal = options.get("nominal_air_flow_m3h")
+    if nominal is None and (rating := RATINGS.get(options.get("air_model"))):
+        nominal = float(rating.supply)
+    maximum = options.get("maximum_air_flow_m3h")
+    if (
+        isinstance(nominal, (int, float))
+        and not isinstance(nominal, bool)
+        and isinstance(maximum, (int, float))
+        and not isinstance(maximum, bool)
+        and maximum > nominal
+    ):
+        return {"maximum_air_flow_m3h": "invalid_max_air_flow"}
+    return {}
 
 
 def option_schema(options):
@@ -85,6 +92,9 @@ def option_schema(options):
         vol.Optional("nominal_air_flow_m3h"): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)
         ),
+        vol.Optional("maximum_air_flow_m3h"): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=100000)
+        ),
         vol.Optional("minimum_fresh_air_m3h"): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)
         ),
@@ -104,7 +114,6 @@ def option_schema(options):
         vol.Optional("bms_cooling_min_outdoor_c"): vol.All(
             vol.Coerce(float), vol.Range(min=-25, max=35)
         ),
-        **{vol.Optional(key): str for key in CURVES},
         vol.Optional("min_gear"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
     }
     for key, (low, high) in BACKUP.items():

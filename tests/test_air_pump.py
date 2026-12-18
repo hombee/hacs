@@ -49,33 +49,52 @@ def test_exhaust_constrains_recovery_and_outdoor_balance():
     assert unbalanced.leak_t < 0 and unbalanced.leak_w < 0
 
 
-def test_response_lag_slew_and_heat_balance():
+def test_response_lag_and_binary_heat_balance():
     water = configured_pump(commissioned(), 1650)
     dx = replace(water, kind="air_to_air")
-    for p, max_command in [(water, 0.3), (dx, 1)]:
-        mean, terminal, draw, command = p.advance(0, 0, 1, 300)
-        assert 0 < mean < terminal < command
-        assert command == pytest.approx(max_command)
+    for p in (water, dx):
+        mean, terminal, draw, command = p.advance(0, 1, 300)
+        assert 0 < mean < terminal <= command == 1
         assert 300 * (draw - mean) == pytest.approx(p.lag * terminal)
-        assert p.advance(0.7, 0.7, 0.7, 3600) == pytest.approx([0.7] * 4)
-    assert water.advance(1, 1, 0, 300)[1] > dx.advance(1, 1, 0, 300)[1]
+        assert p.advance(1.0, 1.0, 3600) == pytest.approx([1.0] * 4)
+        assert p.advance(0.0, 0.0, 3600) == pytest.approx([0.0] * 4)
+    # Hydronic water loop warms more slowly and delivers more residual coast-down heat.
+    assert water.advance(0, 1, 300)[1] < dx.advance(0, 1, 300)[1]
+    assert water.advance(1, 0, 300)[1] > dx.advance(1, 0, 300)[1]
+    assert water.startup_kwh(0) > dx.startup_kwh(0)
+    assert water.coast_overrun(0.06, 1.0) > dx.coast_overrun(0.06, 1.0)
 
 
 @pytest.mark.parametrize("kind", ["air_to_air", "air_to_water"])
-def test_weather_cycling_and_duct_limits(kind):
+def test_weather_frost_cycling_and_duct_limits(kind):
     pump = configured_pump(commissioned(coil_type=kind), 1650)
-    assert pump.cop(-15, 0.5) < pump.cop(7, 0.5)
-    assert pump.cop(7, 0.05) < pump.cop(7, 0.5)
+    assert pump.cop(-15, 1.0) < pump.cop(7, 1.0)
+    assert pump.cop(7, 0.05) < pump.cop(7, 0.5) < pump.cop(7, 1.0)
+    # Higher airflow reduces coil lift and improves COP.
+    high_flow = replace(pump, flow=2200)
+    assert high_flow.cop(7, 1.0) > pump.cop(7, 1.0)
+    # Humid frost zone (+1 C, 95% RH) derates COP compared to dry air at same temp.
+    assert pump.cop(1, 1.0, outdoor_rh=95) < pump.cop(1, 1.0, outdoor_rh=40)
     cooling = replace(pump, heating=False)
-    assert cooling.cop(25, 0.5) > cooling.cop(35, 0.5)
-    assert pump.demand(3, -0.5, 0.05, 35) == 0
-    assert cooling.demand(-3, 0.5, 0.05, 16) == 0
-    assert pump.demand(0, 0, 0.05, 21) == 0
+    assert cooling.cop(25, 1.0) > cooling.cop(35, 1.0)
+    assert pump.duty_cycle(3, -0.5, 0.05, 35) == 0
+    assert cooling.duty_cycle(-3, 0.5, 0.05, 16) == 0
+    assert pump.duty_cycle(0, 0, 0.05, 21) == 0
+    # Binary live_demand strictly returns 0 or 100 and shuts off at duct limit.
     assert (
         live_demand(
             commissioned(coil_type=kind, supply_temperature=35), PLAN, 1650, None
         )
-        <= 45
+        == 0
+    )
+    assert (
+        live_demand(
+            commissioned(coil_type=kind, supply_temperature=25, temperature=20),
+            PLAN,
+            1650,
+            None,
+        )
+        == 100
     )
 
 

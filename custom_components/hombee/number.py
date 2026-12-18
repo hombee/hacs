@@ -35,6 +35,9 @@ _HAI_OPTION_NUMBERS: tuple[_HaiNumberSpec, ...] = (
         "nominal_air_flow_m3h", 1, 100000, 10, "m³/h", "mdi:weather-windy", None
     ),
     _HaiNumberSpec(
+        "maximum_air_flow_m3h", 1, 100000, 10, "m³/h", "mdi:fan-chevron-up", None
+    ),
+    _HaiNumberSpec(
         "minimum_fresh_air_m3h", 1, 100000, 5, "m³/h", "mdi:weather-windy", 30
     ),
     _HaiNumberSpec("bms_min_run_s", 60, 3600, 10, "s", "mdi:timer-outline", 300, True),

@@ -336,3 +336,115 @@ async def test_no_start_before_observed_season_follows_request(pump):
     client.raw[WINTER] = True
     await scan()
     assert bms.running(client.raw, True)
+    assert client.raw[COIL] == 100
+
+
+async def test_binary_commands_only_and_relay_startup_grace(hass, pump, monkeypatch):
+    """Carel PLC relays can lag HR425=100 by a few seconds without false mismatch."""
+    client, control, scan = pump
+    raw = client.raw
+    orig_write = client.async_write
+    lag_relays = [True]
+
+    def lagged_write(point, value):
+        res = orig_write(point, value)
+        if point.key == COIL and value == 100 and lag_relays[0]:
+            raw[START] = False
+            raw[HEAT] = False
+            raw[OUTPUT] = 1000
+        return res
+
+    monkeypatch.setattr(client, "async_write", lagged_write)
+    await scan()
+    await scan(30)
+    assert raw[SOURCE] == 1
+    await scan(180)
+    # HR425 jumped directly to 100 (binary ON) and waits cleanly during startup grace.
+    assert raw[COIL] == 100
+    assert control.bms.phase == "starting"
+    # A fast Autopilot tick 3 seconds later must NOT trip feedback_mismatch.
+    await scan(3)
+    assert raw[COIL] == 100
+    assert control.bms.phase == "starting"
+    # Relays close at +8s -> transitions smoothly to running.
+    raw[START] = True
+    raw[HEAT] = True
+    await scan(5)
+    assert control.bms.phase == "running" and bms.running(raw, True)
+    # Minimum run keeps HR425 at 100 (never 1%).
+    await control.async_set_target("target_temperature", 17)
+    await control.runtime.fast.async_refresh()
+    await hass.async_block_till_done()
+    await scan(10)
+    assert control.bms.phase == "minimum_run" and raw[COIL] == 100
+    # All coil writes during active BMS control are strictly binary 0 or 100.
+    coil_writes = [v for k, v in client.writes if k == COIL]
+    assert set(coil_writes) <= {0, 100}
+
+
+async def test_relay_never_closing_past_grace_stops_safely(pump, monkeypatch):
+    client, control, scan = pump
+    raw = client.raw
+    orig_write = client.async_write
+
+    def dead_relays(point, value):
+        res = orig_write(point, value)
+        if point.key == COIL and value == 100:
+            raw[START] = False
+            raw[HEAT] = False
+            raw[OUTPUT] = 1000
+        return res
+
+    monkeypatch.setattr(client, "async_write", dead_relays)
+    await scan()
+    await scan(30)
+    await scan(180)
+    assert raw[COIL] == 100 and control.bms.phase == "starting"
+    await scan(bms.START_GRACE_S + 1)
+    assert control.bms.phase == "feedback_mismatch"
+    assert raw[COIL] == 0
+
+
+async def test_bms_hvac_modes_enforce_direction_and_fan_only(hass, pump):
+    client, control, scan = pump
+    raw = client.raw
+    await heating(pump)
+    assert bms.running(raw, True)
+
+    # Switching to fan_only stops the compressor immediately (no heating/cooling).
+    await control.async_set_target("hvac_mode", "fan_only")
+    await scan(10)
+    assert bms.neutral(raw) and raw[COIL] == 0
+    await scan(240)
+    assert bms.neutral(raw) and raw[COIL] == 0
+
+    # Switching to cool while in winter changes over safely to summer when warm.
+    # Unit has already been neutral for >240s (> changeover & min_off), so season flips
+    # while neutral first, and cooling starts on the next scan.
+    await control.async_set_target("target_temperature", 17.0)
+    await control.async_set_target("hvac_mode", "cool")
+    assert raw[SEASON] == 0 and bms.neutral(raw)
+    await scan(30)
+    assert bms.running(raw, False)
+
+    # In cool mode, raising target above room (cold room) stops cooling and NEVER heats.
+    await control.async_set_target("target_temperature", 23.0)
+    await scan(70)
+    assert bms.neutral(raw)
+    await scan(240)
+    assert bms.neutral(raw) and raw[SEASON] == 0
+
+    # In heat mode, cold room changes over safely back to winter and heats.
+    await control.async_set_target("hvac_mode", "heat")
+    await scan(30)
+    assert raw[SEASON] == 1 and bms.neutral(raw)
+    await scan(150)
+    assert bms.running(raw, True)
+
+    # In heat_cool, room (19.5 C) inside [18.0, 22.0] stops and coasts cleanly.
+    await control.async_set_temperature_range(18.0, 22.0)
+    await control.async_set_target("hvac_mode", "heat_cool")
+    await scan(70)
+    assert bms.neutral(raw)
+    await scan(240)
+    assert bms.neutral(raw)

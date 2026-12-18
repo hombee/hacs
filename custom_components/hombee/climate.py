@@ -13,6 +13,9 @@ from time import monotonic
 from typing import Any, ClassVar
 
 from homeassistant.components.climate import (
+    ATTR_HVAC_MODE,
+    ATTR_TARGET_TEMP_HIGH,
+    ATTR_TARGET_TEMP_LOW,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
@@ -27,6 +30,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     DOMAIN,
+    FAN_MODE_TO_GEAR,
+    GEAR_TO_FAN_MODE,
+    HAI_FAN_MODES,
+    HAI_HVAC_MODES,
+    KEY_AUTO_SEASON,
     KEY_COOLING_DEMAND,
     KEY_CURRENT_FAN_GEAR,
     KEY_CURRENT_HUMIDITY_SETPOINT,
@@ -38,6 +46,10 @@ from .const import (
     KEY_PROGRAM_MODE,
     KEY_ROOM_HUMIDITY,
     KEY_ROOM_TEMPERATURE,
+    KEY_SEASON_SOURCE,
+    KEY_UNIT_SEASON_BMS,
+    NATIVE_FAN_MODES,
+    NATIVE_HVAC_MODES,
     OPTIMISTIC_HOLD_SECONDS,
     PRESET_COMFORT,
     PRESET_OFF,
@@ -57,8 +69,6 @@ from .entity import device_info
 from .intelligence.ventilation import PEOPLE
 from .modbus_client import HombeeAirModbusError
 from .registers import REGISTERS_BY_KEY, HombeeAirRegister
-
-_FAN_MODES = ["1", "2", "3"]
 
 
 async def async_setup_entry(
@@ -83,8 +93,8 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
     _attr_min_humidity = 0
     _attr_max_humidity = 100
     _attr_target_humidity_step = 1
-    _attr_hvac_modes: ClassVar[list[HVACMode]] = [HVACMode.AUTO]
-    _attr_fan_modes: ClassVar[list[str]] = _FAN_MODES
+    _attr_hvac_modes: ClassVar[list[HVACMode]] = list(NATIVE_HVAC_MODES)
+    _attr_fan_modes: ClassVar[list[str]] = list(NATIVE_FAN_MODES)
     _attr_preset_modes: ClassVar[list[str]] = list(PRESET_TO_PROGRAM)
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
@@ -101,6 +111,9 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         self._optimistic: dict[str, int] = {}
         self._optimistic_deadlines: dict[str, float] = {}
         self._last_active_program = PRESET_TO_PROGRAM[PRESET_COMFORT]
+        self._last_hai_hvac_mode = HVACMode.AUTO
+        self._last_native_hvac_mode = HVACMode.AUTO
+        self._last_non_bms_season_source = 0
         self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_climate"
         self._attr_device_info = device_info(runtime.slug, title)
 
@@ -124,7 +137,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
 
     @property
     def min_humidity(self):
-        return 20 if self._local else self._attr_min_humidity
+        return self._attr_min_humidity
 
     @property
     def max_humidity(self):
@@ -169,11 +182,43 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
                 return value
         return None
 
+    def _uses_temperature_range(self) -> bool:
+        if self.hvac_mode != HVACMode.HEAT_COOL:
+            return False
+        if self._local:
+            return True
+        preset = self._active_preset()
+        return preset is not None and len(preset.temperature_keys) == 2
+
     @property
     def target_temperature(self) -> float | None:
+        if self._uses_temperature_range() or self.hvac_mode == HVACMode.FAN_ONLY:
+            return None
         if control := self._local:
             return control.temperature_goal
         return self._numeric(KEY_CURRENT_TEMPERATURE_SETPOINT)
+
+    @property
+    def target_temperature_low(self) -> float | None:
+        if not self._uses_temperature_range():
+            return None
+        if control := self._local:
+            return control.targets["target_temperature_low"]
+        preset = self._active_preset()
+        if preset is None or len(preset.temperature_keys) != 2:
+            return None
+        return self._numeric(preset.temperature_keys[0])
+
+    @property
+    def target_temperature_high(self) -> float | None:
+        if not self._uses_temperature_range():
+            return None
+        if control := self._local:
+            return control.targets["target_temperature_high"]
+        preset = self._active_preset()
+        if preset is None or len(preset.temperature_keys) != 2:
+            return None
+        return self._numeric(preset.temperature_keys[1])
 
     @property
     def target_humidity(self) -> float | None:
@@ -182,11 +227,31 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         return self._numeric(KEY_CURRENT_HUMIDITY_SETPOINT)
 
     @property
-    def hvac_mode(self) -> HVACMode | None:
+    def hvac_modes(self) -> list[HVACMode]:
+        return list(HAI_HVAC_MODES) if self._local else list(NATIVE_HVAC_MODES)
+
+    def _native_hvac_mode(self) -> HVACMode | None:
         program = self._program()
         if program is None:
             return None
-        return HVACMode.OFF if program == PROGRAM_OFF else HVACMode.AUTO
+        if program == PROGRAM_OFF:
+            return HVACMode.OFF
+        if self._raw(KEY_AUTO_SEASON) == 1:
+            return HVACMode.HEAT_COOL
+        if self._raw(KEY_SEASON_SOURCE) == 1:
+            season = self._raw(KEY_UNIT_SEASON_BMS)
+            if season in (0, 1):
+                return HVACMode.HEAT if season == 1 else HVACMode.COOL
+        return HVACMode.AUTO
+
+    @property
+    def hvac_mode(self) -> HVACMode | None:
+        if control := self._local:
+            configured = control.targets.get("hvac_mode", HVACMode.AUTO.value)
+            if configured == HVACMode.OFF or self._program() == PROGRAM_OFF:
+                return HVACMode.OFF
+            return HVACMode(configured)
+        return self._native_hvac_mode()
 
     @property
     def hvac_action(self) -> HVACAction | None:
@@ -195,9 +260,17 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
             return None
         if program == PROGRAM_OFF:
             return HVACAction.OFF
+        if self._flag(KEY_HEATING_DEMAND) or (
+            self._flag("do_heat_cool_com_dout_val")
+            and self._flag("do_heat_cool_heat_dout_val")
+        ):
+            return HVACAction.HEATING
+        if self._flag(KEY_COOLING_DEMAND) or (
+            self._flag("do_heat_cool_com_dout_val")
+            and self._flag("do_heat_cool_cool_dout_val")
+        ):
+            return HVACAction.COOLING
         demand_actions = (
-            (KEY_HEATING_DEMAND, HVACAction.HEATING),
-            (KEY_COOLING_DEMAND, HVACAction.COOLING),
             (KEY_DRYING_DEMAND, HVACAction.DRYING),
             (KEY_FANS_RUNNING, HVACAction.FAN),
         )
@@ -224,19 +297,30 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
 
     @property
     def supported_features(self) -> ClimateEntityFeature:
-        features = self._attr_supported_features
+        features = (
+            ClimateEntityFeature.FAN_MODE
+            | ClimateEntityFeature.PRESET_MODE
+            | ClimateEntityFeature.TURN_ON
+            | ClimateEntityFeature.TURN_OFF
+        )
         if not self._local and self.preset_mode == PRESET_STANDBY:
             # Standby has independent start/stop thresholds, not a single target.
-            features &= ~(
-                ClimateEntityFeature.TARGET_TEMPERATURE
-                | ClimateEntityFeature.TARGET_HUMIDITY
-            )
+            return features
+        features |= ClimateEntityFeature.TARGET_HUMIDITY
+        if self._uses_temperature_range():
+            features |= ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
+        elif self.hvac_mode != HVACMode.FAN_ONLY:
+            features |= ClimateEntityFeature.TARGET_TEMPERATURE
         return features
+
+    @property
+    def fan_modes(self) -> list[str]:
+        return list(HAI_FAN_MODES) if self._local else list(NATIVE_FAN_MODES)
 
     @property
     def fan_mode(self) -> str | None:
         if control := self._local:
-            return str(control.targets["fan_gear"])
+            return str(control.targets["fan_mode"])
         # The fan control edits the selected program's configured gear. CurrFanGear
         # is independent feedback and can still describe the previous program.
         mode = self.preset_mode
@@ -255,17 +339,92 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
 
     @staticmethod
     def _gear_mode(raw: int | bool | None) -> str | None:
-        gear = str(raw)
-        return gear if gear in _FAN_MODES else None
+        if isinstance(raw, int) and not isinstance(raw, bool):
+            return GEAR_TO_FAN_MODE.get(raw)
+        return None
+
+    def _heating_active(self) -> bool:
+        return self._flag(KEY_HEATING_DEMAND) or (
+            self._flag("do_heat_cool_com_dout_val")
+            and self._flag("do_heat_cool_heat_dout_val")
+        )
+
+    def _cooling_active(self) -> bool:
+        return self._flag(KEY_COOLING_DEMAND) or (
+            self._flag("do_heat_cool_com_dout_val")
+            and self._flag("do_heat_cool_cool_dout_val")
+        )
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        if control := self._local:
+            if hvac_mode not in HAI_HVAC_MODES:
+                raise HomeAssistantError(f"Unsupported HVAC mode: {hvac_mode}")
+            if hvac_mode != HVACMode.OFF:
+                self._last_hai_hvac_mode = hvac_mode
+            await control.async_set_target("hvac_mode", hvac_mode)
+            return
+        if hvac_mode not in NATIVE_HVAC_MODES:
+            raise HomeAssistantError(f"Unsupported HVAC mode: {hvac_mode}")
         if hvac_mode == HVACMode.OFF:
             await self._write_program(PROGRAM_OFF)
-        else:
-            await self._write_program(self._last_active_program)
+            return
+        await self._async_set_native_hvac_mode(hvac_mode)
+
+    def _native_mode_writes(self, hvac_mode: HVACMode) -> list[tuple[str, int]]:
+        if hvac_mode in (HVACMode.HEAT, HVACMode.COOL):
+            current_source = self._raw(KEY_SEASON_SOURCE)
+            if isinstance(current_source, int) and current_source in (0, 2, 3, 4):
+                self._last_non_bms_season_source = current_source
+        if hvac_mode == HVACMode.HEAT:
+            if self._cooling_active():
+                raise HomeAssistantError(
+                    "Cannot switch to heating while cooling is active"
+                )
+            return [
+                (KEY_AUTO_SEASON, 0),
+                (KEY_UNIT_SEASON_BMS, 1),
+                (KEY_SEASON_SOURCE, 1),
+            ]
+        if hvac_mode == HVACMode.COOL:
+            if self._heating_active():
+                raise HomeAssistantError(
+                    "Cannot switch to cooling while heating is active"
+                )
+            return [
+                (KEY_AUTO_SEASON, 0),
+                (KEY_UNIT_SEASON_BMS, 0),
+                (KEY_SEASON_SOURCE, 1),
+            ]
+        if hvac_mode == HVACMode.HEAT_COOL:
+            return [(KEY_AUTO_SEASON, 1)]
+        updates = [(KEY_AUTO_SEASON, 0)]
+        if self._raw(KEY_SEASON_SOURCE) == 1:
+            if self._heating_active() or self._cooling_active():
+                raise HomeAssistantError(
+                    "Cannot change season source while heating or cooling is active"
+                )
+            updates.append((KEY_SEASON_SOURCE, self._last_non_bms_season_source))
+        return updates
+
+    async def _async_set_native_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        updates = self._native_mode_writes(hvac_mode)
+        if self._program() == PROGRAM_OFF:
+            updates.append((KEY_PROGRAM_MODE, self._last_active_program))
+        optimistic: dict[str, int] = {}
+        writes: list[tuple[HombeeAirRegister, int]] = []
+        for key, raw_val in updates:
+            if self._raw(key) != raw_val:
+                optimistic[key] = raw_val
+                writes.append((REGISTERS_BY_KEY[key], raw_val))
+        self._last_native_hvac_mode = hvac_mode
+        if writes:
+            await self._write_optimistic(optimistic, writes)
 
     async def async_turn_on(self) -> None:
-        await self.async_set_hvac_mode(HVACMode.AUTO)
+        target_mode = (
+            self._last_hai_hvac_mode if self._local else self._last_native_hvac_mode
+        )
+        await self.async_set_hvac_mode(target_mode)
 
     async def async_turn_off(self) -> None:
         await self.async_set_hvac_mode(HVACMode.OFF)
@@ -280,6 +439,55 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         await self._write_program(program)
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
+        if (requested_mode := kwargs.get(ATTR_HVAC_MODE)) is not None:
+            await self.async_set_hvac_mode(HVACMode(requested_mode))
+        low = kwargs.get(ATTR_TARGET_TEMP_LOW)
+        high = kwargs.get(ATTR_TARGET_TEMP_HIGH)
+        if low is not None or high is not None:
+            if control := self._local:
+                eff_low = (
+                    control.targets["target_temperature_low"]
+                    if low is None
+                    else float(low)
+                )
+                eff_high = (
+                    control.targets["target_temperature_high"]
+                    if high is None
+                    else float(high)
+                )
+                await control.async_set_temperature_range(eff_low, eff_high)
+                return
+            preset = self._require_active_preset()
+            if len(preset.temperature_keys) != 2:
+                raise HomeAssistantError(
+                    "This program has no dual temperature range to change"
+                )
+            eff_low = (
+                self._numeric(preset.temperature_keys[0]) if low is None else float(low)
+            )
+            eff_high = (
+                self._numeric(preset.temperature_keys[1])
+                if high is None
+                else float(high)
+            )
+            if eff_low is not None and eff_high is not None and eff_low > eff_high:
+                raise HomeAssistantError(
+                    "Lower target temperature cannot exceed upper target temperature"
+                )
+            writes: list[tuple[HombeeAirRegister, int]] = []
+            optimistic: dict[str, int] = {}
+            for key, value in (
+                (preset.temperature_keys[0], low),
+                (preset.temperature_keys[1], high),
+            ):
+                if value is not None:
+                    register = REGISTERS_BY_KEY[key]
+                    raw = register.encode_numeric(float(value))
+                    writes.append((register, raw))
+                    optimistic[key] = raw
+            if writes:
+                await self._write_optimistic(optimistic, writes)
+            return
         temperature = kwargs.get(ATTR_TEMPERATURE)
         if temperature is None:
             return
@@ -297,14 +505,16 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         await self._write_setpoints(preset.humidity_keys, humidity)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
-        if fan_mode not in _FAN_MODES:
-            raise HomeAssistantError(f"Unknown fan mode: {fan_mode}")
         if control := self._local:
-            await control.async_set_target("fan_gear", int(fan_mode))
+            if fan_mode not in HAI_FAN_MODES:
+                raise HomeAssistantError(f"Unknown fan mode: {fan_mode}")
+            await control.async_set_target("fan_mode", fan_mode)
             return
+        gear = FAN_MODE_TO_GEAR.get(fan_mode)
+        if gear is None:
+            raise HomeAssistantError(f"Unknown fan mode: {fan_mode}")
         preset = self._require_active_preset()
         register = REGISTERS_BY_KEY[preset.fan_gear_key]
-        gear = int(fan_mode)
         await self._write_optimistic(
             {register.key: gear},
             [(register, gear)],
@@ -316,6 +526,15 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         program = self._program()
         if program is not None and program != PROGRAM_OFF:
             self._last_active_program = program
+        source = self._raw(KEY_SEASON_SOURCE)
+        if isinstance(source, int) and source in (0, 2, 3, 4):
+            self._last_non_bms_season_source = source
+        mode = self.hvac_mode
+        if mode is not None and mode != HVACMode.OFF:
+            if self._local:
+                self._last_hai_hvac_mode = mode
+            else:
+                self._last_native_hvac_mode = mode
         self.async_write_ha_state()
 
     async def _write_program(self, program: int) -> None:

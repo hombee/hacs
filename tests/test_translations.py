@@ -56,8 +56,7 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
         + len(permissions)
         + 5  # coil + heater types
         + 3  # option selects
-        + 14  # option numbers
-        + 2  # option texts
+        + 15  # option numbers
         + 2  # diagnostic sensors
     )
     expected = (

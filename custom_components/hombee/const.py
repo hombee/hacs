@@ -6,6 +6,14 @@ import re
 from dataclasses import dataclass
 from datetime import timedelta
 
+from homeassistant.components.climate import (
+    FAN_AUTO,
+    FAN_HIGH,
+    FAN_LOW,
+    FAN_MEDIUM,
+    HVACMode,
+)
+
 DOMAIN = "hombee"
 LIGHTING_UPDATED = f"{DOMAIN}_lighting_updated"
 
@@ -69,6 +77,33 @@ PRESET_TO_PROGRAM = {
 }
 PROGRAM_TO_PRESET = {value: key for key, value in PRESET_TO_PROGRAM.items()}
 
+FAN_MODE_TO_GEAR: dict[str, int] = {
+    FAN_LOW: 1,
+    FAN_MEDIUM: 2,
+    FAN_HIGH: 3,
+}
+GEAR_TO_FAN_MODE: dict[int, str] = {
+    gear: mode for mode, gear in FAN_MODE_TO_GEAR.items()
+}
+NATIVE_FAN_MODES: tuple[str, ...] = (FAN_LOW, FAN_MEDIUM, FAN_HIGH)
+HAI_FAN_MODES: tuple[str, ...] = (FAN_AUTO, FAN_LOW, FAN_MEDIUM, FAN_HIGH)
+
+HAI_HVAC_MODES: tuple[HVACMode, ...] = (
+    HVACMode.OFF,
+    HVACMode.HEAT,
+    HVACMode.COOL,
+    HVACMode.HEAT_COOL,
+    HVACMode.AUTO,
+    HVACMode.FAN_ONLY,
+)
+NATIVE_HVAC_MODES: tuple[HVACMode, ...] = (
+    HVACMode.OFF,
+    HVACMode.HEAT,
+    HVACMode.COOL,
+    HVACMode.HEAT_COOL,
+    HVACMode.AUTO,
+)
+
 KEY_ROOM_TEMPERATURE = "room_temperature"
 KEY_ROOM_HUMIDITY = "room_humidity"
 KEY_CURRENT_TEMPERATURE_SETPOINT = "current_temperature_setpoint"
@@ -81,6 +116,10 @@ KEY_FANS_RUNNING = "fans_running"
 KEY_COOLING_DEMAND = "msk_cool_img"
 KEY_HEATING_DEMAND = "msk_heat_img"
 KEY_DRYING_DEMAND = "msk_dehum_img"
+KEY_AUTO_SEASON = "auto_season"
+KEY_SEASON_SOURCE = "season_source"
+KEY_UNIT_SEASON_BMS = "unit_season_bms"
+KEY_UNIT_COOL_HEAT_MODE = "unit_cool_heat_mode"
 
 
 @dataclass(frozen=True, slots=True)

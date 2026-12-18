@@ -1,29 +1,40 @@
 """Single-zone outdoor air, occupancy and energy trade-offs."""
 
 import pytest
-from test_air_components import CURVES, INPUTS
+from test_air_components import INPUTS
 from test_air_optimizer import sample
 
 from custom_components.hombee.intelligence import components
 from custom_components.hombee.intelligence.inputs import DEFAULT_TARGETS, make_sample
 from custom_components.hombee.intelligence.optimizer import decide
+from custom_components.hombee.intelligence.pump import configured_pump
 from custom_components.hombee.intelligence.ventilation import (
     MIXER,
+    airflow_limits,
+    continuous_fan_speeds,
     exchange,
+    fan_bounds,
+    fan_commands,
     flow_diagnostics,
     live_mix,
     mixing,
     profile_inputs,
+    steam_fraction,
     supply_flow,
     ventilation_gear,
 )
 
 
 def zone(**changes):
+    nominal = changes.get("nominal_air_flow_m3h", 1500)
     options = {
-        **CURVES,
         "direct_outputs": ["fans", "heat_exchanger", "mix_damper"],
-        "nominal_air_flow_m3h": 1500,
+        **({"nominal_air_flow_m3h": nominal} if nominal is not None else {}),
+        **(
+            {"maximum_air_flow_m3h": changes["maximum_air_flow_m3h"]}
+            if "maximum_air_flow_m3h" in changes
+            else {}
+        ),
     }
     return {
         **sample(),
@@ -150,23 +161,82 @@ def test_unrated_unit_still_respects_limit(opening):
 
 def test_outdoor_heat_reduces_coil_command_and_recovery():
     data = zone(
-        temperature=20,
+        temperature=20.4,
         humidity=40,
         outdoor_temperature=30,
         outdoor_humidity=30,
         recovery_percent=0,
     )
-    raw = {**INPUTS, "ao_heat_cool_aout_val": 400, "heat_exchg_req_final": 0}
+    raw = {**INPUTS, "ao_heat_cool_aout_val": 0, "heat_exchg_req_final": 0}
     options = {"direct_outputs": ["mix_damper", "heating_cooling", "heat_exchanger"]}
     warm = components.targets(None, options, raw, data, PLAN)
     cold = components.targets(
         None, options, raw, {**data, "outdoor_temperature": 0}, PLAN
     )
-    assert warm[MIXER] == 16 and cold[MIXER] == 6
-    assert warm["heating_cooling_manual_override"] == 35
-    assert cold["heating_cooling_manual_override"] == 45
+    assert warm[MIXER] > cold[MIXER] == 6
+    assert warm["heating_cooling_manual_override"] == 0
+    assert cold["heating_cooling_manual_override"] == 100
     assert warm["heat_exchanger_manual_override"] == 0
     assert cold["heat_exchanger_manual_override"] == 5
+
+
+def test_continuous_auto_fan_scales_with_presets_co2_and_pump_cop():
+    base = zone(
+        air_model="LV2200-water",
+        nominal_air_flow_m3h=2200,
+        coil_type="air_to_water",
+        duct_min=15,
+        duct_max=36,
+        supply_fan_min=30,
+        supply_fan_max=100,
+        return_fan_min=30,
+        return_fan_max=100,
+        outdoor_temperature=0,
+        temperature=21,
+        target_temperature=22,
+        co2=500,
+    )
+    pump = configured_pump(base, 1650)
+    # 1. Idle (pump OFF) uses minimum IAQ speed; presets increase airflow smoothly.
+    eco_s, eco_r = continuous_fan_speeds(
+        {**base, "people": 0, "required_fresh_air_m3h": 30}, pump_on=False, pump=pump
+    )
+    guests_s, guests_r = continuous_fan_speeds(
+        {**base, "people": 10, "required_fresh_air_m3h": 200}, pump_on=False, pump=pump
+    )
+    assert eco_s == 30 and eco_r == 30
+    assert 50 <= guests_s <= 65 and guests_s > eco_s
+    assert 60 <= guests_r <= 75 and guests_r > eco_r
+
+    # 2. Continuous proportional CO2 DCV increases fan smoothly without discrete jumps.
+    co2_mid_s, _ = continuous_fan_speeds(
+        {**base, "required_fresh_air_m3h": 60, "co2": 1050}, pump_on=False, pump=pump
+    )
+    co2_high_s, _ = continuous_fan_speeds(
+        {**base, "required_fresh_air_m3h": 60, "co2": 1300}, pump_on=False, pump=pump
+    )
+    assert eco_s < co2_mid_s < co2_high_s == 100
+
+    # 3. Binary pump ON co-optimizes fan speed, COP, and duct safety.
+    on_s, _ = continuous_fan_speeds(
+        {**base, "required_fresh_air_m3h": 60}, pump_on=True, pump=pump
+    )
+    assert eco_s < on_s < 100
+
+    # 4. Free cooling economizer smoothly boosts fan when outdoor air is cool & dry.
+    free_s, _ = continuous_fan_speeds(
+        {
+            **base,
+            "heating_season": False,
+            "temperature": 25,
+            "target_temperature": 22,
+            "outdoor_temperature": 14,
+            "required_fresh_air_m3h": 60,
+        },
+        pump_on=False,
+        pump=configured_pump({**base, "heating_season": False}, 1650),
+    )
+    assert free_s > eco_s
 
 
 @pytest.mark.parametrize("value", [None, 0, 299, -32768, 32767, 65535])
@@ -192,3 +262,71 @@ def test_sensorless_boost_return_respects_floor_and_autopilot():
     ]:
         plan, _ = decide({**base, **extra}, {})
         assert plan["fan_gear"] == expected
+
+
+def test_zero_humidity_and_fan_only_in_optimizer_and_ventilation():
+    assert steam_fraction(25.0, 22.0, 0.0, None) == 0.0
+    sample = zone(
+        fan_mode="auto",
+        hvac_mode="fan_only",
+        target_humidity=0,
+        previous_humidity=0,
+        humidity=28.0,
+        temperature=25.0,
+        target_temperature=21.0,
+        outdoor_temperature=14.0,
+        air_model="LV2200",
+        coil_type="air_to_water",
+        coil_percent=0,
+        coil_on=False,
+        heating_season=False,
+        duct_min=10.0,
+        duct_max=40.0,
+        supply_temperature=23.0,
+        supply_fan_min=30,
+        supply_fan_max=100,
+        return_fan_min=30,
+        return_fan_max=100,
+        people=0,
+        required_fresh_air_m3h=30,
+    )
+    plan, _ = decide(sample, {})
+    assert plan["humidity"] == 0.0
+    assert plan["pump_on"] is False
+    # In fan_only, fans stay at minimum IAQ floor (no free-cooling economizer boost).
+    s, r = continuous_fan_speeds(sample, pump_on=False)
+    assert s == 30 and r == 30
+
+
+def test_nominal_and_maximum_airflow_govern_speeds_and_capacity():
+    options = {"nominal_air_flow_m3h": 3300, "maximum_air_flow_m3h": 3000}
+    nominal, maximum, ratio = airflow_limits(options)
+    assert nominal == 3300.0 and maximum == 3000.0
+    assert ratio == pytest.approx(3000.0 / 3300.0)
+
+    # PLC allows 30..100%, but 6 ACH cap (3000/3300) restricts max speed to 91%.
+    assert fan_bounds(INPUTS, "supply_fan", options) == (30, 91)
+    assert fan_bounds(INPUTS, "return_fan", options) == (30, 91)
+    assert fan_commands(INPUTS, 1, options) == {"supply_fan": 36, "return_fan": 36}
+    assert fan_commands(INPUTS, 2, options) == {"supply_fan": 68, "return_fan": 68}
+    assert fan_commands(INPUTS, 3, options) == {"supply_fan": 91, "return_fan": 91}
+
+    # Mixing outdoor capacity uses maximum building flow (3000/6 = 500 m3/h = 1 ACH),
+    # while supply flow maps fan % against nominal (3300 * 91% ≈ 3003 m3/h = 6 ACH).
+    data = {
+        **zone(),
+        **profile_inputs(options, INPUTS, "comfort_plus", True),
+        "supply_fan_min": 30,
+        "supply_fan_max": 91,
+        "return_fan_min": 30,
+        "return_fan_max": 91,
+        "air_flow_m3h": None,
+        "co2": 1400,
+    }
+    mix = mixing(data, 3)
+    assert mix is not None
+    assert mix.capacity == pytest.approx(500.0)
+    assert mix.flow == pytest.approx(3300.0 * 0.91)
+    # Even under severe CO2 (1400 ppm), continuous auto fan never exceeds 91% (6 ACH).
+    s, r = continuous_fan_speeds(data, pump_on=False)
+    assert s == 91 and r <= 91

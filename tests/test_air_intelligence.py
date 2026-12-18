@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from autopilot.ha_autopilot_support import SimulatedPort, action, climate, plan
+from homeassistant.components.climate import ClimateEntityFeature
 from homeassistant.core import Context, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -222,7 +223,7 @@ async def test_real_mpc_sensor_choice_switch_and_handback(hass, unit):
     assert control.telemetry.pending == 1
     assert control.last_decision["diagnostics"]["horizon_hours"] == 24
     assert control.last_decision["fan_gear"] == 3
-    assert client.writes == [(COIL, 70)]
+    assert client.writes == [(COIL, 0)]
     assert client.raw[FAN] == 2
     await _switch(hass, False)
     assert not control.owned and not control.telemetry.pending
@@ -263,7 +264,7 @@ async def test_plc_writes_blocked_while_hai_enabled_and_pre_hai_values_restored(
     with pytest.raises(HomeAssistantError, match="Hombee Air Intelligence is enabled"):
         await control.runtime.async_write(REGISTERS_BY_KEY[TEMP], 225)
     assert client.writes == writes_before
-    # Service writes and climate turn_off are also blocked without touching Modbus.
+    # Service writes and direct PLC entities are blocked without touching Modbus.
     with pytest.raises(HomeAssistantError, match="Hombee Air Intelligence is enabled"):
         await hass.services.async_call(
             "hombee",
@@ -271,11 +272,15 @@ async def test_plc_writes_blocked_while_hai_enabled_and_pre_hai_values_restored(
             {"installation_id": "test_unit", "key": TEMP, "value": 225},
             blocking=True,
         )
+    program_select = er.async_get(hass).async_get_entity_id(
+        "select", "hombee", "hombee_test_unit_program_mode"
+    )
+    assert program_select is not None
     with pytest.raises(HomeAssistantError, match="Hombee Air Intelligence is enabled"):
         await hass.services.async_call(
-            "climate",
-            "turn_off",
-            {"entity_id": "climate.hombee_air"},
+            "select",
+            "select_option",
+            {"entity_id": program_select, "option": "economy"},
             blocking=True,
         )
     assert client.writes == writes_before
@@ -303,8 +308,17 @@ async def test_hai_config_entities_editable_on_and_off(hass, unit):
     mode_id = registry.async_get_entity_id(
         "select", "hombee", "hombee_test_unit_intelligence_bms_coil_mode"
     )
-    curve_id = registry.async_get_entity_id(
-        "text", "hombee", "hombee_test_unit_intelligence_supply_fan_curve"
+    nominal_id = registry.async_get_entity_id(
+        "number", "hombee", "hombee_test_unit_intelligence_nominal_air_flow_m3h"
+    )
+    max_flow_id = registry.async_get_entity_id(
+        "number", "hombee", "hombee_test_unit_intelligence_maximum_air_flow_m3h"
+    )
+    assert (
+        registry.async_get_entity_id(
+            "text", "hombee", "hombee_test_unit_intelligence_supply_fan_curve"
+        )
+        is None
     )
     wet_id = registry.async_get_entity_id(
         "switch", "hombee", "hombee_test_unit_intelligence_use_wet_flow"
@@ -312,7 +326,7 @@ async def test_hai_config_entities_editable_on_and_off(hass, unit):
     status_id = registry.async_get_entity_id(
         "sensor", "hombee", "hombee_test_unit_intelligence_status"
     )
-    assert all((band_id, mode_id, curve_id, wet_id, status_id))
+    assert all((band_id, mode_id, nominal_id, max_flow_id, wet_id, status_id))
     assert registry.async_get(band_id).entity_category == "config"
     assert registry.async_get(status_id).entity_category == "diagnostic"
     assert hass.states.get(status_id).state == "off"
@@ -328,17 +342,25 @@ async def test_hai_config_entities_editable_on_and_off(hass, unit):
         blocking=True,
     )
     await hass.services.async_call(
-        "text",
-        "set_value",
-        {"entity_id": curve_id, "value": "35,70,100"},
-        blocking=True,
+        "number", "set_value", {"entity_id": nominal_id, "value": 3300}, blocking=True
     )
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": max_flow_id, "value": 3000}, blocking=True
+    )
+    with pytest.raises(HomeAssistantError, match="cannot exceed nominal"):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": max_flow_id, "value": 3500},
+            blocking=True,
+        )
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": wet_id}, blocking=True
     )
     assert control.entry.options["comfort_band"] == 1.0
     assert control.entry.options["bms_coil_mode"] == "cool_only"
-    assert control.entry.options["supply_fan_curve"] == "35,70,100"
+    assert control.entry.options["nominal_air_flow_m3h"] == 3300
+    assert control.entry.options["maximum_air_flow_m3h"] == 3000
     assert control.entry.options["use_wet_flow"] is True
 
     # Also editable while HAI is on (without blocking!)
@@ -506,7 +528,7 @@ async def test_plc_program_and_target_changes_do_not_affect_control(hass, unit):
     await control.runtime.fast.async_refresh()
     await hass.async_block_till_done()
     await control.run(force=True)
-    assert control.status == "active" and control.owned[COIL][1] == 70
+    assert control.status == "active" and control.owned[COIL][1] == 0
     assert client.raw[HUMIDITY] == 450
     assert client.raw[FAN] == 2
 
@@ -524,34 +546,71 @@ async def test_optional_panel_alarm_holds_control(hass, unit):
 
 async def test_local_climate_changes_persist_without_program_writes(hass, unit):
     client, control = unit
-    await _switch(hass, True)
     entity = "climate.hombee_air"
+    assert hass.states.get(entity).attributes["fan_modes"] == ["low", "medium", "high"]
+    assert hass.states.get(entity).attributes["hvac_modes"] == [
+        "off",
+        "heat",
+        "cool",
+        "heat_cool",
+        "auto",
+    ]
+    await _switch(hass, True)
+    assert hass.states.get(entity).attributes["hvac_modes"] == [
+        "off",
+        "heat",
+        "cool",
+        "heat_cool",
+        "auto",
+        "fan_only",
+    ]
+    assert hass.states.get(entity).attributes["min_humidity"] == 0
+    assert hass.states.get(entity).attributes["fan_modes"] == [
+        "auto",
+        "low",
+        "medium",
+        "high",
+    ]
+    assert hass.states.get(entity).attributes["fan_mode"] == "auto"
     for service, key, value in [
         ("set_temperature", "temperature", 26.2),
         ("set_humidity", "humidity", 53),
-        ("set_fan_mode", "fan_mode", "1"),
+        ("set_fan_mode", "fan_mode", "low"),
     ]:
         await hass.services.async_call(
             "climate", service, {"entity_id": entity, key: value}, blocking=True
         )
         await hass.async_block_till_done()
         assert hass.states.get(entity).attributes[key] == value
-    assert client.raw[COIL] == 80
+    assert client.raw[COIL] == 100
     with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
         assert await hass.config_entries.async_reload(control.entry.entry_id)
         await hass.async_block_till_done()
     current = control.entry.runtime_data.intelligence
     assert current.targets == {
+        "hvac_mode": "auto",
         "target_temperature": 26.2,
+        "target_temperature_low": 20.0,
+        "target_temperature_high": 24.0,
         "target_humidity": 53,
         "fan_gear": 1,
+        "fan_mode": "low",
     }
+    await hass.services.async_call(
+        "climate",
+        "set_fan_mode",
+        {"entity_id": entity, "fan_mode": "auto"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(entity).attributes["fan_mode"] == "auto"
     await _switch(hass, False)
     assert {k for k, _ in client.writes} == {COIL}
     assert client.raw[COIL] == 101
     assert hass.states.get(entity).attributes["humidity"] == 50
     assert hass.states.get(entity).attributes["temperature"] == 24
-    assert hass.states.get(entity).attributes["fan_mode"] == "2"
+    assert hass.states.get(entity).attributes["fan_mode"] == "medium"
+    assert hass.states.get(entity).attributes["fan_modes"] == ["low", "medium", "high"]
 
 
 async def test_default_options_take_full_control_without_editing_program(hass, unit):
@@ -627,6 +686,7 @@ async def test_frost_input_stops_control_without_native_alarm(hass, unit):
 )
 async def test_invalid_plan_never_reaches_an_output(hass, unit, changes):
     client, control = unit
+    await control.async_set_target("fan_mode", "medium", allow_inactive=True)
     plan = {
         "temperature": 22,
         "humidity": 40,
@@ -811,8 +871,7 @@ async def test_air_api_patch_and_local_operation(
         2,
         before,
         options={
-            "supply_fan_curve": "30,60,90",
-            "return_fan_curve": "35,65,95",
+            "maximum_air_flow_m3h": 2400,
             "power_entity": "sensor.power",
         },
     )
@@ -820,6 +879,7 @@ async def test_air_api_patch_and_local_operation(
     active = result["result"]["units"][0]
     assert control.entry.options["private"] == "keep"
     assert active["options"]["nominal_air_flow_m3h"] == 2700
+    assert active["options"]["maximum_air_flow_m3h"] == 2400
     assert active["controlStatus"] == "active"
     assert COIL in active["ownedOutputs"]
     assert not active["autopilot"]
@@ -839,7 +899,8 @@ async def test_air_api_rejects_bad_patch_without_writing(hass, unit, hass_ws_cli
         {},
         {"options": {"host": "remote"}},
         {"options": {"nominal_air_flow_m3h": True}},
-        {"options": {"supply_fan_curve": "100,1,1"}},
+        {"options": {"supply_fan_curve": "30,60,90"}},
+        {"options": {"nominal_air_flow_m3h": 3000, "maximum_air_flow_m3h": 3300}},
         {"options": {"direct_outputs": ["fans"]}},
         {"options": {"direct_outputs": ["heater_1"]}},
         {"options": {"direct_outputs": "fans"}},
@@ -893,4 +954,132 @@ async def test_air_api_controls_and_independent_permissions(
         if value == "unconfigured":
             assert not current["control"]["heater_1_allowed"]
     assert not control.owned and all(key == COIL for key, _ in client.writes)
+    assert client.raw[COIL] == 101
+
+
+async def test_hai_all_hvac_modes_humidification_and_zero_target(hass, unit):
+    client, control = unit
+    entity = "climate.hombee_air"
+    client.raw.update(
+        {
+            "en_humidification": True,
+            "en_hum_reg_msk": True,
+            "humidifier_request": 400,
+            "supply_humidity": 400,
+            "winter_max_duct_humidity": 800,
+            "room_humidity": 300,
+            "hum_to_regulation": 300,
+            "temp_to_regulation": 200,
+        }
+    )
+    await control.runtime.fast.async_refresh()
+    await control.runtime.slow.async_refresh()
+    await _switch(hass, True)
+    assert control.status == "active"
+
+    # Reject "dry" even under HAI.
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": entity, "hvac_mode": "dry"},
+            blocking=True,
+        )
+
+    # All 5 active modes expose TARGET_HUMIDITY and accept target_humidity = 0.
+    for mode in ("heat", "cool", "heat_cool", "auto", "fan_only"):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": entity, "hvac_mode": mode},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        state = hass.states.get(entity)
+        assert state.state == mode
+        features = state.attributes["supported_features"]
+        assert features & ClimateEntityFeature.TARGET_HUMIDITY
+        assert bool(features & ClimateEntityFeature.TARGET_TEMPERATURE_RANGE) == (
+            mode == "heat_cool"
+        )
+        assert bool(features & ClimateEntityFeature.TARGET_TEMPERATURE) == (
+            mode not in ("heat_cool", "fan_only")
+        )
+
+    # In fan_only, coil is forced to 0 while humidifier remains active!
+    assert client.raw[COIL] == 0
+    assert client.raw["humidifier_manual_override"] > 0
+
+    # Setting target_humidity = 0 turns humidifier directly off (0%).
+    await hass.services.async_call(
+        "climate",
+        "set_humidity",
+        {"entity_id": entity, "humidity": 0},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(entity).attributes["humidity"] == 0
+    assert client.raw["humidifier_manual_override"] == 0
+
+
+async def test_hai_heat_cool_range_and_off_restores_program(hass, unit):
+    client, control = unit
+    entity = "climate.hombee_air"
+    client.raw["temp_to_regulation"] = 200
+    await control.runtime.fast.async_refresh()
+    await _switch(hass, True)
+
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": entity, "hvac_mode": "heat_cool"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": entity, "target_temp_low": 19.0, "target_temp_high": 25.0},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get(entity)
+    assert state.attributes["target_temp_low"] == 19.0
+    assert state.attributes["target_temp_high"] == 25.0
+    assert client.raw[COIL] == 0
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {"entity_id": entity, "target_temp_low": 26.0, "target_temp_high": 21.0},
+            blocking=True,
+        )
+
+    # Turning off under HAI releases direct overrides and writes program_mode = 0.
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": entity, "hvac_mode": "off"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(entity).state == "off"
+    assert control.status == "off" and control.reason == "hvac_off"
+    assert not control.owned and client.raw["program_mode"] == 0
+
+    # Turning back on restores program_mode = 3 and resumes heat_cool.
+    await hass.services.async_call(
+        "climate", "turn_on", {"entity_id": entity}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert client.raw["program_mode"] == 3
+    assert hass.states.get(entity).state == "heat_cool"
+
+    # Disabling HAI while off restores pre-off program_mode = 3.
+    await hass.services.async_call(
+        "climate", "turn_off", {"entity_id": entity}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert client.raw["program_mode"] == 0
+    await _switch(hass, False)
+    assert client.raw["program_mode"] == 3
     assert client.raw[COIL] == 101

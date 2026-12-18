@@ -7,19 +7,18 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError
 
-from ..const import CONF_PANEL_DIAGNOSTICS
+from ..const import CONF_PANEL_DIAGNOSTICS, HAI_FAN_MODES, HAI_HVAC_MODES
 from . import defrost
 from .inputs import TARGET_LIMITS
 from .options import (
     BMS_TIMERS,
-    CURVES,
     OPTION_KEYS,
     SENSORS,
-    curve_errors,
+    airflow_errors,
     option_schema,
     sensor_domain,
 )
-from .ventilation import PEOPLE, fan_curve
+from .ventilation import PEOPLE
 
 _PERMISSIONS = {f"heater_{n}_allowed": n for n in range(1, 5)}
 
@@ -81,13 +80,10 @@ def _validate_patch(options):
             not isinstance(value, str) or not value.startswith(sensor_domain(key) + ".")
         ):
             raise vol.Invalid(f"Invalid entity domain for {key}")
-        if key in CURVES and not fan_curve(value):
-            raise vol.Invalid(f"Invalid fan curve for {key}")
         if key in ("min_gear", "co2_target", *BMS_TIMERS) and type(value) is not int:
             raise vol.Invalid(f"Expected an integer for {key}")
         if key not in (
             *SENSORS,
-            *CURVES,
             "air_model",
             "bms_coil_mode",
             "panel_diagnostics",
@@ -106,8 +102,8 @@ def _patch(current, patch, reset):
     merged = {k: v for k, v in current.items() if k in OPTION_KEYS and k not in keys}
     merged.update(patch)
     parsed = option_schema({})(merged)
-    if curve_errors(parsed):
-        raise vol.Invalid("Supply valid comma-separated three-speed fan curves")
+    if airflow_errors(parsed):
+        raise vol.Invalid("Maximum airflow cannot exceed nominal airflow")
     # Keep explicit options distinct from defaults, and preserve unrelated entry data.
     return {
         **{k: v for k, v in current.items() if k not in keys},
@@ -125,9 +121,17 @@ async def _control(unit, data, check, user_id):
         await unit.async_set_heater_permission(_PERMISSIONS[key], value, check=check)
     elif key in defrost.TYPE_OPTIONS and isinstance(value, str):
         await unit.async_set_heater_type(key, value, check=check)
-    elif key in TARGET_LIMITS or (key == "profile" and value in (*PEOPLE, "auto")):
+    elif (
+        key in TARGET_LIMITS
+        or (key == "fan_mode" and value in HAI_FAN_MODES)
+        or (key == "hvac_mode" and value in HAI_HVAC_MODES)
+        or (key == "profile" and value in (*PEOPLE, "auto"))
+    ):
         await unit.async_set_target(
-            key, None if value == "auto" else value, check=check, allow_inactive=True
+            key,
+            None if key == "profile" and value == "auto" else value,
+            check=check,
+            allow_inactive=True,
         )
     else:
         raise vol.Invalid("Unknown Air control or invalid value")
