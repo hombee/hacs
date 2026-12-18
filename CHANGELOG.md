@@ -1,3 +1,9 @@
+## [2.27.0](https://github.com/hombee/hacs/compare/v2.26.0...v2.27.0) (2026-12-18)
+
+### Features
+
+* **air:** binary heat pump MPC, continuous auto fans, full HVAC modes, and airflow limits ([3ba5340](https://github.com/hombee/hacs/commit/3ba5340e8b2ad82e40106d875bff141131b2c409))
+
 ## [2.26.0](https://github.com/hombee/hacs/compare/v2.25.1...v2.26.0) (2026-12-18)
 
 ### Features
