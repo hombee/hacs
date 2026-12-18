@@ -251,7 +251,7 @@ async def test_external_source_change_is_respected(pump):
     client.raw[SOURCE] = 4
     await scan()
     assert client.raw[SOURCE] == 4 and client.raw[COIL] == 101
-    assert control.manual_until > 0
+    assert control.status == "error" and "manual_until" not in control.attributes
 
 
 @pytest.mark.parametrize("winter", [False, True])

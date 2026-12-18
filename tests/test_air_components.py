@@ -120,7 +120,7 @@ async def test_plc_restart(hass, direct, reset):
         client.raw.update(INPUTS)
     await _scan(hass, control)
     assert control.status == "active", control.reason
-    assert control.manual_until == 0 and client.raw[COIL] == 80
+    assert "manual_until" not in control.attributes and client.raw[COIL] == 80
     client.raw["unit_status"] = 9
     await _scan(hass, control)
     assert not control.owned and client.raw[COIL] == 101

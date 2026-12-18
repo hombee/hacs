@@ -7,7 +7,7 @@ Choose the Air unit and turn on **Hombee Air Intelligence** under Configuration.
 Each unit starts with the switch off. The switch controls both local supervision
 and analytics. It does not start a stopped unit. The switch stays on during
 a temporary hold. Inspect its `control_status`, `reason`, `last_decision`,
-`manual_until`, `restore_pending` and `analytics` attributes to see why.
+`restore_pending` and `analytics` attributes to see why.
 
 Intelligence checks running status, fan operation, direction and interlocks.
 It can run during a schedule when the unit reports normal operation. It
@@ -347,11 +347,11 @@ lag, scan time and limited capacity can allow brief dips below target.
 
 ## Manual intervention and restart
 
-A manual HA register write pauses supervision for 30 minutes. Editing the
-local climate targets replans immediately. Changing PLC program targets
-alone has no effect on the local objectives. On release the integration
-writes 101 only if the channel still matches a command it owns. Someone
-else's override wins. Failed releases remain pending for retry on
+Manual HA register writes execute under the controller lock without pausing
+supervision. Editing the local climate targets replans immediately. Changing
+PLC program targets alone has no effect on the local objectives. On release the
+integration writes 101 only if the channel still matches a command it owns.
+Someone else's override wins. Failed releases remain pending for retry on
 reconnection. During loss of HA power or Modbus, the PLC can retain the
 last output demands until communication returns. Normal shutdown and
 entry unload attempt release. The switch setting, targets, model and

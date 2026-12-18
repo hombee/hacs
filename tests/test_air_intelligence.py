@@ -250,17 +250,24 @@ async def test_interlocks(hass, unit, key, value, reason):
     assert not client.writes
 
 
-async def test_other_writer_wins_and_user_requests_pause(hass, unit):
+async def test_native_write_does_not_pause_supervision(hass, unit):
     client, control = unit
     await _switch(hass, True)
     client.raw[FAN] = 1
     await control.runtime.async_write(REGISTERS_BY_KEY[TEMP], 225)
-    assert not control.owned
+    assert COIL in control.owned
     assert client.raw[TEMP] == 225
     assert client.raw[FAN] == 1
-    assert control.manual_until > time()
+    assert "manual_until" not in control.attributes
     await control.run(force=True)
-    assert control.reason == "manual"
+    assert control.status == "active"
+    client.raw[COIL] = 50
+    await control.run(force=True)
+    assert control.status == "hold" and control.reason == "service_override"
+    assert client.raw[COIL] == 50
+    client.raw[COIL] = 101
+    await control.run(force=True)
+    assert control.status == "active" and COIL in control.owned
     await _switch(hass, False)
     assert client.raw[TEMP] == 225 and client.raw[FAN] == 1
 
