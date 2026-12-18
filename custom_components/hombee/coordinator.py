@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
@@ -112,11 +113,22 @@ class HombeeAirRuntime:
                 return data[key]
         return None
 
+    @property
+    def plc_writes_blocked(self) -> bool:
+        """Whether Hombee Air Intelligence owns the unit and blocks PLC writes."""
+        control = self.intelligence
+        return bool(control and control.enabled)
+
     async def async_write(self, register: HombeeAirRegister, raw_value: int) -> None:
         """Writes a point and refreshes the owning coordinator."""
         control = self.intelligence
         if control and (control.enabled or control.owned or control.lock.locked()):
             async with control.lock:
+                if control.enabled:
+                    raise HomeAssistantError(
+                        "Cannot write controller parameters while "
+                        "Hombee Air Intelligence is enabled"
+                    )
                 await self.client.async_write(register, raw_value)
         else:
             await self.client.async_write(register, raw_value)

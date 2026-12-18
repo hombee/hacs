@@ -345,6 +345,11 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         optimistic: dict[str, int],
         writes: list[tuple[HombeeAirRegister, int]],
     ) -> None:
+        if self._runtime.plc_writes_blocked:
+            raise HomeAssistantError(
+                "Cannot write controller parameters while "
+                "Hombee Air Intelligence is enabled"
+            )
         self._optimistic.update(optimistic)
         expires_at = monotonic() + OPTIMISTIC_HOLD_SECONDS
         for key in optimistic:

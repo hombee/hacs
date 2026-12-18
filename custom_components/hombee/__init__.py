@@ -59,6 +59,7 @@ AIR_PLATFORMS = [
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.TEXT,
 ]
 MANAGED_LIGHTING_PLATFORMS = [Platform.LIGHT, Platform.SWITCH, Platform.SELECT]
 ASSIST_PLATFORMS = [Platform.CONVERSATION, Platform.STT, Platform.TTS]

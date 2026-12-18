@@ -295,7 +295,6 @@
           "bms_min_off_s": "Minimum off (s, default 300)",
           "bms_changeover_s": "Off before changeover (s, default 300)",
           "bms_cooling_min_outdoor_c": "Minimum outdoor temperature for cooling (°C, default 5)",
-          "direct_outputs": "Direct control (verify PLC interlock priority and automatic mode at 101 first)",
           "air_diffuser_entity": "Diffuser command (%), verify PLC interlocks first",
           "aux_reg_1_entity": "AUX 1 (%), verify role and PLC interlocks",
           "aux_reg_2_entity": "AUX 2 (%), verify role and PLC interlocks",
@@ -335,8 +334,7 @@
       "invalid_profile": "Check the values and HH:MM times. Morning and evening transitions must fit between wake and sleep.",
       "invalid_limits": "Use brightness limits from 1 to 100 with minimum no greater than maximum.",
       "invalid_area": "This room no longer exists.",
-      "invalid_mapping": "Check capabilities and electrical bounds. Keep the household and executor IDs unchanged.",
-      "missing_coil": "Select a pump type and direct control of the reversible coil."
+      "invalid_mapping": "Check capabilities and electrical bounds. Keep the household and executor IDs unchanged."
     },
     "abort": {
       "manage_in_hombee": "Manage this instance, subscription and cloud allowance in Hombee > Pro configuration. Select exposed devices in Home Assistant > Settings > Voice assistants.",
@@ -345,26 +343,8 @@
     }
   },
   "selector": {
-    "air_outputs": {
-      "options": {
-        "fans": "Supply and return fan speeds",
-        "heating_cooling": "Hydronic heating and cooling coil",
-        "heat_exchanger": "Heat recovery",
-        "humidifier": "Humidifier",
-        "mix_damper": "Mixing (higher = more outdoor air)",
-        "on_off_damper": "Isolation damper (100% = open)",
-        "cooler_1": "Cooler 1",
-        "cooler_2": "Cooler 2",
-        "cooler_3": "Cooler 3",
-        "cooler_4": "Cooler 4",
-        "heat_pump_1": "Heat pump 1",
-        "heat_pump_2": "Heat pump 2",
-        "heat_pump_3": "Heat pump 3"
-      }
-    },
     "bms_mode": {
       "options": {
-        "disabled": "Leave season to PLC",
         "auto": "Automatic",
         "heat_only": "Heating only",
         "cool_only": "Cooling only",
@@ -396,7 +376,7 @@
         "name": "Current humidity setpoint"
       },
       "current_co2_setpoint": {
-        "name": "Current CO2 setpoint"
+        "name": "Current CO₂ setpoint"
       },
       "current_fan_gear": {
         "name": "Current fan gear",
@@ -419,7 +399,7 @@
         }
       },
       "unit_status": {
-        "name": "Unit status",
+        "name": "Operating status",
         "state": {
           "off_by_alarm": "Off by alarm",
           "off_by_bms": "Off by BMS",
@@ -439,10 +419,10 @@
         }
       },
       "supply_fan_request": {
-        "name": "Supply fan request"
+        "name": "Supply fan output level"
       },
       "return_fan_request": {
-        "name": "Return fan request"
+        "name": "Return fan output level"
       },
       "room_humidity": {
         "name": "Room humidity"
@@ -454,232 +434,261 @@
         "name": "Supply humidity"
       },
       "mix_damper_request": {
-        "name": "Mix damper request"
+        "name": "Mixing damper output level"
       },
       "humidifier_request": {
-        "name": "Humidifier request"
+        "name": "Humidifier output level"
       },
       "ain_room_temp_val": {
-        "name": "AIN room temp"
+        "name": "Room temperature input"
       },
       "ain_afreeze_ret_wat_sens_val": {
-        "name": "AIN afreeze return wat sens"
+        "name": "Heater return water temperature"
       },
       "ain_ext_hum_val": {
-        "name": "AIN outdoor hum"
+        "name": "Outdoor relative humidity input"
       },
       "room_hum_absolute": {
-        "name": "Room hum absolute"
+        "name": "Room absolute humidity"
       },
       "ret_hum_absolute": {
-        "name": "Return hum absolute"
+        "name": "Return absolute humidity"
       },
       "supply_hum_absolute": {
-        "name": "Supply hum absolute"
+        "name": "Supply absolute humidity"
       },
       "ext_hum_absolute": {
-        "name": "Outdoor hum absolute"
+        "name": "Outdoor absolute humidity"
       },
       "ret_air_co2_lev_mdb": {
-        "name": "Return air CO2 lev"
+        "name": "Return air CO₂ level"
       },
       "supply_air_pval_mdb": {
-        "name": "Supply air pval"
+        "name": "Supply air pressure"
       },
       "return_air_pval_mdb": {
-        "name": "Return air pval"
+        "name": "Return air pressure"
       },
       "supply_air_flow_val_mdb": {
-        "name": "Supply air flow value"
+        "name": "Supply airflow"
       },
       "return_air_flow_val_mdb": {
-        "name": "Return air flow value"
+        "name": "Return airflow"
       },
       "ain_aux1_prb_val": {
-        "name": "AIN aux1 probe"
+        "name": "Auxiliary control loop 1 main sensor"
       },
       "ain_aux1_prb_lim_val": {
-        "name": "AIN aux1 probe lim"
+        "name": "Auxiliary control loop 1 secondary sensor"
       },
       "ain_aux2_prb_val": {
-        "name": "AIN aux2 probe"
+        "name": "Auxiliary control loop 2 main sensor"
       },
       "ain_aux2_prb_lim_val": {
-        "name": "AIN aux2 probe lim"
+        "name": "Auxiliary control loop 2 secondary sensor"
       },
       "ain_aux3_prb_val": {
-        "name": "AIN aux3 probe"
+        "name": "Auxiliary control loop 3 main sensor"
       },
       "ain_aux3_prb_lim_val": {
-        "name": "AIN aux3 probe lim"
+        "name": "Auxiliary control loop 3 secondary sensor"
       },
       "ain_aux4_prb_val": {
-        "name": "AIN aux4 probe"
+        "name": "Auxiliary control loop 4 main sensor"
       },
       "ain_aux4_prb_lim_val": {
-        "name": "AIN aux4 probe lim"
+        "name": "Auxiliary control loop 4 secondary sensor"
       },
       "ain_exh_temp2_val": {
-        "name": "AIN exhaust temp2"
+        "name": "Exhaust temperature 2"
       },
       "ain_aux5_prb_val": {
-        "name": "AIN aux5 probe"
+        "name": "Auxiliary control loop 5 main sensor"
       },
       "ain_aux5_prb_lim_val": {
-        "name": "AIN aux5 probe lim"
+        "name": "Auxiliary control loop 5 secondary sensor"
       },
       "ain_aux6_prb_val": {
-        "name": "AIN aux6 probe"
+        "name": "Auxiliary control loop 6 main sensor"
       },
       "ain_aux6_prb_lim_val": {
-        "name": "AIN aux6 probe lim"
+        "name": "Auxiliary control loop 6 secondary sensor"
       },
       "ain_heat_cool_supply_sens_val": {
-        "name": "AIN heat cool supply sens"
+        "name": "Reversible coil supply temperature"
       },
       "heater1_req_final": {
-        "name": "Heater1 request final"
+        "name": "Heater 1 output level"
       },
       "heater2_req_final": {
-        "name": "Heater2 request final"
+        "name": "Heater 2 output level"
       },
       "heater3_req_final": {
-        "name": "Heater3 request final"
+        "name": "Heater 3 output level"
       },
       "heater4_req_final": {
-        "name": "Heater4 request final"
+        "name": "Heater 4 output level"
       },
       "cooler1_req_final": {
-        "name": "Cooler1 request final"
+        "name": "Cooler 1 output level"
       },
       "cooler2_req_final": {
-        "name": "Cooler2 request final"
+        "name": "Cooler 2 output level"
       },
       "cooler3_req_final": {
-        "name": "Cooler3 request final"
+        "name": "Cooler 3 output level"
       },
       "cooler4_req_final": {
-        "name": "Cooler4 request final"
+        "name": "Cooler 4 output level"
       },
       "pc1_cool_req_final": {
-        "name": "PC1 cool request final"
+        "name": "Heat pump 1 cooling output level"
       },
       "pc1_heat_req_final": {
-        "name": "PC1 heat request final"
+        "name": "Heat pump 1 heating output level"
       },
       "pc2_cool_req_final": {
-        "name": "PC2 cool request final"
+        "name": "Heat pump 2 cooling output level"
       },
       "pc2_heat_req_final": {
-        "name": "PC2 heat request final"
+        "name": "Heat pump 2 heating output level"
       },
       "pc3_cool_req_final": {
-        "name": "PC3 cool request final"
+        "name": "Heat pump 3 cooling output level"
       },
       "pc3_heat_req_final": {
-        "name": "PC3 heat request final"
+        "name": "Heat pump 3 heating output level"
       },
       "heat_exchg_req_final": {
-        "name": "Heat exchg request final"
+        "name": "Heat recovery output level"
       },
       "ao_aux1_yout_val": {
-        "name": "AO aux1 yout"
+        "name": "Auxiliary control loop 1 output level"
       },
       "ao_aux2_yout_val": {
-        "name": "AO aux2 yout"
+        "name": "Auxiliary control loop 2 output level"
       },
       "ao_aux3_yout_val": {
-        "name": "AO aux3 yout"
+        "name": "Auxiliary control loop 3 output level"
       },
       "ao_aux4_yout_val": {
-        "name": "AO aux4 yout"
+        "name": "Auxiliary control loop 4 output level"
       },
       "ao_aux5_yout_val": {
-        "name": "AO aux5 yout"
+        "name": "Auxiliary control loop 5 output level"
       },
       "ao_aux6_yout_val": {
-        "name": "AO aux6 yout"
+        "name": "Auxiliary control loop 6 output level"
       },
       "ao_proport_setter1_val": {
-        "name": "AO proport setter1"
+        "name": "External setter 1 output level"
       },
       "ao_proport_setter2_val": {
-        "name": "AO proport setter2"
+        "name": "External setter 2 output level"
       },
       "ao_air_diffuser_yout_val": {
-        "name": "AO air diffuser yout"
+        "name": "Directional diffusers output level"
       },
       "ao_heat_cool_aout_val": {
-        "name": "AO heat cool AOUT"
+        "name": "Reversible coil output level"
       },
       "temp_to_regulation": {
-        "name": "Temp to regulation"
+        "name": "Temperature used for control"
       },
       "hum_to_regulation": {
-        "name": "Hum to regulation"
+        "name": "Humidity used for control"
       },
       "msk_fans_req_val": {
-        "name": "Msk fans request value"
+        "name": "Fan demand value"
       },
       "msk_heat_exchg_req_val": {
-        "name": "Msk heat exchg request value"
+        "name": "Heat recovery demand value"
       },
       "msk_hum_req_val": {
-        "name": "Msk hum request value"
+        "name": "Humidification demand value"
       },
       "msk_mix_damp_req_val": {
-        "name": "Msk mix damp request value"
+        "name": "Mixing damper demand value"
       },
       "msk_temp_req_val": {
-        "name": "Msk temp request value"
+        "name": "Temperature demand value"
       },
       "heating_levels_active": {
-        "name": "Heating levels active"
+        "name": "Active heating stages"
       },
       "cooling_levels_active": {
-        "name": "Cooling levels active"
+        "name": "Active cooling stages"
       },
       "p_lan_info_2": {
-        "name": "P lan info[2]"
+        "name": "Controller pLAN information 2"
       },
       "p_lan_info_3": {
-        "name": "P lan info[3]"
+        "name": "Controller pLAN information 3"
       },
       "work_counter1_work_hrs": {
-        "name": "Work counter1 work hrs"
+        "name": "Operating hours counter 1"
       },
       "work_counter2_work_hrs": {
-        "name": "Work counter2 work hrs"
+        "name": "Operating hours counter 2"
       },
       "work_counter3_work_hrs": {
-        "name": "Work counter3 work hrs"
+        "name": "Operating hours counter 3"
       },
       "panel_supply_fan_output": {
-        "name": "Supply fan output"
+        "name": "Panel supply fan output level"
       },
       "panel_return_fan_output": {
-        "name": "Return fan output"
+        "name": "Panel return fan output level"
       },
       "panel_heat_recovery_output": {
-        "name": "Heat recovery output"
+        "name": "Panel heat recovery output level"
       },
       "panel_mix_damper_output": {
-        "name": "Mixing damper output"
+        "name": "Panel mixing damper output level"
       },
       "panel_heater_output": {
-        "name": "Heater 1 output"
+        "name": "Panel heater 1 output level"
       },
       "panel_humidifier_output": {
-        "name": "Humidifier output"
+        "name": "Panel humidifier output level"
       },
       "panel_free_input_1": {
-        "name": "Additional sensor 1 input"
+        "name": "Panel additional sensor 1"
       },
       "panel_free_input_2": {
-        "name": "Additional sensor 2 input"
+        "name": "Panel additional sensor 2"
       },
       "panel_free_input_3": {
-        "name": "Additional sensor 3 input"
+        "name": "Panel additional sensor 3"
+      },
+      "intelligence_status": {
+        "name": "HAI status",
+        "state": {
+          "off": "Off",
+          "active": "Active",
+          "waiting": "Waiting",
+          "hold": "Hold",
+          "error": "Error"
+        }
+      },
+      "intelligence_bms_phase": {
+        "name": "HAI pump phase",
+        "state": {
+          "disabled": "Disabled",
+          "idle": "Idle",
+          "stopping": "Stopping",
+          "waiting_for_stop": "Waiting for stop",
+          "changeover": "Changeover",
+          "waiting_for_season": "Waiting for season",
+          "minimum_off": "Minimum off",
+          "starting": "Starting",
+          "running": "Running",
+          "minimum_run": "Minimum run",
+          "inhibited": "Inhibited",
+          "feedback_mismatch": "Feedback mismatch",
+          "restoring": "Restoring",
+          "external": "External"
+        }
       }
     },
     "number": {
@@ -690,7 +699,7 @@
         "name": "Manual humidity setpoint"
       },
       "manual_co2_setpoint": {
-        "name": "Manual CO2 setpoint"
+        "name": "Manual CO₂ setpoint"
       },
       "winter_start_month": {
         "name": "Winter start month"
@@ -705,61 +714,61 @@
         "name": "Summer start day"
       },
       "transition_weeks": {
-        "name": "Transition weeks"
+        "name": "Transition period length in weeks"
       },
       "transition_cooling_lock_temperature": {
-        "name": "Cooling lock temperature"
+        "name": "Transition period cooling lock temperature"
       },
       "transition_heating_lock_temperature": {
-        "name": "Heating lock temperature"
+        "name": "Transition period heating lock temperature"
       },
       "temperature_heat_pid_kp": {
-        "name": "Temperature heat PID Kp"
+        "name": "Heating temperature PID proportional gain"
       },
       "temperature_heat_pid_ti": {
-        "name": "Temperature heat PID Ti"
+        "name": "Heating temperature PID integral time"
       },
       "temperature_heat_pid_td": {
-        "name": "Temperature heat PID Td"
+        "name": "Heating temperature PID derivative time"
       },
       "temperature_heat_deadband": {
-        "name": "Temperature heat deadband"
+        "name": "Heating temperature deadband"
       },
       "humidity_pid_kp": {
-        "name": "Humidity PID Kp"
+        "name": "Humidity PID proportional gain"
       },
       "humidity_pid_ti": {
-        "name": "Humidity PID Ti"
+        "name": "Humidity PID integral time"
       },
       "humidity_pid_td": {
-        "name": "Humidity PID Td"
+        "name": "Humidity PID derivative time"
       },
       "humidity_deadband": {
-        "name": "Humidity deadband"
+        "name": "Humidity control deadband"
       },
       "air_quality_pid_kp": {
-        "name": "Air quality PID Kp"
+        "name": "CO₂ control proportional gain"
       },
       "air_quality_pid_ti": {
-        "name": "Air quality PID Ti"
+        "name": "CO₂ control integral time"
       },
       "air_quality_pid_td": {
-        "name": "Air quality PID Td"
+        "name": "CO₂ control derivative time"
       },
       "air_quality_deadband": {
-        "name": "Air quality deadband"
+        "name": "CO₂ control deadband"
       },
       "supply_fan_pressure_pid_kp": {
-        "name": "Supply pressure PID Kp"
+        "name": "Supply pressure control proportional gain"
       },
       "supply_fan_pressure_pid_ti": {
-        "name": "Supply pressure PID Ti"
+        "name": "Supply pressure control integral time"
       },
       "supply_fan_pressure_pid_td": {
-        "name": "Supply pressure PID Td"
+        "name": "Supply pressure control derivative time"
       },
       "supply_pressure_deadband": {
-        "name": "Supply pressure deadband"
+        "name": "Supply pressure control deadband"
       },
       "return_fan_manual_override": {
         "name": "Return fan manual override"
@@ -771,436 +780,436 @@
         "name": "Supply fan manual override"
       },
       "controller_minute": {
-        "name": "Controller minute"
+        "name": "Controller clock minute"
       },
       "controller_hour": {
-        "name": "Controller hour"
+        "name": "Controller clock hour"
       },
       "controller_day": {
-        "name": "Controller day"
+        "name": "Controller clock day of month"
       },
       "controller_month": {
-        "name": "Controller month"
+        "name": "Controller clock month"
       },
       "controller_year": {
-        "name": "Controller year"
+        "name": "Controller clock year (2 digits)"
       },
       "economy_heating_temperature_setpoint": {
-        "name": "Economy heating temperature"
+        "name": "Economy winter temperature setpoint"
       },
       "economy_cooling_temperature_setpoint": {
-        "name": "Economy cooling temperature"
+        "name": "Economy summer temperature setpoint"
       },
       "comfort_heating_temperature_setpoint": {
-        "name": "Comfort heating temperature"
+        "name": "Comfort winter temperature setpoint"
       },
       "comfort_cooling_temperature_setpoint": {
-        "name": "Comfort cooling temperature"
+        "name": "Comfort summer temperature setpoint"
       },
       "comfort_plus_heating_temperature_setpoint": {
-        "name": "Comfort+ heating temperature"
+        "name": "Comfort+ winter temperature setpoint"
       },
       "comfort_plus_cooling_temperature_setpoint": {
-        "name": "Comfort+ cooling temperature"
+        "name": "Comfort+ summer temperature setpoint"
       },
       "economy_heating_humidity_setpoint": {
-        "name": "Economy heating humidity"
+        "name": "Economy winter humidity setpoint"
       },
       "economy_cooling_humidity_setpoint": {
-        "name": "Economy cooling humidity"
+        "name": "Economy summer humidity setpoint"
       },
       "comfort_heating_humidity_setpoint": {
-        "name": "Comfort heating humidity"
+        "name": "Comfort winter humidity setpoint"
       },
       "comfort_cooling_humidity_setpoint": {
-        "name": "Comfort cooling humidity"
+        "name": "Comfort summer humidity setpoint"
       },
       "comfort_plus_heating_humidity_setpoint": {
-        "name": "Comfort+ heating humidity"
+        "name": "Comfort+ winter humidity setpoint"
       },
       "comfort_plus_cooling_humidity_setpoint": {
-        "name": "Comfort+ cooling humidity"
+        "name": "Comfort+ summer humidity setpoint"
       },
       "economy_co2_setpoint": {
-        "name": "Economy CO2"
+        "name": "Economy CO₂ setpoint"
       },
       "comfort_co2_setpoint": {
-        "name": "Comfort CO2"
+        "name": "Comfort CO₂ setpoint"
       },
       "comfort_plus_co2_setpoint": {
-        "name": "Comfort+ CO2"
+        "name": "Comfort+ CO₂ setpoint"
       },
       "standby_heating_off_temperature": {
-        "name": "Standby heating off temperature"
+        "name": "Standby winter switch-off temperature"
       },
       "standby_heating_on_temperature": {
-        "name": "Standby heating on temperature"
+        "name": "Standby winter switch-on temperature"
       },
       "standby_cooling_off_temperature": {
-        "name": "Standby cooling off temperature"
+        "name": "Standby summer switch-off temperature"
       },
       "standby_cooling_on_temperature": {
-        "name": "Standby cooling on temperature"
+        "name": "Standby summer switch-on temperature"
       },
       "supply_fan_speed_gear_1": {
-        "name": "Supply speed gear 1"
+        "name": "Supply fan speed for gear 1"
       },
       "supply_fan_speed_gear_2": {
-        "name": "Supply speed gear 2"
+        "name": "Supply fan speed for gear 2"
       },
       "supply_fan_speed_gear_3": {
-        "name": "Supply speed gear 3"
+        "name": "Supply fan speed for gear 3"
       },
       "return_fan_speed_gear_1": {
-        "name": "Return speed gear 1"
+        "name": "Return fan speed for gear 1"
       },
       "return_fan_speed_gear_2": {
-        "name": "Return speed gear 2"
+        "name": "Return fan speed for gear 2"
       },
       "return_fan_speed_gear_3": {
-        "name": "Return speed gear 3"
+        "name": "Return fan speed for gear 3"
       },
       "supply_fan_pressure_gear_1": {
-        "name": "Supply pressure gear 1"
+        "name": "Supply pressure setpoint for gear 1"
       },
       "supply_fan_pressure_gear_2": {
-        "name": "Supply pressure gear 2"
+        "name": "Supply pressure setpoint for gear 2"
       },
       "supply_fan_pressure_gear_3": {
-        "name": "Supply pressure gear 3"
+        "name": "Supply pressure setpoint for gear 3"
       },
       "return_fan_pressure_gear_1": {
-        "name": "Return pressure gear 1"
+        "name": "Return pressure setpoint for gear 1"
       },
       "return_fan_pressure_gear_2": {
-        "name": "Return pressure gear 2"
+        "name": "Return pressure setpoint for gear 2"
       },
       "return_fan_pressure_gear_3": {
-        "name": "Return pressure gear 3"
+        "name": "Return pressure setpoint for gear 3"
       },
       "supply_fan_airflow_gear_1": {
-        "name": "Supply airflow gear 1"
+        "name": "Supply airflow setpoint for gear 1"
       },
       "supply_fan_airflow_gear_2": {
-        "name": "Supply airflow gear 2"
+        "name": "Supply airflow setpoint for gear 2"
       },
       "supply_fan_airflow_gear_3": {
-        "name": "Supply airflow gear 3"
+        "name": "Supply airflow setpoint for gear 3"
       },
       "return_fan_airflow_gear_1": {
-        "name": "Return airflow gear 1"
+        "name": "Return airflow setpoint for gear 1"
       },
       "return_fan_airflow_gear_2": {
-        "name": "Return airflow gear 2"
+        "name": "Return airflow setpoint for gear 2"
       },
       "return_fan_airflow_gear_3": {
-        "name": "Return airflow gear 3"
+        "name": "Return airflow setpoint for gear 3"
       },
       "supply_air_flow_reg_deadband": {
-        "name": "Supply air flow reg deadband"
+        "name": "Supply airflow control deadband"
       },
       "pid_return_fan_pressure_kp": {
-        "name": "PID return fan pressure Kp"
+        "name": "Return pressure control proportional gain"
       },
       "pid_return_fan_pressure_ti": {
-        "name": "PID return fan pressure Ti"
+        "name": "Return pressure control integral time"
       },
       "pid_return_fan_pressure_td": {
-        "name": "PID return fan pressure Td"
+        "name": "Return pressure PID derivative time"
       },
       "return_pressure_reg_deadband": {
-        "name": "Return pressure reg deadband"
+        "name": "Return pressure control deadband"
       },
       "return_air_flow_reg_deadband": {
-        "name": "Return air flow reg deadband"
+        "name": "Return airflow control deadband"
       },
       "pid_temperature_cooling_kp": {
-        "name": "PID temperature cooling Kp"
+        "name": "Cooling temperature PID proportional gain"
       },
       "pid_temperature_cooling_ti": {
-        "name": "PID temperature cooling Ti"
+        "name": "Cooling temperature PID integral time"
       },
       "pid_temperature_cooling_td": {
-        "name": "PID temperature cooling Td"
+        "name": "Cooling temperature PID derivative time"
       },
       "temperature_reg_cooling_deadband": {
-        "name": "Temperature reg cooling deadband"
+        "name": "Cooling temperature control deadband"
       },
       "winter_min_duct_temperature": {
-        "name": "Winter min duct temperature"
+        "name": "Minimum supply temperature in winter"
       },
       "winter_max_duct_temperature": {
-        "name": "Winter max duct temperature"
+        "name": "Maximum supply temperature in winter"
       },
       "summer_min_duct_temperature": {
-        "name": "Summer min duct temperature"
+        "name": "Minimum supply temperature in summer"
       },
       "summer_max_duct_temperature": {
-        "name": "Summer max duct temperature"
+        "name": "Maximum supply temperature in summer"
       },
       "winter_min_duct_humidity": {
-        "name": "Winter min duct humidity"
+        "name": "Minimum supply humidity in winter"
       },
       "winter_max_duct_humidity": {
-        "name": "Winter max duct humidity"
+        "name": "Maximum supply humidity in winter"
       },
       "summer_min_duct_humidity": {
-        "name": "Summer min duct humidity"
+        "name": "Minimum supply humidity in summer"
       },
       "summer_max_duct_humidity": {
-        "name": "Summer max duct humidity"
+        "name": "Maximum supply humidity in summer"
       },
       "min_set_temperature_winter": {
-        "name": "Min set temperature winter"
+        "name": "Minimum temperature setpoint in winter"
       },
       "max_set_temperature_winter": {
-        "name": "Max set temperature winter"
+        "name": "Maximum temperature setpoint in winter"
       },
       "min_set_temperature_summer": {
-        "name": "Min set temperature summer"
+        "name": "Minimum temperature setpoint in summer"
       },
       "max_set_temperature_summer": {
-        "name": "Max set temperature summer"
+        "name": "Maximum temperature setpoint in summer"
       },
       "min_supply_fan_set_value": {
-        "name": "Min supply fan set value"
+        "name": "Minimum supply fan output"
       },
       "max_supply_fan_set_value": {
-        "name": "Max supply fan set value"
+        "name": "Maximum supply fan output"
       },
       "min_return_fan_set_value": {
-        "name": "Min return fan set value"
+        "name": "Minimum return fan output"
       },
       "max_return_fan_set_value": {
-        "name": "Max return fan set value"
+        "name": "Maximum return fan output"
       },
       "supply_fan_start_delay": {
-        "name": "Supply fan start delay"
+        "name": "Supply fan start delay after dampers open"
       },
       "return_fan_start_delay": {
-        "name": "Return fan start delay"
+        "name": "Return fan start delay after dampers open"
       },
       "fans_off_delay": {
-        "name": "Fans off delay"
+        "name": "Fans stop delay"
       },
       "air_flow_sw_run_alarm_delay": {
-        "name": "Air flow sw run alarm delay"
+        "name": "Fan airflow detection delay"
       },
       "heating_reg_split_ratio": {
-        "name": "Heating reg split ratio"
+        "name": "Heating split between heat recovery and heater"
       },
       "cooling_reg_split_ratio": {
-        "name": "Cooling reg split ratio"
+        "name": "Cooling split between heat recovery and cooler"
       },
       "humid_reg_split_ratio": {
-        "name": "Humid reg split ratio"
+        "name": "Humidification split between recovery and humidifier"
       },
       "dehumid_reg_split_ratio": {
-        "name": "Dehumid reg split ratio"
+        "name": "Dehumidification split ratio with heat recovery"
       },
       "h_ex_delta_temperature": {
-        "name": "H ex delta temperature"
+        "name": "Heat recovery activation temperature difference"
       },
       "h_ex_hister_temperature": {
-        "name": "H ex hister temperature"
+        "name": "Heat recovery deactivation hysteresis"
       },
       "mix_damper_delta_temperature": {
-        "name": "Mix damper delta temperature"
+        "name": "Mixing damper activation temperature difference"
       },
       "mix_damper_hister_temperature": {
-        "name": "Mix damper hister temperature"
+        "name": "Mixing damper deactivation hysteresis"
       },
       "a_freeze_low_supply_temperature": {
-        "name": "A freeze low supply temperature"
+        "name": "Low supply temperature protection threshold"
       },
       "a_freeze_low_supply_temperature_alarm_delay": {
-        "name": "A freeze low supply temperature alarm delay"
+        "name": "Low supply temperature protection delay"
       },
       "a_freeze_low_supply_temperature_hister": {
-        "name": "A freeze low supply temperature hister"
+        "name": "Low supply temperature protection hysteresis"
       },
       "a_freeze_return_water_min_temperature": {
-        "name": "A freeze return water min temperature"
+        "name": "Heater return water minimum temperature"
       },
       "a_freeze_return_water_alarm_delay": {
-        "name": "A freeze return water alarm delay"
+        "name": "Heater return water frost protection delay"
       },
       "a_freeze_return_water_min_temperature_hister": {
-        "name": "A freeze return water min temperature hister"
+        "name": "Heater return water frost protection hysteresis"
       },
       "pre_heating_time_curve_t_0": {
-        "name": "Pre heating time curve t 0"
+        "name": "Preheating curve low temperature"
       },
       "pre_heating_time_curve_y_0": {
-        "name": "Pre heating time curve y 0"
+        "name": "Preheating curve low output"
       },
       "pre_heating_time_curve_t_1": {
-        "name": "Pre heating time curve t 1"
+        "name": "Preheating curve high temperature"
       },
       "pre_heating_time_curve_y_1": {
-        "name": "Pre heating time curve y 1"
+        "name": "Preheating curve high output"
       },
       "a_freeze_min_valve_open_curve_t_0": {
-        "name": "A freeze min valve open curve t 0"
+        "name": "Heater valve minimum opening curve low temperature"
       },
       "a_freeze_min_valve_open_curve_y_0": {
-        "name": "A freeze min valve open curve y 0"
+        "name": "Heater valve minimum opening curve low output"
       },
       "a_freeze_min_valve_open_curve_t_1": {
-        "name": "A freeze min valve open curve t 1"
+        "name": "Heater valve minimum opening curve high temperature"
       },
       "a_freeze_min_valve_open_curve_y_1": {
-        "name": "A freeze min valve open curve y 1"
+        "name": "Heater valve minimum opening curve high output"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_start_day": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 0 start day"
+        "name": "Vacation period 1 start day"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_start_month": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 0 start month"
+        "name": "Vacation period 1 start month"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_end_day": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 0 end day"
+        "name": "Vacation period 1 end day"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_end_month": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 0 end month"
+        "name": "Vacation period 1 end month"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_start_day": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 1 start day"
+        "name": "Vacation period 2 start day"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_start_month": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 1 start month"
+        "name": "Vacation period 2 start month"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_end_day": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 1 end day"
+        "name": "Vacation period 2 end day"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_end_month": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 1 end month"
+        "name": "Vacation period 2 end month"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_start_day": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 2 start day"
+        "name": "Vacation period 3 start day"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_start_month": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 2 start month"
+        "name": "Vacation period 3 start month"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_end_day": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 2 end day"
+        "name": "Vacation period 3 end day"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_end_month": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 2 end month"
+        "name": "Vacation period 3 end month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_0_special_day": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 0 special day"
+        "name": "Special day 1 day of month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_0_special_month": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 0 special month"
+        "name": "Special day 1 month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_1_special_day": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 1 special day"
+        "name": "Special day 2 day of month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_1_special_month": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 1 special month"
+        "name": "Special day 2 month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_2_special_day": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 2 special day"
+        "name": "Special day 3 day of month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_2_special_month": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 2 special month"
+        "name": "Special day 3 month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_3_special_day": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 3 special day"
+        "name": "Special day 4 day of month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_3_special_month": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 3 special month"
+        "name": "Special day 4 month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_4_special_day": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 4 special day"
+        "name": "Special day 5 day of month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_4_special_month": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 4 special month"
+        "name": "Special day 5 month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_5_special_day": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 5 special day"
+        "name": "Special day 6 day of month"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_5_special_month": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 5 special month"
+        "name": "Special day 6 month"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_0_hours": {
-        "name": "Scheduler on off unit scheduler 1 event msk 0 hours"
+        "name": "Schedule slot 1 start hour"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_0_minutes": {
-        "name": "Scheduler on off unit scheduler 1 event msk 0 minutes"
+        "name": "Schedule slot 1 start minute"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_1_hours": {
-        "name": "Scheduler on off unit scheduler 1 event msk 1 hours"
+        "name": "Schedule slot 2 start hour"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_1_minutes": {
-        "name": "Scheduler on off unit scheduler 1 event msk 1 minutes"
+        "name": "Schedule slot 2 start minute"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_2_hours": {
-        "name": "Scheduler on off unit scheduler 1 event msk 2 hours"
+        "name": "Schedule slot 3 start hour"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_2_minutes": {
-        "name": "Scheduler on off unit scheduler 1 event msk 2 minutes"
+        "name": "Schedule slot 3 start minute"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_3_hours": {
-        "name": "Scheduler on off unit scheduler 1 event msk 3 hours"
+        "name": "Schedule slot 4 start hour"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_3_minutes": {
-        "name": "Scheduler on off unit scheduler 1 event msk 3 minutes"
+        "name": "Schedule slot 4 start minute"
       },
       "scheduler_on_off_unit_scheduler_1_save_data": {
-        "name": "Scheduler on off unit scheduler 1 save data"
+        "name": "Save schedule settings"
       },
       "mix_damper_preset_cooling_economy": {
-        "name": "Mix damper preset cooling economy"
+        "name": "Mixing damper level for cooling in economy mode"
       },
       "mix_damper_preset_cooling_precomfort": {
-        "name": "Mix damper preset cooling precomfort"
+        "name": "Mixing damper level for cooling in precomfort mode"
       },
       "mix_damper_preset_cooling_comfort": {
-        "name": "Mix damper preset cooling comfort"
+        "name": "Mixing damper level for cooling in comfort mode"
       },
       "mix_damper_preset_cooling_standby": {
-        "name": "Mix damper preset cooling standby"
+        "name": "Mixing damper level for cooling in standby mode"
       },
       "mix_damper_preset_cooling_manual": {
-        "name": "Mix damper preset cooling manual"
+        "name": "Mixing damper level for cooling in manual mode"
       },
       "mix_damper_preset_heating_economy": {
-        "name": "Mix damper preset heating economy"
+        "name": "Mixing damper level for heating in economy mode"
       },
       "mix_damper_preset_heating_precomfort": {
-        "name": "Mix damper preset heating precomfort"
+        "name": "Mixing damper level for heating in precomfort mode"
       },
       "mix_damper_preset_heating_comfort": {
-        "name": "Mix damper preset heating comfort"
+        "name": "Mixing damper level for heating in comfort mode"
       },
       "mix_damper_preset_heating_standby": {
-        "name": "Mix damper preset heating standby"
+        "name": "Mixing damper level for heating in standby mode"
       },
       "mix_damper_preset_heating_manual": {
-        "name": "Mix damper preset heating manual"
+        "name": "Mixing damper level for heating in manual mode"
       },
       "aux_regulator_1_setpoint": {
-        "name": "Aux regulator 1 setpoint"
+        "name": "Auxiliary control loop 1 setpoint"
       },
       "aux_regulator_2_setpoint": {
-        "name": "Aux regulator 2 setpoint"
+        "name": "Auxiliary control loop 2 setpoint"
       },
       "aux_regulator_3_setpoint": {
-        "name": "Aux regulator 3 setpoint"
+        "name": "Auxiliary control loop 3 setpoint"
       },
       "aux_regulator_4_setpoint": {
-        "name": "Aux regulator 4 setpoint"
+        "name": "Auxiliary control loop 4 setpoint"
       },
       "aux_regulator_5_setpoint": {
-        "name": "Aux regulator 5 setpoint"
+        "name": "Auxiliary control loop 5 setpoint"
       },
       "aux_regulator_6_setpoint": {
-        "name": "Aux regulator 6 setpoint"
+        "name": "Auxiliary control loop 6 setpoint"
       },
       "unit_season_transition_period_delay": {
-        "name": "Unit season transition period delay"
+        "name": "Season changeover delay in transition period"
       },
       "heater_1_manual_override": {
         "name": "Heater 1 manual override"
@@ -1245,37 +1254,79 @@
         "name": "Heat pump 3 cooling manual override"
       },
       "mix_damper_manual_override": {
-        "name": "Mix damper manual override"
+        "name": "Mixing damper manual override"
       },
       "heat_exchanger_manual_override": {
-        "name": "Heat exchanger manual override"
+        "name": "Heat recovery manual override"
       },
       "aux_reg_1_manual_override": {
-        "name": "Aux reg 1 manual override"
+        "name": "Auxiliary control loop 1 manual override"
       },
       "aux_reg_2_manual_override": {
-        "name": "Aux reg 2 manual override"
+        "name": "Auxiliary control loop 2 manual override"
       },
       "aux_reg_3_manual_override": {
-        "name": "Aux reg 3 manual override"
+        "name": "Auxiliary control loop 3 manual override"
       },
       "aux_reg_4_manual_override": {
-        "name": "Aux reg 4 manual override"
+        "name": "Auxiliary control loop 4 manual override"
       },
       "aux_reg_5_manual_override": {
-        "name": "Aux reg 5 manual override"
+        "name": "Auxiliary control loop 5 manual override"
       },
       "aux_reg_6_manual_override": {
-        "name": "Aux reg 6 manual override"
+        "name": "Auxiliary control loop 6 manual override"
       },
       "heating_cooling_manual_override": {
-        "name": "Heating cooling manual override"
+        "name": "Reversible coil manual override"
       },
       "air_diffuser_manual_override": {
-        "name": "Air diffuser manual override"
+        "name": "Directional diffusers manual override"
       },
       "on_off_damper_manual_override": {
-        "name": "On off damper manual override"
+        "name": "Isolation dampers manual override"
+      },
+      "intelligence_comfort_band": {
+        "name": "HAI comfort band"
+      },
+      "intelligence_co2_target": {
+        "name": "HAI CO₂ target"
+      },
+      "intelligence_nominal_air_flow_m3h": {
+        "name": "HAI nominal airflow"
+      },
+      "intelligence_minimum_fresh_air_m3h": {
+        "name": "HAI minimum outdoor airflow"
+      },
+      "intelligence_bms_min_run_s": {
+        "name": "HAI pump minimum run time"
+      },
+      "intelligence_bms_min_off_s": {
+        "name": "HAI pump minimum off time"
+      },
+      "intelligence_bms_changeover_s": {
+        "name": "HAI pump changeover delay"
+      },
+      "intelligence_bms_cooling_min_outdoor_c": {
+        "name": "HAI minimum outdoor cooling temperature"
+      },
+      "intelligence_defrost_supply_target": {
+        "name": "HAI defrost minimum supply temperature"
+      },
+      "intelligence_defrost_max_kw": {
+        "name": "HAI defrost backup peak power"
+      },
+      "intelligence_heater_1_kw": {
+        "name": "HAI heater 1 rated power"
+      },
+      "intelligence_heater_2_kw": {
+        "name": "HAI heater 2 rated power"
+      },
+      "intelligence_heater_3_kw": {
+        "name": "HAI heater 3 rated power"
+      },
+      "intelligence_heater_4_kw": {
+        "name": "HAI heater 4 rated power"
       }
     },
     "select": {
@@ -1300,7 +1351,7 @@
         }
       },
       "season_source": {
-        "name": "Season source",
+        "name": "Season selection source",
         "state": {
           "pgd1": "PGD1",
           "bms": "BMS",
@@ -1310,7 +1361,7 @@
         }
       },
       "temperature_lead_sensor": {
-        "name": "Temperature lead sensor",
+        "name": "Temperature control lead sensor",
         "state": {
           "supply": "Supply",
           "return": "Return",
@@ -1318,14 +1369,14 @@
         }
       },
       "humidity_lead_sensor": {
-        "name": "Humidity lead sensor",
+        "name": "Humidity control lead sensor",
         "state": {
           "return": "Return",
           "room": "Room"
         }
       },
       "standby_direction": {
-        "name": "Standby direction",
+        "name": "Standby program mode",
         "state": {
           "cooling": "Cooling",
           "heating": "Heating",
@@ -1333,7 +1384,7 @@
         }
       },
       "economy_program_fan_gear": {
-        "name": "Economy fan gear",
+        "name": "Economy program fan gear",
         "state": {
           "1": "1",
           "2": "2",
@@ -1341,7 +1392,7 @@
         }
       },
       "comfort_program_fan_gear": {
-        "name": "Comfort fan gear",
+        "name": "Comfort program fan gear",
         "state": {
           "1": "1",
           "2": "2",
@@ -1349,7 +1400,7 @@
         }
       },
       "comfort_plus_program_fan_gear": {
-        "name": "Comfort+ fan gear",
+        "name": "Comfort+ program fan gear",
         "state": {
           "1": "1",
           "2": "2",
@@ -1357,7 +1408,7 @@
         }
       },
       "standby_program_fan_gear": {
-        "name": "Standby fan gear",
+        "name": "Standby program fan gear",
         "state": {
           "1": "1",
           "2": "2",
@@ -1365,7 +1416,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 0 unit status",
+        "name": "Vacation period 1 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1377,7 +1428,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 1 unit status",
+        "name": "Vacation period 2 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1389,7 +1440,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 2 unit status",
+        "name": "Vacation period 3 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1401,7 +1452,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_0_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 0 unit status",
+        "name": "Special day 1 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1413,7 +1464,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_1_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 1 unit status",
+        "name": "Special day 2 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1425,7 +1476,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_2_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 2 unit status",
+        "name": "Special day 3 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1437,7 +1488,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_3_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 3 unit status",
+        "name": "Special day 4 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1449,7 +1500,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_4_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 4 unit status",
+        "name": "Special day 5 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1461,7 +1512,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_5_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 5 unit status",
+        "name": "Special day 6 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1473,7 +1524,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_0_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 event msk 0 unit status",
+        "name": "Schedule slot 1 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1485,7 +1536,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_1_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 event msk 1 unit status",
+        "name": "Schedule slot 2 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1497,7 +1548,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_2_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 event msk 2 unit status",
+        "name": "Schedule slot 3 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1509,7 +1560,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_3_unit_status": {
-        "name": "Scheduler on off unit scheduler 1 event msk 3 unit status",
+        "name": "Schedule slot 4 program",
         "state": {
           "off": "Off",
           "standby": "Standby",
@@ -1521,7 +1572,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_day": {
-        "name": "Scheduler on off unit scheduler 1 day",
+        "name": "Weekday to save schedule to",
         "state": {
           "monday": "Monday",
           "tuesday": "Tuesday",
@@ -1533,15 +1584,47 @@
         }
       },
       "intelligence_coil_type": {
-        "name": "Reversible coil type",
+        "name": "HAI reversible coil type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
           "air_to_water": "Air-to-water heat pump"
         }
       },
+      "intelligence_bms_coil_mode": {
+        "name": "HAI pump mode",
+        "state": {
+          "auto": "Automatic",
+          "heat_only": "Heating only",
+          "cool_only": "Cooling only",
+          "off": "Hold pump off"
+        }
+      },
+      "intelligence_air_model": {
+        "name": "HAI unit model",
+        "state": {
+          "none": "None",
+          "LV2200-water": "LV2200-water",
+          "LV2200-DX": "LV2200-DX",
+          "L2700-DX": "L2700-DX",
+          "LV3600-DX": "LV3600-DX",
+          "LS1250": "LS1250",
+          "LS2200": "LS2200",
+          "LS3300": "LS3300",
+          "LS4850": "LS4850"
+        }
+      },
+      "intelligence_min_gear": {
+        "name": "HAI minimum fan gear",
+        "state": {
+          "auto": "Automatic",
+          "1": "1",
+          "2": "2",
+          "3": "3"
+        }
+      },
       "intelligence_heater_1_type": {
-        "name": "Heater 1 type",
+        "name": "HAI heater 1 type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
@@ -1550,7 +1633,7 @@
         }
       },
       "intelligence_heater_2_type": {
-        "name": "Heater 2 type",
+        "name": "HAI heater 2 type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
@@ -1559,7 +1642,7 @@
         }
       },
       "intelligence_heater_3_type": {
-        "name": "Heater 3 type",
+        "name": "HAI heater 3 type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
@@ -1568,7 +1651,7 @@
         }
       },
       "intelligence_heater_4_type": {
-        "name": "Heater 4 type",
+        "name": "HAI heater 4 type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
@@ -1593,67 +1676,67 @@
         "name": "Fans running"
       },
       "return_fan_airflow_regulation_active": {
-        "name": "Return fan airflow regulation active"
+        "name": "Return fan airflow control active"
       },
       "return_fan_pressure_regulation_active": {
-        "name": "Return fan pressure regulation active"
+        "name": "Return fan pressure control active"
       },
       "return_fan_speed_regulation_active": {
-        "name": "Return fan speed regulation active"
+        "name": "Return fan speed control active"
       },
       "supply_fan_airflow_regulation_active": {
-        "name": "Supply fan airflow regulation active"
+        "name": "Supply fan airflow control active"
       },
       "supply_fan_pressure_regulation_active": {
-        "name": "Supply fan pressure regulation active"
+        "name": "Supply fan pressure control active"
       },
       "supply_fan_speed_regulation_active": {
-        "name": "Supply fan speed regulation active"
+        "name": "Supply fan speed control active"
       },
       "fan_capacity_regulation_active": {
-        "name": "Temperature-based fan capacity regulation status"
+        "name": "Temperature-based fan control active"
       },
       "dirty_filter": {
         "name": "Dirty filter"
       },
       "alarm_room_temp_prb": {
-        "name": "Room temperature sensor alarm (A01)"
+        "name": "Room temperature sensor fault (A01)"
       },
       "alarm_ret_temp_prb": {
-        "name": "Return temperature sensor alarm (A02)"
+        "name": "Return temperature sensor fault (A02)"
       },
       "alarm_supply_temp_prb": {
-        "name": "Supply temperature sensor alarm (A03)"
+        "name": "Supply temperature sensor fault (A03)"
       },
       "alarm_exh_temp_prb": {
-        "name": "Heat recovery outlet temperature sensor alarm (A04)"
+        "name": "Exhaust temperature sensor fault (A04)"
       },
       "alarm_ext_temp_prb": {
-        "name": "Outdoor temperature sensor alarm (A05)"
+        "name": "Outdoor temperature sensor fault (A05)"
       },
       "alarm_room_hum_prb": {
-        "name": "Room humidity sensor alarm (A06)"
+        "name": "Room humidity sensor fault (A06)"
       },
       "alarm_ret_hum_prb": {
-        "name": "Return humidity sensor alarm (A07)"
+        "name": "Return humidity sensor fault (A07)"
       },
       "alarm_supply_hum": {
-        "name": "Supply humidity sensor alarm (A08)"
+        "name": "Supply humidity sensor fault (A08)"
       },
       "alarm_ext_hum_prb": {
-        "name": "Outdoor humidity sensor alarm (A09)"
+        "name": "Outdoor humidity sensor fault (A09)"
       },
       "alarm_ret_air_co2_lev_prb": {
-        "name": "CO2 transmitter alarm (A10)"
+        "name": "CO₂ transmitter fault (A10)"
       },
       "alarm_supply_air_p_prb": {
-        "name": "Supply pressure transmitter alarm (A11)"
+        "name": "Supply pressure transmitter fault (A11)"
       },
       "alarm_ret_air_p_prb": {
-        "name": "Return pressure transmitter alarm (A12)"
+        "name": "Return pressure transmitter fault (A12)"
       },
       "alarm_afreeze_temp_prb": {
-        "name": "Return water temperature sensor alarm (A13)"
+        "name": "Return water temperature sensor fault (A13)"
       },
       "alarm_fire_alarm": {
         "name": "Fire alarm (A14)"
@@ -1662,28 +1745,28 @@
         "name": "Critical alarm (A15)"
       },
       "alarm_afreeze_signal": {
-        "name": "Antifreeze thermostat alarm (A16)"
+        "name": "Frost protection thermostat tripped (A16)"
       },
       "alarm_afreeze_ret_wat_temp": {
-        "name": "Antifreeze low medium temperature alarm (A17)"
+        "name": "Low return water temperature frost alarm (A17)"
       },
       "alarm_afreeze_low_supply_temp": {
-        "name": "Antifreeze low supply temperature alarm (A18)"
+        "name": "Low supply temperature frost alarm (A18)"
       },
       "alarm_heater_ovld": {
-        "name": "Heater overheating thermostat (A19)"
+        "name": "Heater overheat thermostat tripped (A19)"
       },
       "alarm_fans_ovld": {
-        "name": "Fan alarm summary (A20)"
+        "name": "Fan fault summary (A20)"
       },
       "alarm_supply_fan_ovld": {
-        "name": "Supply fan alarm (A21)"
+        "name": "Supply fan fault (A21)"
       },
       "alarm_ret_fan_ovld": {
-        "name": "Return fan alarm (A22)"
+        "name": "Return fan fault (A22)"
       },
       "alarm_air_flw_sw": {
-        "name": "Fan pressure loss summary (A23)"
+        "name": "Fan airflow loss summary (A23)"
       },
       "alarm_supply_air_flw_sw": {
         "name": "Supply fan pressure loss (A24)"
@@ -1692,13 +1775,13 @@
         "name": "Return fan pressure loss (A25)"
       },
       "alarm_heat_exchg_alrm": {
-        "name": "Heat recovery alarm (A26)"
+        "name": "Heat recovery fault (A26)"
       },
       "alarm_pc1_defrost": {
-        "name": "Heat pump PC1 defrost (A27)"
+        "name": "Heat pump 1 defrost (A27)"
       },
       "alarm_pc2_defrost": {
-        "name": "Heat pump PC2 defrost (A28)"
+        "name": "Heat pump 2 defrost (A28)"
       },
       "alarm_supply_filtr1": {
         "name": "Supply filter 1 dirty (A29)"
@@ -1725,70 +1808,70 @@
         "name": "HEPA filter 4 dirty (A36)"
       },
       "alarm_filtr_work_hrs": {
-        "name": "Maximum filter operating time (A37)"
+        "name": "Filter service hours reached (A37)"
       },
       "alarm_non_critic": {
         "name": "Non-critical alarm (A38)"
       },
       "alarm_cooler1": {
-        "name": "Cooling unit 1 alarm (A39)"
+        "name": "Cooling unit 1 fault (A39)"
       },
       "alarm_inv_supply1": {
-        "name": "Supply inverter 1 alarm (A40)"
+        "name": "Supply fan inverter 1 fault (A40)"
       },
       "alarm_inv_return1": {
-        "name": "Return inverter 1 alarm (A41)"
+        "name": "Return fan inverter 1 fault (A41)"
       },
       "alarm_inv_supply2": {
-        "name": "Supply inverter 2 alarm (A42)"
+        "name": "Supply fan inverter 2 fault (A42)"
       },
       "alarm_inv_return2": {
-        "name": "Return inverter 2 alarm (A43)"
+        "name": "Return fan inverter 2 fault (A43)"
       },
       "alarm_ec_supply1": {
-        "name": "Supply EC motor 1 alarm (A44)"
+        "name": "Supply fan 1 EC motor fault (A44)"
       },
       "alarm_ec_return1": {
-        "name": "Return EC motor 1 alarm (A45)"
+        "name": "Return fan 1 EC motor fault (A45)"
       },
       "alarm_ec_supply2": {
-        "name": "Supply EC motor 2 alarm (A46)"
+        "name": "Supply fan 2 EC motor fault (A46)"
       },
       "alarm_ec_return2": {
-        "name": "Return EC motor 2 alarm (A47)"
+        "name": "Return fan 2 EC motor fault (A47)"
       },
       "alarm_ec_supply3": {
-        "name": "Supply EC motor 3 alarm (A48)"
+        "name": "Supply fan 3 EC motor fault (A48)"
       },
       "alarm_ec_return3": {
-        "name": "Return EC motor 3 alarm (A49)"
+        "name": "Return fan 3 EC motor fault (A49)"
       },
       "alarm_ec_supply4": {
-        "name": "Supply EC motor 4 alarm (A50)"
+        "name": "Supply fan 4 EC motor fault (A50)"
       },
       "alarm_ec_return4": {
-        "name": "Return EC motor 4 alarm (A51)"
+        "name": "Return fan 4 EC motor fault (A51)"
       },
       "alarm_ec_supply5": {
-        "name": "Supply EC motor 5 alarm (A52)"
+        "name": "Supply fan 5 EC motor fault (A52)"
       },
       "alarm_ec_return5": {
-        "name": "Return EC motor 5 alarm (A53)"
+        "name": "Return fan 5 EC motor fault (A53)"
       },
       "alarm_ec_supply6": {
-        "name": "Supply EC motor 6 alarm (A54)"
+        "name": "Supply fan 6 EC motor fault (A54)"
       },
       "alarm_ec_return6": {
-        "name": "Return EC motor 6 alarm (A55)"
+        "name": "Return fan 6 EC motor fault (A55)"
       },
       "alarm_th_tune_temp_prb": {
-        "name": "Th-Tune temperature sensor alarm (A56)"
+        "name": "Room panel th-Tune temperature sensor fault (A56)"
       },
       "alarm_th_tune_hum_prb": {
-        "name": "Th-Tune humidity sensor alarm (A57)"
+        "name": "Room panel th-Tune humidity sensor fault (A57)"
       },
       "alarm_u_pc3_io_offline": {
-        "name": "I/O extension offline (A58)"
+        "name": "I/O expansion module offline (A58)"
       },
       "alarm_supply_fan1_modbus_offline": {
         "name": "Supply fan inverter 1 offline (A59)"
@@ -1857,16 +1940,16 @@
         "name": "Non-volatile memory write error (A80)"
       },
       "alarm_ec_return7": {
-        "name": "Return EC motor 7 alarm (A82)"
+        "name": "Return fan 7 EC motor fault (A82)"
       },
       "alarm_ec_return8": {
-        "name": "Return EC motor 8 alarm (A84)"
+        "name": "Return fan 8 EC motor fault (A84)"
       },
       "alarm_ec_supply7": {
-        "name": "Supply EC motor 7 alarm (A81)"
+        "name": "Supply fan 7 EC motor fault (A81)"
       },
       "alarm_ec_supply8": {
-        "name": "Supply EC motor 8 alarm (A83)"
+        "name": "Supply fan 8 EC motor fault (A83)"
       },
       "alarm_supply_ecfan7_modbus_offline": {
         "name": "Supply EC fan 7 offline (A85)"
@@ -1881,130 +1964,130 @@
         "name": "Return EC fan 8 offline (A88)"
       },
       "alarm_pc3_defrost": {
-        "name": "Heat pump PC3 defrost (A89)"
+        "name": "Heat pump 3 defrost (A89)"
       },
       "alarm_supply_fan_work_hrs": {
-        "name": "Maximum supply fan operating time (A90)"
+        "name": "Supply fan service hours reached (A90)"
       },
       "alarm_return_fan_work_hrs": {
-        "name": "Maximum return fan operating time (A91)"
+        "name": "Return fan service hours reached (A91)"
       },
       "alarm_heater1_work_hrs": {
-        "name": "Maximum heater 1 operating time (A92)"
+        "name": "Heater 1 service hours reached (A92)"
       },
       "alarm_heater2_work_hrs": {
-        "name": "Maximum heater 2 operating time (A93)"
+        "name": "Heater 2 service hours reached (A93)"
       },
       "alarm_heater3_work_hrs": {
-        "name": "Maximum heater 3 operating time (A94)"
+        "name": "Heater 3 service hours reached (A94)"
       },
       "alarm_heater4_work_hrs": {
-        "name": "Maximum heater 4 operating time (A95)"
+        "name": "Heater 4 service hours reached (A95)"
       },
       "alarm_cooler1_work_hrs": {
-        "name": "Maximum cooler 1 operating time (A96)"
+        "name": "Cooler 1 service hours reached (A96)"
       },
       "alarm_cooler2_work_hrs": {
-        "name": "Maximum cooler 2 operating time (A97)"
+        "name": "Cooler 2 service hours reached (A97)"
       },
       "alarm_cooler3_work_hrs": {
-        "name": "Maximum cooler 3 operating time (A98)"
+        "name": "Cooler 3 service hours reached (A98)"
       },
       "alarm_cooler4_work_hrs": {
-        "name": "Maximum cooler 4 operating time (A99)"
+        "name": "Cooler 4 service hours reached (A99)"
       },
       "alarm_aux1_prb": {
-        "name": "Control loop 1 main sensor alarm (A116)"
+        "name": "Control loop 1 main sensor fault (A116)"
       },
       "alarm_aux1_prb_lim": {
-        "name": "Control loop 1 auxiliary sensor alarm (A117)"
+        "name": "Control loop 1 auxiliary sensor fault (A117)"
       },
       "alarm_aux1_reg_din": {
-        "name": "Control loop 1 alarm (A112)"
+        "name": "Control loop 1 fault (A112)"
       },
       "alarm_aux2_prb": {
-        "name": "Control loop 2 main sensor alarm (A118)"
+        "name": "Control loop 2 main sensor fault (A118)"
       },
       "alarm_aux2_prb_lim": {
-        "name": "Control loop 2 auxiliary sensor alarm (A119)"
+        "name": "Control loop 2 auxiliary sensor fault (A119)"
       },
       "alarm_aux2_reg_din": {
-        "name": "Control loop 2 alarm (A113)"
+        "name": "Control loop 2 fault (A113)"
       },
       "alarm_aux3_prb": {
-        "name": "Control loop 3 main sensor alarm (A120)"
+        "name": "Control loop 3 main sensor fault (A120)"
       },
       "alarm_aux3_prb_lim": {
-        "name": "Control loop 3 auxiliary sensor alarm (A121)"
+        "name": "Control loop 3 auxiliary sensor fault (A121)"
       },
       "alarm_aux3_reg_din": {
-        "name": "Control loop 3 alarm (A114)"
+        "name": "Control loop 3 fault (A114)"
       },
       "alarm_aux4_prb": {
-        "name": "Control loop 4 main sensor alarm (A122)"
+        "name": "Control loop 4 main sensor fault (A122)"
       },
       "alarm_aux4_prb_lim": {
-        "name": "Control loop 4 auxiliary sensor alarm (A123)"
+        "name": "Control loop 4 auxiliary sensor fault (A123)"
       },
       "alarm_aux4_reg_din": {
-        "name": "Control loop 4 alarm (A115)"
+        "name": "Control loop 4 fault (A115)"
       },
       "alarm_cooler2": {
-        "name": "Cooling unit 2 alarm (A132)"
+        "name": "Cooling unit 2 fault (A132)"
       },
       "alarm_cooler3": {
-        "name": "Cooling unit 3 alarm (A133)"
+        "name": "Cooling unit 3 fault (A133)"
       },
       "alarm_dampers_work_hrs": {
-        "name": "Maximum damper operating time (A101)"
+        "name": "Dampers service hours reached (A101)"
       },
       "alarm_emerson_pcalarm": {
-        "name": "Heat pump controller alarm (A109)"
+        "name": "Heat pump controller fault (A109)"
       },
       "alarm_emerson_pcoffline": {
         "name": "Heat pump controller offline (A110)"
       },
       "alarm_heat_exchg_driver_alarm": {
-        "name": "Rotary heat exchanger driver alarm (A107)"
+        "name": "Rotary heat exchanger controller fault (A107)"
       },
       "alarm_heat_exchg_driver_offline": {
-        "name": "Rotary heat exchanger driver offline (A108)"
+        "name": "Rotary heat exchanger controller offline (A108)"
       },
       "alarm_heat_exchg_work_hrs": {
-        "name": "Maximum heat recovery operating time (A102)"
+        "name": "Heat recovery service hours reached (A102)"
       },
       "alarm_humidifier": {
-        "name": "Humidifier alarm (A111)"
+        "name": "Humidifier fault (A111)"
       },
       "alarm_humidifier_work_hrs": {
-        "name": "Maximum humidifier operating time (A103)"
+        "name": "Humidifier service hours reached (A103)"
       },
       "alarm_inv_return3": {
-        "name": "Return inverter 3 alarm (A125)"
+        "name": "Return fan inverter 3 fault (A125)"
       },
       "alarm_inv_return4": {
-        "name": "Return inverter 4 alarm (A127)"
+        "name": "Return fan inverter 4 fault (A127)"
       },
       "alarm_inv_supply3": {
-        "name": "Supply inverter 3 alarm (A124)"
+        "name": "Supply fan inverter 3 fault (A124)"
       },
       "alarm_inv_supply4": {
-        "name": "Supply inverter 4 alarm (A126)"
+        "name": "Supply fan inverter 4 fault (A126)"
       },
       "alarm_main_temp_sens": {
-        "name": "Main control sensor alarm (A134)"
+        "name": "Main control sensor fault (A134)"
       },
       "alarm_mix_damp_work_hrs": {
-        "name": "Maximum mixing damper operating time (A100)"
+        "name": "Mixing damper service hours reached (A100)"
       },
       "alarm_pc1_work_hrs": {
-        "name": "Maximum heat pump PC1 operating time (A104)"
+        "name": "Heat pump PC1 service hours reached (A104)"
       },
       "alarm_pc2_work_hrs": {
-        "name": "Maximum heat pump PC2 operating time (A105)"
+        "name": "Heat pump PC2 service hours reached (A105)"
       },
       "alarm_pc3_work_hrs": {
-        "name": "Maximum heat pump PC3 operating time (A106)"
+        "name": "Heat pump PC3 service hours reached (A106)"
       },
       "alarm_return_fan3_modbus_offline": {
         "name": "Return fan inverter 3 offline (A129)"
@@ -2019,34 +2102,34 @@
         "name": "Supply fan inverter 4 offline (A130)"
       },
       "alarm_exh_temp_prb2": {
-        "name": "Heat recovery outlet temperature sensor 2 alarm (A135)"
+        "name": "Heat recovery outlet temperature sensor 2 fault (A135)"
       },
       "alarm_aux5_reg_din": {
-        "name": "Control loop 5 alarm (A136)"
+        "name": "Control loop 5 fault (A136)"
       },
       "alarm_aux6_reg_din": {
-        "name": "Control loop 6 alarm (A137)"
+        "name": "Control loop 6 fault (A137)"
       },
       "alarm_aux5_prb": {
-        "name": "Control loop 5 main sensor alarm (A138)"
+        "name": "Control loop 5 main sensor fault (A138)"
       },
       "alarm_aux5_prb_lim": {
-        "name": "Control loop 5 auxiliary sensor alarm (A139)"
+        "name": "Control loop 5 auxiliary sensor fault (A139)"
       },
       "alarm_aux6_prb": {
-        "name": "Control loop 6 main sensor alarm (A140)"
+        "name": "Control loop 6 main sensor fault (A140)"
       },
       "alarm_aux6_prb_lim": {
-        "name": "Control loop 6 auxiliary sensor alarm (A141)"
+        "name": "Control loop 6 auxiliary sensor fault (A141)"
       },
       "alarm_sc_ui8_offline": {
         "name": "SC-UI8AO4DO4 module offline (A142)"
       },
       "alarm_heat_cool_work_hrs": {
-        "name": "Maximum heating-cooling coil operating time (A143)"
+        "name": "Reversible coil service hours reached (A143)"
       },
       "alarm_cooler4": {
-        "name": "Cooling unit 4 alarm (A144)"
+        "name": "Cooling unit 4 fault (A144)"
       },
       "alarm_programmable1": {
         "name": "Programmable alarm 1 (A145)"
@@ -2061,22 +2144,22 @@
         "name": "Programmable alarm 4 (A148)"
       },
       "alarm_free_sensor1": {
-        "name": "Additional sensor 1 alarm (A149)"
+        "name": "Additional sensor 1 fault (A149)"
       },
       "alarm_free_sensor2": {
-        "name": "Additional sensor 2 alarm (A150)"
+        "name": "Additional sensor 2 fault (A150)"
       },
       "alarm_free_sensor3": {
-        "name": "Additional sensor 3 alarm (A151)"
+        "name": "Additional sensor 3 fault (A151)"
       },
       "alarm_heat_pump1": {
-        "name": "Heat pump 1 alarm (A152)"
+        "name": "Heat pump 1 fault (A152)"
       },
       "alarm_heat_pump2": {
-        "name": "Heat pump 2 alarm (A153)"
+        "name": "Heat pump 2 fault (A153)"
       },
       "alarm_heat_pump3": {
-        "name": "Heat pump 3 alarm (A154)"
+        "name": "Heat pump 3 fault (A154)"
       },
       "alarm_supply_filter1_press": {
         "name": "Supply filter 1 dirty (A155)"
@@ -2100,926 +2183,943 @@
         "name": "High supply temperature (A161)"
       },
       "alarm_supply_fan_inverter1_6404": {
-        "name": "Supply fan inverter 1 overcurrent (A162)"
+        "name": "Supply fan 1 overcurrent (A162)"
       },
       "alarm_supply_fan_inverter1_6405": {
-        "name": "Supply fan inverter 1 DC overvoltage (A163)"
+        "name": "Supply fan 1 DC overvoltage (A163)"
       },
       "alarm_supply_fan_inverter1_6406": {
-        "name": "Supply fan inverter 1 supply voltage fault (A164)"
+        "name": "Supply fan 1 supply voltage fault (A164)"
       },
       "alarm_supply_fan_inverter1_6407": {
-        "name": "Supply fan inverter 1 inverter overload (A165)"
+        "name": "Supply fan 1 inverter overheating (A165)"
       },
       "alarm_supply_fan_inverter1_6408": {
-        "name": "Supply fan inverter 1 undervoltage (A166)"
+        "name": "Supply fan 1 undervoltage (A166)"
       },
       "alarm_supply_fan_inverter1_6409": {
-        "name": "Supply fan inverter 1 overheating (A167)"
+        "name": "Supply fan 1 inverter overload (A167)"
       },
       "alarm_supply_fan_inverter1_640a": {
-        "name": "Supply fan inverter 1 motor overload (A168)"
+        "name": "Supply fan 1 motor overheating (A168)"
       },
       "alarm_supply_fan_inverter1_640d": {
-        "name": "Supply fan inverter 1 external fault - ESTOP (A169)"
+        "name": "Supply fan 1 output phase loss or no load (A169)"
       },
       "alarm_supply_fan_inverter1_6412": {
-        "name": "Supply fan inverter 1 programmed load current exceeded (A170)"
+        "name": "Supply fan 1 inverter underload (A170)"
       },
       "alarm_supply_fan_inverter1_6413": {
-        "name": "Supply fan inverter 1 output phase loss or no load (A171)"
+        "name": "Supply fan 1 overheating (A171)"
       },
       "alarm_supply_fan_inverter1_6415": {
-        "name": "Supply fan inverter 1 idle run (A172)"
+        "name": "Supply fan 1 idle running (A172)"
       },
       "alarm_supply_fan_inverter1_6416": {
-        "name": "Supply fan inverter 1 inverter underload (A173)"
+        "name": "Supply fan 1 load current limit exceeded (A173)"
       },
       "alarm_supply_fan_inverter1_641c": {
-        "name": "Supply fan inverter 1 ground fault (A174)"
+        "name": "Supply fan 1 ground fault (A174)"
       },
       "alarm_supply_fan_inverter1_6425": {
-        "name": "Supply fan inverter 1 motor overheating fault (A175)"
+        "name": "Supply fan 1 overcurrent fault (A175)"
       },
       "alarm_supply_fan_inverter1_6445": {
-        "name": "Supply fan inverter 1 overcurrent (A176)"
+        "name": "Supply fan 1 motor overcurrent (A176)"
       },
       "alarm_supply_fan_inverter2_6404": {
-        "name": "Supply fan inverter 2 overcurrent (A177)"
+        "name": "Supply fan 2 overcurrent (A177)"
       },
       "alarm_supply_fan_inverter2_6405": {
-        "name": "Supply fan inverter 2 DC overvoltage (A178)"
+        "name": "Supply fan 2 DC overvoltage (A178)"
       },
       "alarm_supply_fan_inverter2_6406": {
-        "name": "Supply fan inverter 2 supply voltage fault (A179)"
+        "name": "Supply fan 2 supply voltage fault (A179)"
       },
       "alarm_supply_fan_inverter2_6407": {
-        "name": "Supply fan inverter 2 inverter overload (A180)"
+        "name": "Supply fan 2 inverter overheating (A180)"
       },
       "alarm_supply_fan_inverter2_6408": {
-        "name": "Supply fan inverter 2 undervoltage (A181)"
+        "name": "Supply fan 2 undervoltage (A181)"
       },
       "alarm_supply_fan_inverter2_6409": {
-        "name": "Supply fan inverter 2 overheating (A182)"
+        "name": "Supply fan 2 inverter overload (A182)"
       },
       "alarm_supply_fan_inverter2_640a": {
-        "name": "Supply fan inverter 2 motor overload (A183)"
+        "name": "Supply fan 2 motor overheating (A183)"
       },
       "alarm_supply_fan_inverter2_640d": {
-        "name": "Supply fan inverter 2 external fault - ESTOP (A184)"
+        "name": "Supply fan 2 output phase loss or no load (A184)"
       },
       "alarm_supply_fan_inverter2_6412": {
-        "name": "Supply fan inverter 2 programmed load current exceeded (A185)"
+        "name": "Supply fan 2 inverter underload (A185)"
       },
       "alarm_supply_fan_inverter2_6413": {
-        "name": "Supply fan inverter 2 output phase loss or no load (A186)"
+        "name": "Supply fan 2 overheating (A186)"
       },
       "alarm_supply_fan_inverter2_6415": {
-        "name": "Supply fan inverter 2 idle run (A187)"
+        "name": "Supply fan 2 idle running (A187)"
       },
       "alarm_supply_fan_inverter2_6416": {
-        "name": "Supply fan inverter 2 inverter underload (A188)"
+        "name": "Supply fan 2 load current limit exceeded (A188)"
       },
       "alarm_supply_fan_inverter2_641c": {
-        "name": "Supply fan inverter 2 ground fault (A189)"
+        "name": "Supply fan 2 ground fault (A189)"
       },
       "alarm_supply_fan_inverter2_6425": {
-        "name": "Supply fan inverter 2 motor overheating fault (A190)"
+        "name": "Supply fan 2 overcurrent fault (A190)"
       },
       "alarm_supply_fan_inverter2_6445": {
-        "name": "Supply fan inverter 2 overcurrent (A191)"
+        "name": "Supply fan 2 motor overcurrent (A191)"
       },
       "alarm_supply_fan_inverter3_6404": {
-        "name": "Supply fan inverter 3 overcurrent (A192)"
+        "name": "Supply fan 3 overcurrent (A192)"
       },
       "alarm_supply_fan_inverter3_6405": {
-        "name": "Supply fan inverter 3 DC overvoltage (A193)"
+        "name": "Supply fan 3 DC overvoltage (A193)"
       },
       "alarm_supply_fan_inverter3_6406": {
-        "name": "Supply fan inverter 3 supply voltage fault (A194)"
+        "name": "Supply fan 3 supply voltage fault (A194)"
       },
       "alarm_supply_fan_inverter3_6407": {
-        "name": "Supply fan inverter 3 inverter overload (A195)"
+        "name": "Supply fan 3 inverter overheating (A195)"
       },
       "alarm_supply_fan_inverter3_6408": {
-        "name": "Supply fan inverter 3 undervoltage (A196)"
+        "name": "Supply fan 3 undervoltage (A196)"
       },
       "alarm_supply_fan_inverter3_6409": {
-        "name": "Supply fan inverter 3 overheating (A197)"
+        "name": "Supply fan 3 inverter overload (A197)"
       },
       "alarm_supply_fan_inverter3_640a": {
-        "name": "Supply fan inverter 3 motor overload (A198)"
+        "name": "Supply fan 3 motor overheating (A198)"
       },
       "alarm_supply_fan_inverter3_640d": {
-        "name": "Supply fan inverter 3 external fault - ESTOP (A199)"
+        "name": "Supply fan 3 output phase loss or no load (A199)"
       },
       "alarm_supply_fan_inverter3_6412": {
-        "name": "Supply fan inverter 3 programmed load current exceeded (A200)"
+        "name": "Supply fan 3 inverter underload (A200)"
       },
       "alarm_supply_fan_inverter3_6413": {
-        "name": "Supply fan inverter 3 output phase loss or no load (A201)"
+        "name": "Supply fan 3 overheating (A201)"
       },
       "alarm_supply_fan_inverter3_6415": {
-        "name": "Supply fan inverter 3 idle run (A202)"
+        "name": "Supply fan 3 idle running (A202)"
       },
       "alarm_supply_fan_inverter3_6416": {
-        "name": "Supply fan inverter 3 inverter underload (A203)"
+        "name": "Supply fan 3 load current limit exceeded (A203)"
       },
       "alarm_supply_fan_inverter3_641c": {
-        "name": "Supply fan inverter 3 ground fault (A204)"
+        "name": "Supply fan 3 ground fault (A204)"
       },
       "alarm_supply_fan_inverter3_6425": {
-        "name": "Supply fan inverter 3 motor overheating fault (A205)"
+        "name": "Supply fan 3 overcurrent fault (A205)"
       },
       "alarm_supply_fan_inverter3_6445": {
-        "name": "Supply fan inverter 3 overcurrent (A206)"
+        "name": "Supply fan 3 motor overcurrent (A206)"
       },
       "alarm_supply_fan_inverter4_6404": {
-        "name": "Supply fan inverter 4 overcurrent (A207)"
+        "name": "Supply fan 4 overcurrent (A207)"
       },
       "alarm_supply_fan_inverter4_6405": {
-        "name": "Supply fan inverter 4 DC overvoltage (A208)"
+        "name": "Supply fan 4 DC overvoltage (A208)"
       },
       "alarm_supply_fan_inverter4_6406": {
-        "name": "Supply fan inverter 4 supply voltage fault (A209)"
+        "name": "Supply fan 4 supply voltage fault (A209)"
       },
       "alarm_supply_fan_inverter4_6407": {
-        "name": "Supply fan inverter 4 inverter overload (A210)"
+        "name": "Supply fan 4 inverter overheating (A210)"
       },
       "alarm_supply_fan_inverter4_6408": {
-        "name": "Supply fan inverter 4 undervoltage (A211)"
+        "name": "Supply fan 4 undervoltage (A211)"
       },
       "alarm_supply_fan_inverter4_6409": {
-        "name": "Supply fan inverter 4 overheating (A212)"
+        "name": "Supply fan 4 inverter overload (A212)"
       },
       "alarm_supply_fan_inverter4_640a": {
-        "name": "Supply fan inverter 4 motor overload (A213)"
+        "name": "Supply fan 4 motor overheating (A213)"
       },
       "alarm_supply_fan_inverter4_640d": {
-        "name": "Supply fan inverter 4 external fault - ESTOP (A214)"
+        "name": "Supply fan 4 output phase loss or no load (A214)"
       },
       "alarm_supply_fan_inverter4_6412": {
-        "name": "Supply fan inverter 4 programmed load current exceeded (A215)"
+        "name": "Supply fan 4 inverter underload (A215)"
       },
       "alarm_supply_fan_inverter4_6413": {
-        "name": "Supply fan inverter 4 output phase loss or no load (A216)"
+        "name": "Supply fan 4 overheating (A216)"
       },
       "alarm_supply_fan_inverter4_6415": {
-        "name": "Supply fan inverter 4 idle run (A217)"
+        "name": "Supply fan 4 idle running (A217)"
       },
       "alarm_supply_fan_inverter4_6416": {
-        "name": "Supply fan inverter 4 inverter underload (A218)"
+        "name": "Supply fan 4 load current limit exceeded (A218)"
       },
       "alarm_supply_fan_inverter4_641c": {
-        "name": "Supply fan inverter 4 ground fault (A219)"
+        "name": "Supply fan 4 ground fault (A219)"
       },
       "alarm_supply_fan_inverter4_6425": {
-        "name": "Supply fan inverter 4 motor overheating fault (A220)"
+        "name": "Supply fan 4 overcurrent fault (A220)"
       },
       "alarm_supply_fan_inverter4_6445": {
-        "name": "Supply fan inverter 4 overcurrent (A221)"
+        "name": "Supply fan 4 motor overcurrent (A221)"
       },
       "alarm_return_fan_inverter1_6404": {
-        "name": "Return fan inverter 1 overcurrent (A222)"
+        "name": "Return fan 1 overcurrent (A222)"
       },
       "alarm_return_fan_inverter1_6405": {
-        "name": "Return fan inverter 1 DC overvoltage (A223)"
+        "name": "Return fan 1 DC overvoltage (A223)"
       },
       "alarm_return_fan_inverter1_6406": {
-        "name": "Return fan inverter 1 supply voltage fault (A224)"
+        "name": "Return fan 1 supply voltage fault (A224)"
       },
       "alarm_return_fan_inverter1_6407": {
-        "name": "Return fan inverter 1 inverter overload (A225)"
+        "name": "Return fan 1 inverter overheating (A225)"
       },
       "alarm_return_fan_inverter1_6408": {
-        "name": "Return fan inverter 1 undervoltage (A226)"
+        "name": "Return fan 1 undervoltage (A226)"
       },
       "alarm_return_fan_inverter1_6409": {
-        "name": "Return fan inverter 1 overheating (A227)"
+        "name": "Return fan 1 inverter overload (A227)"
       },
       "alarm_return_fan_inverter1_640a": {
-        "name": "Return fan inverter 1 motor overload (A228)"
+        "name": "Return fan 1 motor overheating (A228)"
       },
       "alarm_return_fan_inverter1_640d": {
-        "name": "Return fan inverter 1 external fault - ESTOP (A229)"
+        "name": "Return fan 1 output phase loss or no load (A229)"
       },
       "alarm_return_fan_inverter1_6412": {
-        "name": "Return fan inverter 1 programmed load current exceeded (A230)"
+        "name": "Return fan 1 inverter underload (A230)"
       },
       "alarm_return_fan_inverter1_6413": {
-        "name": "Return fan inverter 1 output phase loss or no load (A231)"
+        "name": "Return fan 1 overheating (A231)"
       },
       "alarm_return_fan_inverter1_6415": {
-        "name": "Return fan inverter 1 idle run (A232)"
+        "name": "Return fan 1 idle running (A232)"
       },
       "alarm_return_fan_inverter1_6416": {
-        "name": "Return fan inverter 1 inverter underload (A233)"
+        "name": "Return fan 1 load current limit exceeded (A233)"
       },
       "alarm_return_fan_inverter1_641c": {
-        "name": "Return fan inverter 1 ground fault (A234)"
+        "name": "Return fan 1 ground fault (A234)"
       },
       "alarm_return_fan_inverter1_6425": {
-        "name": "Return fan inverter 1 motor overheating fault (A235)"
+        "name": "Return fan 1 overcurrent fault (A235)"
       },
       "alarm_return_fan_inverter1_6445": {
-        "name": "Return fan inverter 1 overcurrent (A236)"
+        "name": "Return fan 1 motor overcurrent (A236)"
       },
       "alarm_return_fan_inverter2_6404": {
-        "name": "Return fan inverter 2 overcurrent (A237)"
+        "name": "Return fan 2 overcurrent (A237)"
       },
       "alarm_return_fan_inverter2_6405": {
-        "name": "Return fan inverter 2 DC overvoltage (A238)"
+        "name": "Return fan 2 DC overvoltage (A238)"
       },
       "alarm_return_fan_inverter2_6406": {
-        "name": "Return fan inverter 2 supply voltage fault (A239)"
+        "name": "Return fan 2 supply voltage fault (A239)"
       },
       "alarm_return_fan_inverter2_6407": {
-        "name": "Return fan inverter 2 inverter overload (A240)"
+        "name": "Return fan 2 inverter overheating (A240)"
       },
       "alarm_return_fan_inverter2_6408": {
-        "name": "Return fan inverter 2 undervoltage (A241)"
+        "name": "Return fan 2 undervoltage (A241)"
       },
       "alarm_return_fan_inverter2_6409": {
-        "name": "Return fan inverter 2 overheating (A242)"
+        "name": "Return fan 2 inverter overload (A242)"
       },
       "alarm_return_fan_inverter2_640a": {
-        "name": "Return fan inverter 2 motor overload (A243)"
+        "name": "Return fan 2 motor overheating (A243)"
       },
       "alarm_return_fan_inverter2_640d": {
-        "name": "Return fan inverter 2 external fault - ESTOP (A244)"
+        "name": "Return fan 2 output phase loss or no load (A244)"
       },
       "alarm_return_fan_inverter2_6412": {
-        "name": "Return fan inverter 2 programmed load current exceeded (A245)"
+        "name": "Return fan 2 inverter underload (A245)"
       },
       "alarm_return_fan_inverter2_6413": {
-        "name": "Return fan inverter 2 output phase loss or no load (A246)"
+        "name": "Return fan 2 overheating (A246)"
       },
       "alarm_return_fan_inverter2_6415": {
-        "name": "Return fan inverter 2 idle run (A247)"
+        "name": "Return fan 2 idle running (A247)"
       },
       "alarm_return_fan_inverter2_6416": {
-        "name": "Return fan inverter 2 inverter underload (A248)"
+        "name": "Return fan 2 load current limit exceeded (A248)"
       },
       "alarm_return_fan_inverter2_641c": {
-        "name": "Return fan inverter 2 ground fault (A249)"
+        "name": "Return fan 2 ground fault (A249)"
       },
       "alarm_return_fan_inverter2_6425": {
-        "name": "Return fan inverter 2 motor overheating fault (A250)"
+        "name": "Return fan 2 overcurrent fault (A250)"
       },
       "alarm_return_fan_inverter2_6445": {
-        "name": "Return fan inverter 2 overcurrent (A251)"
+        "name": "Return fan 2 motor overcurrent (A251)"
       },
       "alarm_return_fan_inverter3_6404": {
-        "name": "Return fan inverter 3 overcurrent (A252)"
+        "name": "Return fan 3 overcurrent (A252)"
       },
       "alarm_return_fan_inverter3_6405": {
-        "name": "Return fan inverter 3 DC overvoltage (A253)"
+        "name": "Return fan 3 DC overvoltage (A253)"
       },
       "alarm_return_fan_inverter3_6406": {
-        "name": "Return fan inverter 3 supply voltage fault (A254)"
+        "name": "Return fan 3 supply voltage fault (A254)"
       },
       "alarm_return_fan_inverter3_6407": {
-        "name": "Return fan inverter 3 inverter overload (A255)"
+        "name": "Return fan 3 inverter overheating (A255)"
       },
       "alarm_return_fan_inverter3_6408": {
-        "name": "Return fan inverter 3 undervoltage (A256)"
+        "name": "Return fan 3 undervoltage (A256)"
       },
       "alarm_return_fan_inverter3_6409": {
-        "name": "Return fan inverter 3 overheating (A257)"
+        "name": "Return fan 3 inverter overload (A257)"
       },
       "alarm_return_fan_inverter3_640a": {
-        "name": "Return fan inverter 3 motor overload (A258)"
+        "name": "Return fan 3 motor overheating (A258)"
       },
       "alarm_return_fan_inverter3_640d": {
-        "name": "Return fan inverter 3 external fault - ESTOP (A259)"
+        "name": "Return fan 3 output phase loss or no load (A259)"
       },
       "alarm_return_fan_inverter3_6412": {
-        "name": "Return fan inverter 3 programmed load current exceeded (A260)"
+        "name": "Return fan 3 inverter underload (A260)"
       },
       "alarm_return_fan_inverter3_6413": {
-        "name": "Return fan inverter 3 output phase loss or no load (A261)"
+        "name": "Return fan 3 overheating (A261)"
       },
       "alarm_return_fan_inverter3_6415": {
-        "name": "Return fan inverter 3 idle run (A262)"
+        "name": "Return fan 3 idle running (A262)"
       },
       "alarm_return_fan_inverter3_6416": {
-        "name": "Return fan inverter 3 inverter underload (A263)"
+        "name": "Return fan 3 load current limit exceeded (A263)"
       },
       "alarm_return_fan_inverter3_641c": {
-        "name": "Return fan inverter 3 ground fault (A264)"
+        "name": "Return fan 3 ground fault (A264)"
       },
       "alarm_return_fan_inverter3_6425": {
-        "name": "Return fan inverter 3 motor overheating fault (A265)"
+        "name": "Return fan 3 overcurrent fault (A265)"
       },
       "alarm_return_fan_inverter3_6445": {
-        "name": "Return fan inverter 3 overcurrent (A266)"
+        "name": "Return fan 3 motor overcurrent (A266)"
       },
       "alarm_return_fan_inverter4_6404": {
-        "name": "Return fan inverter 4 overcurrent (A267)"
+        "name": "Return fan 4 overcurrent (A267)"
       },
       "alarm_return_fan_inverter4_6405": {
-        "name": "Return fan inverter 4 DC overvoltage (A268)"
+        "name": "Return fan 4 DC overvoltage (A268)"
       },
       "alarm_return_fan_inverter4_6406": {
-        "name": "Return fan inverter 4 supply voltage fault (A269)"
+        "name": "Return fan 4 supply voltage fault (A269)"
       },
       "alarm_return_fan_inverter4_6407": {
-        "name": "Return fan inverter 4 inverter overload (A270)"
+        "name": "Return fan 4 inverter overheating (A270)"
       },
       "alarm_return_fan_inverter4_6408": {
-        "name": "Return fan inverter 4 undervoltage (A271)"
+        "name": "Return fan 4 undervoltage (A271)"
       },
       "alarm_return_fan_inverter4_6409": {
-        "name": "Return fan inverter 4 overheating (A272)"
+        "name": "Return fan 4 inverter overload (A272)"
       },
       "alarm_return_fan_inverter4_640a": {
-        "name": "Return fan inverter 4 motor overload (A273)"
+        "name": "Return fan 4 motor overheating (A273)"
       },
       "alarm_return_fan_inverter4_640d": {
-        "name": "Return fan inverter 4 external fault - ESTOP (A274)"
+        "name": "Return fan 4 output phase loss or no load (A274)"
       },
       "alarm_return_fan_inverter4_6412": {
-        "name": "Return fan inverter 4 programmed load current exceeded (A275)"
+        "name": "Return fan 4 inverter underload (A275)"
       },
       "alarm_return_fan_inverter4_6413": {
-        "name": "Return fan inverter 4 output phase loss or no load (A276)"
+        "name": "Return fan 4 overheating (A276)"
       },
       "alarm_return_fan_inverter4_6415": {
-        "name": "Return fan inverter 4 idle run (A277)"
+        "name": "Return fan 4 idle running (A277)"
       },
       "alarm_return_fan_inverter4_6416": {
-        "name": "Return fan inverter 4 inverter underload (A278)"
+        "name": "Return fan 4 load current limit exceeded (A278)"
       },
       "alarm_return_fan_inverter4_641c": {
-        "name": "Return fan inverter 4 ground fault (A279)"
+        "name": "Return fan 4 ground fault (A279)"
       },
       "alarm_return_fan_inverter4_6425": {
-        "name": "Return fan inverter 4 motor overheating fault (A280)"
+        "name": "Return fan 4 overcurrent fault (A280)"
       },
       "alarm_return_fan_inverter4_6445": {
-        "name": "Return fan inverter 4 overcurrent (A281)"
+        "name": "Return fan 4 motor overcurrent (A281)"
       },
       "alarm_heat_exchanger_protect": {
         "name": "Heat recovery protection active (A282)"
       },
       "alarm_uv_lamp_work_hrs": {
-        "name": "Maximum UV lamp operating time (A283)"
+        "name": "UV lamp service hours reached (A283)"
       },
       "alarm_uv_lamp_fault": {
         "name": "UV lamp fault (A284)"
       },
       "en_hum_reg_msk": {
-        "name": "En hum reg"
-      },
-      "en_mix_damp": {
-        "name": "En mix damp"
-      },
-      "en_heat_exchg": {
-        "name": "En heat exchg"
-      },
-      "en_cooler1": {
-        "name": "En cooler1"
-      },
-      "en_cooler2": {
-        "name": "En cooler2"
-      },
-      "en_cooler3": {
-        "name": "En cooler3"
-      },
-      "en_heater1": {
-        "name": "En heater1"
-      },
-      "en_heater2": {
-        "name": "En heater2"
-      },
-      "en_heater3": {
-        "name": "En heater3"
-      },
-      "en_heat_exchg_1016": {
-        "name": "En heat exchg"
-      },
-      "en_humidification": {
-        "name": "En humidification"
-      },
-      "en_mix_damp_1018": {
-        "name": "En mix damp"
-      },
-      "en_pc1": {
-        "name": "En PC1"
-      },
-      "en_pc1_1020": {
-        "name": "En PC1"
-      },
-      "en_pc1_1021": {
-        "name": "En PC1"
-      },
-      "en_pc2": {
-        "name": "En PC2"
-      },
-      "en_pc2_1023": {
-        "name": "En PC2"
-      },
-      "en_pc2_1024": {
-        "name": "En PC2"
-      },
-      "en_return_fan": {
-        "name": "En return fan"
-      },
-      "en_supply_fan": {
-        "name": "En supply fan"
-      },
-      "msk_cool_img": {
-        "name": "Msk cool img"
-      },
-      "msk_heat_img": {
-        "name": "Msk heat img"
-      },
-      "msk_hum_img": {
-        "name": "Msk hum img"
-      },
-      "msk_dehum_img": {
-        "name": "Msk dehum img"
-      },
-      "msk_heat_exchg_img": {
-        "name": "Msk heat exchg img"
-      },
-      "msk_hum_ok": {
-        "name": "Msk hum ok"
-      },
-      "msk_temp_ok": {
-        "name": "Msk temp ok"
-      },
-      "msk_fan_ok": {
-        "name": "Msk fan ok"
-      },
-      "msk_heat_exchg_ok": {
-        "name": "Msk heat exchg ok"
-      },
-      "msk_mix_damp_ok": {
-        "name": "Msk mix damp OK"
-      },
-      "do_alarm_dout_val": {
-        "name": "DO alarm DOUT"
-      },
-      "en_heater4": {
-        "name": "En heater4"
-      },
-      "en_cooler4": {
-        "name": "En cooler4"
-      },
-      "en_pc3": {
-        "name": "En PC3"
-      },
-      "en_pc3_1045": {
-        "name": "En PC3"
-      },
-      "do_heater1_do1_val": {
-        "name": "DO heater1 DO1"
-      },
-      "do_heater1_do2_val": {
-        "name": "DO heater1 DO2"
-      },
-      "do_heater1_do3_val": {
-        "name": "DO heater1 DO3"
-      },
-      "do_heater1_do4_val": {
-        "name": "DO heater1 DO4"
-      },
-      "do_heater2_do1_val": {
-        "name": "DO heater2 DO1"
-      },
-      "do_heater2_do2_val": {
-        "name": "DO heater2 DO2"
-      },
-      "do_heater2_do3_val": {
-        "name": "DO heater2 DO3"
-      },
-      "do_heater2_do4_val": {
-        "name": "DO heater2 DO4"
-      },
-      "do_heater3_do1_val": {
-        "name": "DO heater3 DO1"
-      },
-      "do_heater3_do2_val": {
-        "name": "DO heater3 DO2"
-      },
-      "do_heater3_do3_val": {
-        "name": "DO heater3 DO3"
-      },
-      "do_heater3_do4_val": {
-        "name": "DO heater3 DO4"
-      },
-      "do_heater4_do1_val": {
-        "name": "DO heater4 DO1"
-      },
-      "do_heater4_do2_val": {
-        "name": "DO heater4 DO2"
-      },
-      "do_heater4_do3_val": {
-        "name": "DO heater4 DO3"
-      },
-      "do_heater4_do4_val": {
-        "name": "DO heater4 DO4"
-      },
-      "do_cooler1_do1_val": {
-        "name": "DO cooler1 DO1"
-      },
-      "do_cooler1_do2_val": {
-        "name": "DO cooler1 DO2"
-      },
-      "do_cooler1_do3_val": {
-        "name": "DO cooler1 DO3"
-      },
-      "do_cooler2_do1_val": {
-        "name": "DO cooler2 DO1"
-      },
-      "do_cooler2_do2_val": {
-        "name": "DO cooler2 DO2"
-      },
-      "do_cooler2_do3_val": {
-        "name": "DO cooler2 DO3"
-      },
-      "do_cooler3_do1_val": {
-        "name": "DO cooler3 DO1"
-      },
-      "do_cooler3_do2_val": {
-        "name": "DO cooler3 DO2"
-      },
-      "do_cooler3_do3_val": {
-        "name": "DO cooler3 DO3"
-      },
-      "do_cooler4_do1_val": {
-        "name": "DO cooler4 DO1"
-      },
-      "do_cooler4_do2_val": {
-        "name": "DO cooler4 DO2"
-      },
-      "do_cooler4_do3_val": {
-        "name": "DO cooler4 DO3"
-      },
-      "do_pc1_heat_dout_val": {
-        "name": "DO PC1 heat DOUT"
-      },
-      "do_pc1_cool_dout_val": {
-        "name": "DO PC1 cool DOUT"
-      },
-      "do_pc1_com_dout_val": {
-        "name": "DO PC1 com DOUT"
-      },
-      "do_pc2_heat_dout_val": {
-        "name": "DO PC2 heat DOUT"
-      },
-      "do_pc2_cool_dout_val": {
-        "name": "DO PC2 cool DOUT"
-      },
-      "do_pc2_com_dout_val": {
-        "name": "DO PC2 com DOUT"
-      },
-      "do_pc3_heat_dout_val": {
-        "name": "DO PC3 heat DOUT"
-      },
-      "do_pc3_cool_dout_val": {
-        "name": "DO PC3 cool DOUT"
-      },
-      "do_pc3_com_dout_val": {
-        "name": "DO PC3 com DOUT"
-      },
-      "do_heat_exchg_do1_val": {
-        "name": "DO heat exchg DO1"
-      },
-      "do_mix_damp_do1_val": {
-        "name": "DO mix damp DO1"
-      },
-      "do_humidifier_do1_val": {
-        "name": "DO humidifier DO1"
-      },
-      "do_supply_fan_do1_val": {
-        "name": "DO supply fan DO1"
-      },
-      "do_return_fan_do1_val": {
-        "name": "DO return fan DO1"
-      },
-      "do_on_off_damp_do1_val": {
-        "name": "DO on off damp DO1"
-      },
-      "do_run_dout_val": {
-        "name": "DO run DOUT"
-      },
-      "do_filtr_dout_val": {
-        "name": "DO filtr DOUT"
-      },
-      "do_alarm_dout_val_45": {
-        "name": "DO alarm DOUT"
-      },
-      "do_aux1_dout_val": {
-        "name": "DO aux1 digital output"
-      },
-      "do_aux2_dout_val": {
-        "name": "DO aux2 digital output"
-      },
-      "do_aux3_dout_val": {
-        "name": "DO aux3 digital output"
-      },
-      "do_aux4_dout_val": {
-        "name": "DO aux4 digital output"
-      },
-      "unit_cool_heat_mode": {
-        "name": "Unit cool heat mode"
-      },
-      "do_aux5_dout_val": {
-        "name": "DO aux5 digital output"
-      },
-      "do_aux6_dout_val": {
-        "name": "DO aux6 digital output"
-      },
-      "do_proport_setter1_val": {
-        "name": "DO proport setter1"
-      },
-      "do_proport_setter2_val": {
-        "name": "DO proport setter2"
-      },
-      "do_heat_cool_com_dout_val": {
-        "name": "DO heat cool com DOUT"
-      },
-      "do_heat_cool_cool_dout_val": {
-        "name": "DO heat cool cool DOUT"
-      },
-      "do_heat_cool_heat_dout_val": {
-        "name": "DO heat cool heat DOUT"
-      },
-      "do_mix_damp1_thr_val": {
-        "name": "DO mix damp1 thr"
-      },
-      "do_mix_damp2_thr_val": {
-        "name": "DO mix damp2 thr"
-      },
-      "do_mix_damp3_thr_val": {
-        "name": "DO mix damp3 thr"
-      },
-      "panel_heat_pump_alarm": {
-        "name": "On/off heat pump alarm"
-      },
-      "panel_heat_pump_high_pressure": {
-        "name": "Heat pump high pressure alarm"
-      },
-      "panel_heat_pump_low_pressure_1": {
-        "name": "Heat pump low pressure alarm SP1"
-      },
-      "panel_heat_pump_low_pressure_2": {
-        "name": "Heat pump low pressure alarm SP2"
-      },
-      "panel_uv_alarm": {
-        "name": "UV lamp alarm input"
-      },
-      "panel_room_temperature_enabled": {
-        "name": "Room temperature sensor enabled"
-      },
-      "panel_room_humidity_enabled": {
-        "name": "Room humidity sensor enabled"
-      },
-      "panel_co2_enabled": {
-        "name": "CO₂ sensor enabled"
-      },
-      "panel_work_permit": {
-        "name": "Unit operation permitted"
-      },
-      "panel_humidity_control": {
         "name": "Humidity control enabled"
       },
+      "en_mix_damp": {
+        "name": "Mixing damper enabled"
+      },
+      "en_heat_exchg": {
+        "name": "Heat recovery enabled"
+      },
+      "en_cooler1": {
+        "name": "Cooler 1 enabled"
+      },
+      "en_cooler2": {
+        "name": "Cooler 2 enabled"
+      },
+      "en_cooler3": {
+        "name": "Cooler 3 enabled"
+      },
+      "en_heater1": {
+        "name": "Heater 1 enabled"
+      },
+      "en_heater2": {
+        "name": "Heater 2 enabled"
+      },
+      "en_heater3": {
+        "name": "Heater 3 enabled"
+      },
+      "en_heat_exchg_1016": {
+        "name": "Heat recovery enabled (coil 1016)"
+      },
+      "en_humidification": {
+        "name": "Humidifier enabled"
+      },
+      "en_mix_damp_1018": {
+        "name": "Mixing damper enabled (coil 1018)"
+      },
+      "en_pc1": {
+        "name": "Heat pump 1 enabled"
+      },
+      "en_pc1_1020": {
+        "name": "Heat pump 1 enabled (coil 1020)"
+      },
+      "en_pc1_1021": {
+        "name": "Heat pump 1 enabled (coil 1021)"
+      },
+      "en_pc2": {
+        "name": "Heat pump 2 enabled"
+      },
+      "en_pc2_1023": {
+        "name": "Heat pump 2 enabled (coil 1023)"
+      },
+      "en_pc2_1024": {
+        "name": "Heat pump 2 enabled (coil 1024)"
+      },
+      "en_return_fan": {
+        "name": "Return fan enabled"
+      },
+      "en_supply_fan": {
+        "name": "Supply fan enabled"
+      },
+      "msk_cool_img": {
+        "name": "Coolers running"
+      },
+      "msk_heat_img": {
+        "name": "Heaters running"
+      },
+      "msk_hum_img": {
+        "name": "Humidifier running"
+      },
+      "msk_dehum_img": {
+        "name": "Dehumidification running"
+      },
+      "msk_heat_exchg_img": {
+        "name": "Heat recovery running"
+      },
+      "msk_hum_ok": {
+        "name": "Humidity controller idle"
+      },
+      "msk_temp_ok": {
+        "name": "Temperature controller idle"
+      },
+      "msk_fan_ok": {
+        "name": "Fans idle"
+      },
+      "msk_heat_exchg_ok": {
+        "name": "Heat recovery idle"
+      },
+      "msk_mix_damp_ok": {
+        "name": "Mixing damper idle"
+      },
+      "do_alarm_dout_val": {
+        "name": "Critical alarm stopping the unit"
+      },
+      "en_heater4": {
+        "name": "Heater 4 enabled"
+      },
+      "en_cooler4": {
+        "name": "Cooler 4 enabled"
+      },
+      "en_pc3": {
+        "name": "Heat pump 3 enabled"
+      },
+      "en_pc3_1045": {
+        "name": "Heat pump 3 enabled (coil 1045)"
+      },
+      "do_heater1_do1_val": {
+        "name": "Heater 1 digital output 1"
+      },
+      "do_heater1_do2_val": {
+        "name": "Heater 1 digital output 2"
+      },
+      "do_heater1_do3_val": {
+        "name": "Heater 1 digital output 3"
+      },
+      "do_heater1_do4_val": {
+        "name": "Heater 1 digital output 4"
+      },
+      "do_heater2_do1_val": {
+        "name": "Heater 2 digital output 1"
+      },
+      "do_heater2_do2_val": {
+        "name": "Heater 2 digital output 2"
+      },
+      "do_heater2_do3_val": {
+        "name": "Heater 2 digital output 3"
+      },
+      "do_heater2_do4_val": {
+        "name": "Heater 2 digital output 4"
+      },
+      "do_heater3_do1_val": {
+        "name": "Heater 3 digital output 1"
+      },
+      "do_heater3_do2_val": {
+        "name": "Heater 3 digital output 2"
+      },
+      "do_heater3_do3_val": {
+        "name": "Heater 3 digital output 3"
+      },
+      "do_heater3_do4_val": {
+        "name": "Heater 3 digital output 4"
+      },
+      "do_heater4_do1_val": {
+        "name": "Heater 4 digital output 1"
+      },
+      "do_heater4_do2_val": {
+        "name": "Heater 4 digital output 2"
+      },
+      "do_heater4_do3_val": {
+        "name": "Heater 4 digital output 3"
+      },
+      "do_heater4_do4_val": {
+        "name": "Heater 4 digital output 4"
+      },
+      "do_cooler1_do1_val": {
+        "name": "Cooler 1 digital output 1"
+      },
+      "do_cooler1_do2_val": {
+        "name": "Cooler 1 digital output 2"
+      },
+      "do_cooler1_do3_val": {
+        "name": "Cooler 1 digital output 3"
+      },
+      "do_cooler2_do1_val": {
+        "name": "Cooler 2 digital output 1"
+      },
+      "do_cooler2_do2_val": {
+        "name": "Cooler 2 digital output 2"
+      },
+      "do_cooler2_do3_val": {
+        "name": "Cooler 2 digital output 3"
+      },
+      "do_cooler3_do1_val": {
+        "name": "Cooler 3 digital output 1"
+      },
+      "do_cooler3_do2_val": {
+        "name": "Cooler 3 digital output 2"
+      },
+      "do_cooler3_do3_val": {
+        "name": "Cooler 3 digital output 3"
+      },
+      "do_cooler4_do1_val": {
+        "name": "Cooler 4 digital output 1"
+      },
+      "do_cooler4_do2_val": {
+        "name": "Cooler 4 digital output 2"
+      },
+      "do_cooler4_do3_val": {
+        "name": "Cooler 4 digital output 3"
+      },
+      "do_pc1_heat_dout_val": {
+        "name": "Heat pump 1 heating output"
+      },
+      "do_pc1_cool_dout_val": {
+        "name": "Heat pump 1 cooling output"
+      },
+      "do_pc1_com_dout_val": {
+        "name": "Heat pump 1 start output"
+      },
+      "do_pc2_heat_dout_val": {
+        "name": "Heat pump 2 heating output"
+      },
+      "do_pc2_cool_dout_val": {
+        "name": "Heat pump 2 cooling output"
+      },
+      "do_pc2_com_dout_val": {
+        "name": "Heat pump 2 start output"
+      },
+      "do_pc3_heat_dout_val": {
+        "name": "Heat pump 3 heating output"
+      },
+      "do_pc3_cool_dout_val": {
+        "name": "Heat pump 3 cooling output"
+      },
+      "do_pc3_com_dout_val": {
+        "name": "Heat pump 3 start output"
+      },
+      "do_heat_exchg_do1_val": {
+        "name": "Heat recovery output"
+      },
+      "do_mix_damp_do1_val": {
+        "name": "Mixing damper output"
+      },
+      "do_humidifier_do1_val": {
+        "name": "Humidifier start output"
+      },
+      "do_supply_fan_do1_val": {
+        "name": "Supply fans start output"
+      },
+      "do_return_fan_do1_val": {
+        "name": "Return fans start output"
+      },
+      "do_on_off_damp_do1_val": {
+        "name": "Damper opening output"
+      },
+      "do_run_dout_val": {
+        "name": "Operation signal output"
+      },
+      "do_filtr_dout_val": {
+        "name": "Dirty filter signal output"
+      },
+      "do_alarm_dout_val_45": {
+        "name": "Alarm signal output"
+      },
+      "do_aux1_dout_val": {
+        "name": "Auxiliary control loop 1 output"
+      },
+      "do_aux2_dout_val": {
+        "name": "Auxiliary control loop 2 output"
+      },
+      "do_aux3_dout_val": {
+        "name": "Auxiliary control loop 3 output"
+      },
+      "do_aux4_dout_val": {
+        "name": "Auxiliary control loop 4 output"
+      },
+      "unit_cool_heat_mode": {
+        "name": "Winter season active"
+      },
+      "do_aux5_dout_val": {
+        "name": "Auxiliary control loop 5 output"
+      },
+      "do_aux6_dout_val": {
+        "name": "Auxiliary control loop 6 output"
+      },
+      "do_proport_setter1_val": {
+        "name": "External setpoint 1 output"
+      },
+      "do_proport_setter2_val": {
+        "name": "External setpoint 2 output"
+      },
+      "do_heat_cool_com_dout_val": {
+        "name": "Reversible coil common output"
+      },
+      "do_heat_cool_cool_dout_val": {
+        "name": "Reversible coil cooling output"
+      },
+      "do_heat_cool_heat_dout_val": {
+        "name": "Reversible coil heating output"
+      },
+      "do_mix_damp1_thr_val": {
+        "name": "Mixing damper stage 1 output"
+      },
+      "do_mix_damp2_thr_val": {
+        "name": "Mixing damper stage 2 output"
+      },
+      "do_mix_damp3_thr_val": {
+        "name": "Mixing damper stage 3 output"
+      },
+      "panel_heat_pump_alarm": {
+        "name": "Panel on/off heat pump alarm"
+      },
+      "panel_heat_pump_high_pressure": {
+        "name": "Panel heat pump high pressure alarm"
+      },
+      "panel_heat_pump_low_pressure_1": {
+        "name": "Panel heat pump low pressure alarm 1"
+      },
+      "panel_heat_pump_low_pressure_2": {
+        "name": "Panel heat pump low pressure alarm 2"
+      },
+      "panel_uv_alarm": {
+        "name": "Panel UV lamp alarm input"
+      },
+      "panel_room_temperature_enabled": {
+        "name": "Panel room temperature sensor enabled"
+      },
+      "panel_room_humidity_enabled": {
+        "name": "Panel room humidity sensor enabled"
+      },
+      "panel_co2_enabled": {
+        "name": "Panel CO₂ sensor enabled"
+      },
+      "panel_work_permit": {
+        "name": "Panel unit operation permitted"
+      },
+      "panel_humidity_control": {
+        "name": "Panel humidity control enabled"
+      },
       "panel_dehumidification_control": {
-        "name": "Dehumidification control enabled"
+        "name": "Panel dehumidification control enabled"
       },
       "panel_supply_pressure_switch": {
-        "name": "Supply fan pressure switch input"
+        "name": "Panel supply fan pressure switch input"
       },
       "panel_return_pressure_switch": {
-        "name": "Return fan pressure switch input"
+        "name": "Panel return fan pressure switch input"
       },
       "panel_frost_thermostat": {
-        "name": "Frost thermostat input"
+        "name": "Panel frost thermostat input"
       },
       "panel_heater_overload": {
-        "name": "Heater overload input"
+        "name": "Panel heater overheating input"
       },
       "panel_cooler_alarm": {
-        "name": "Cooler 1 alarm input"
+        "name": "Panel cooler 1 alarm input"
       },
       "panel_fire_alarm": {
-        "name": "Fire alarm input"
+        "name": "Panel fire alarm input"
       },
       "panel_supply_filter_1": {
-        "name": "Supply filter 1 input"
+        "name": "Panel supply filter 1 pressure switch input"
       },
       "panel_supply_filter_2": {
-        "name": "Supply filter 2 input"
+        "name": "Panel supply filter 2 pressure switch input"
       },
       "panel_return_filter_1": {
-        "name": "Return filter 1 input"
+        "name": "Panel return filter 1 pressure switch input"
       },
       "panel_return_filter_2": {
-        "name": "Return filter 2 input"
+        "name": "Panel return filter 2 pressure switch input"
       },
       "panel_hepa_filter_1": {
-        "name": "HEPA filter 1 input"
+        "name": "Panel HEPA filter 1 pressure switch input"
       },
       "panel_hepa_filter_2": {
-        "name": "HEPA filter 2 input"
+        "name": "Panel HEPA filter 2 pressure switch input"
       },
       "panel_hepa_filter_3": {
-        "name": "HEPA filter 3 input"
+        "name": "Panel HEPA filter 3 pressure switch input"
       },
       "panel_hepa_filter_4": {
-        "name": "HEPA filter 4 input"
+        "name": "Panel HEPA filter 4 pressure switch input"
       },
       "panel_hepa_filter_5": {
-        "name": "HEPA filter 5 input"
+        "name": "Panel HEPA filter 5 pressure switch input"
       },
       "panel_hepa_filter_6": {
-        "name": "HEPA filter 6 input"
+        "name": "Panel HEPA filter 6 pressure switch input"
       }
     },
     "switch": {
       "air_quality_fan_regulation_active": {
-        "name": "Air-quality fan regulation active"
+        "name": "CO₂-based fan control"
       },
       "alarm_reset_by_bms": {
-        "name": "Reset alarms",
+        "name": "Alarm reset by BMS",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "bms_unit_enable": {
-        "name": "BMS unit enable",
+        "name": "Operation enable by BMS",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "controller_time_save": {
-        "name": "Save controller time",
+        "name": "Save controller clock settings",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "a_freeze_low_supply_temperature_enable": {
-        "name": "A freeze low supply temperature enable",
+        "name": "Low supply temperature protection",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "a_freeze_low_water_temperature_enable": {
-        "name": "A freeze low water temperature enable",
+        "name": "Heater return water frost protection",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "pre_heating_enable": {
-        "name": "Pre heating enable",
+        "name": "Preheating",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_enabled": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 0 enabled",
+        "name": "Enable vacation period 1",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_enabled": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 1 enabled",
+        "name": "Enable vacation period 2",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_enabled": {
-        "name": "Scheduler on off unit scheduler 1 vacation schedule 2 enabled",
+        "name": "Enable vacation period 3",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_0_enabled": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 0 enabled",
+        "name": "Enable special day 1",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_1_enabled": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 1 enabled",
+        "name": "Enable special day 2",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_2_enabled": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 2 enabled",
+        "name": "Enable special day 3",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_3_enabled": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 3 enabled",
+        "name": "Enable special day 4",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_4_enabled": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 4 enabled",
+        "name": "Enable special day 5",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_5_enabled": {
-        "name": "Scheduler on off unit scheduler 1 special days schedule 5 enabled",
+        "name": "Enable special day 6",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_0_enabled": {
-        "name": "Scheduler on off unit scheduler 1 event msk 0 enabled",
+        "name": "Enable schedule slot 1",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_1_enabled": {
-        "name": "Scheduler on off unit scheduler 1 event msk 1 enabled",
+        "name": "Enable schedule slot 2",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_2_enabled": {
-        "name": "Scheduler on off unit scheduler 1 event msk 2 enabled",
+        "name": "Enable schedule slot 3",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_3_enabled": {
-        "name": "Scheduler on off unit scheduler 1 event msk 3 enabled",
+        "name": "Enable schedule slot 4",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "unit_season_transition_period_unlock": {
-        "name": "Unit season transition period unlock",
+        "name": "Transition period enable",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "unit_season_bms": {
-        "name": "Unit season BMS",
+        "name": "Season selection by BMS",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "auto_season": {
-        "name": "Auto season",
+        "name": "Heating and cooling regardless of season",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
       "auto_humidity_dehum": {
-        "name": "Auto humidity dehum",
+        "name": "Humidifying and dehumidifying regardless of season",
         "state": {
           "off": "Off",
           "on": "On"
         }
       },
+      "intelligence": {
+        "name": "Intelligence"
+      },
+      "intelligence_use_wet_flow": {
+        "name": "HAI wet exhaust flow sensor"
+      },
+      "intelligence_panel_diagnostics": {
+        "name": "HAI panel diagnostics"
+      },
       "intelligence_heater_1": {
-        "name": "Allow Intelligence to adjust heater 1"
+        "name": "HAI allow heater 1"
       },
       "intelligence_heater_2": {
-        "name": "Allow Intelligence to adjust heater 2"
+        "name": "HAI allow heater 2"
       },
       "intelligence_heater_3": {
-        "name": "Allow Intelligence to adjust heater 3"
+        "name": "HAI allow heater 3"
       },
       "intelligence_heater_4": {
-        "name": "Allow Intelligence to adjust heater 4"
+        "name": "HAI allow heater 4"
       },
       "circadian_lighting": {
         "name": "Circadian lighting"
       },
       "adaptive_brightness": {
         "name": "Adaptive brightness"
+      }
+    },
+    "text": {
+      "intelligence_supply_fan_curve": {
+        "name": "HAI supply fan curve"
+      },
+      "intelligence_return_fan_curve": {
+        "name": "HAI return fan curve"
       }
     },
     "climate": {

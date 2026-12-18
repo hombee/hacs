@@ -8,16 +8,41 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .air_panel import FREE_INPUTS, PANEL_OUTPUTS, PANEL_SENSORS, PROBE_ENABLE
 from .autopilot import sensor as autopilot_sensor
 from .catalog_translations import OPTION_STATE_KEYS
-from .const import CONF_ENTRY_KIND, ENTRY_KIND_AUTOPILOT, ENTRY_KIND_ENERGY_GROUP
+from .const import (
+    CONF_ENTRY_KIND,
+    DOMAIN,
+    ENTRY_KIND_AUTOPILOT,
+    ENTRY_KIND_ENERGY_GROUP,
+)
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .energy.group_sensor import ENERGY, POWER, GroupSensor
-from .entity import AirPanelEntity, HombeeAirRegisterEntity, is_writable
+from .entity import AirPanelEntity, HombeeAirRegisterEntity, device_info, is_writable
 from .registers import REGISTERS, HombeeAirRegister
+
+_HAI_STATUS_OPTIONS = ["off", "active", "waiting", "hold", "error"]
+_HAI_BMS_PHASE_OPTIONS = [
+    "disabled",
+    "idle",
+    "stopping",
+    "waiting_for_stop",
+    "changeover",
+    "waiting_for_season",
+    "minimum_off",
+    "starting",
+    "running",
+    "minimum_run",
+    "inhibited",
+    "feedback_mismatch",
+    "restoring",
+    "external",
+]
 
 
 async def async_setup_entry(
@@ -33,6 +58,12 @@ async def async_setup_entry(
         await autopilot_sensor.async_setup_entry(hass, entry, async_add_entities)
         return
     runtime = entry.runtime_data
+    async_add_entities(
+        [
+            AirIntelligenceStatusSensor(runtime, entry.title),
+            AirIntelligenceBmsPhaseSensor(runtime, entry.title),
+        ]
+    )
     if runtime.panel is not None:
         async_add_entities(
             PanelSensor(runtime.panel, point, runtime.slug, entry.title)
@@ -43,6 +74,64 @@ async def async_setup_entry(
         for register in REGISTERS
         if not is_writable(register) and not register.is_binary
     )
+
+
+class AirIntelligenceStatusSensor(SensorEntity):
+    """Diagnostic sensor exposing current HAI control status."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = _HAI_STATUS_OPTIONS
+    _attr_icon = "mdi:brain"
+    _attr_translation_key = "intelligence_status"
+
+    def __init__(self, runtime: HombeeAirRuntime, title: str) -> None:
+        self.control = runtime.intelligence
+        self._attr_device_info = device_info(runtime.slug, title)
+        self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_intelligence_status"
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self.control.signal, self.async_write_ha_state
+            )
+        )
+
+    @property
+    def native_value(self) -> str:
+        status = self.control.control_status
+        return status if status in _HAI_STATUS_OPTIONS else "off"
+
+
+class AirIntelligenceBmsPhaseSensor(SensorEntity):
+    """Diagnostic sensor exposing current HAI reversible pump phase."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = _HAI_BMS_PHASE_OPTIONS
+    _attr_icon = "mdi:heat-pump"
+    _attr_translation_key = "intelligence_bms_phase"
+
+    def __init__(self, runtime: HombeeAirRuntime, title: str) -> None:
+        self.control = runtime.intelligence
+        self._attr_device_info = device_info(runtime.slug, title)
+        self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_intelligence_bms_phase"
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self.control.signal, self.async_write_ha_state
+            )
+        )
+
+    @property
+    def native_value(self) -> str:
+        phase = self.control.bms.phase
+        return phase if phase in _HAI_BMS_PHASE_OPTIONS else "disabled"
 
 
 class HombeeAirSensor(HombeeAirRegisterEntity, SensorEntity):

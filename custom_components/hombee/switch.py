@@ -10,12 +10,17 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, LIGHTING_UPDATED
+from .const import CONF_PANEL_DIAGNOSTICS, DOMAIN, LIGHTING_UPDATED
 from .coordinator import HombeeAirConfigEntry
 from .entity import HombeeAirRegisterEntity, device_info, is_writable
 from .intelligence.components import HEATERS
 from .managed_lighting import ManagedLightingManager
 from .registers import REGISTERS
+
+_HAI_OPTION_SWITCHES: tuple[tuple[str, str], ...] = (
+    ("use_wet_flow", "mdi:weather-windy"),
+    (CONF_PANEL_DIAGNOSTICS, "mdi:lan"),
+)
 
 
 async def async_setup_entry(
@@ -34,6 +39,10 @@ async def async_setup_entry(
         [
             AirIntelligenceSwitch(runtime, entry.title),
             *(AirHeaterPermission(runtime, entry.title, n) for n in HEATERS.values()),
+            *(
+                AirOptionSwitch(runtime, entry.title, key, icon)
+                for key, icon in _HAI_OPTION_SWITCHES
+            ),
         ]
     )
     async_add_entities(
@@ -46,15 +55,19 @@ async def async_setup_entry(
 class AirIntelligenceSwitch(SwitchEntity):
     """Local supervision and its associated Air reporting consent."""
 
-    _attr_name = "Hombee Air Intelligence"
+    _attr_has_entity_name = True
+    _attr_translation_key = "intelligence"
     _attr_should_poll = False
     _attr_icon = "mdi:brain"
-    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, runtime, title):
         self.control = runtime.intelligence
         self._attr_device_info = device_info(runtime.slug, title)
         self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_intelligence"
+
+    @property
+    def suggested_object_id(self) -> str:
+        return "intelligence"
 
     async def async_added_to_hass(self):
         self.async_on_remove(
@@ -111,6 +124,39 @@ class AirHeaterPermission(SwitchEntity):
 
     async def async_turn_off(self, **kwargs):
         await self.control.async_set_heater_permission(self.channel, False)
+
+
+class AirOptionSwitch(SwitchEntity):
+    """Boolean HAI configuration option editable whether HAI is on or off."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, runtime, title: str, option_key: str, icon: str) -> None:
+        self.control = runtime.intelligence
+        self._option_key = option_key
+        self._attr_icon = icon
+        self._attr_device_info = device_info(runtime.slug, title)
+        self._attr_translation_key = f"intelligence_{option_key}"
+        self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_intelligence_{option_key}"
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self.control.signal, self.async_write_ha_state
+            )
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.control.entry.options.get(self._option_key, False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.control.async_set_option(self._option_key, True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.control.async_set_option(self._option_key, False)
 
 
 class HombeeAirSwitch(HombeeAirRegisterEntity, SwitchEntity):

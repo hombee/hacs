@@ -295,7 +295,6 @@
           "bms_min_off_s": "Minimalny postój pompy (s, domyślnie 300)",
           "bms_changeover_s": "Postój przed zmianą sezonu (s, domyślnie 300)",
           "bms_cooling_min_outdoor_c": "Minimalna temperatura zewnętrzna chłodzenia (°C, domyślnie 5)",
-          "direct_outputs": "Sterowanie bezpośrednie (tylko po potwierdzeniu pierwszeństwa zabezpieczeń PLC i powrotu do automatu przy 101)",
           "air_diffuser_entity": "Sterowanie nawiewnikiem (%), tylko po weryfikacji zabezpieczeń PLC",
           "aux_reg_1_entity": "AUX 1 (%), sprawdź funkcję i zabezpieczenia PLC",
           "aux_reg_2_entity": "AUX 2 (%), sprawdź funkcję i zabezpieczenia PLC",
@@ -335,8 +334,7 @@
       "invalid_profile": "Sprawdź wartości i godziny HH:MM. Poranne i wieczorne przejścia muszą zmieścić się między pobudką a snem.",
       "invalid_limits": "Podaj limity jasności od 1 do 100. Minimum nie może przekraczać maksimum.",
       "invalid_area": "To pomieszczenie już nie istnieje.",
-      "invalid_mapping": "Sprawdź możliwości i ograniczenia elektryczne. Zachowaj identyfikatory gospodarstwa i modułu wykonawczego.",
-      "missing_coil": "Wybierz typ pompy i bezpośrednie sterowanie chłodnico-nagrzewnicą."
+      "invalid_mapping": "Sprawdź możliwości i ograniczenia elektryczne. Zachowaj identyfikatory gospodarstwa i modułu wykonawczego."
     },
     "abort": {
       "manage_in_hombee": "Zarządzaj instancją, subskrypcją i limitem chmury w Hombee > Pro configuration. Wybierz udostępnione urządzenia w Home Assistant > Ustawienia > Asystenci głosowi.",
@@ -345,26 +343,8 @@
     }
   },
   "selector": {
-    "air_outputs": {
-      "options": {
-        "fans": "Nawiew i wywiew (prędkość)",
-        "heating_cooling": "Wodna chłodnico-nagrzewnica",
-        "heat_exchanger": "Odzysk ciepła",
-        "humidifier": "Nawilżacz",
-        "mix_damper": "Mieszanie (więcej = więcej świeżego powietrza)",
-        "on_off_damper": "Przepustnica odcinająca (100% = otwarta)",
-        "cooler_1": "Chłodnica 1",
-        "cooler_2": "Chłodnica 2",
-        "cooler_3": "Chłodnica 3",
-        "cooler_4": "Chłodnica 4",
-        "heat_pump_1": "Pompa ciepła 1",
-        "heat_pump_2": "Pompa ciepła 2",
-        "heat_pump_3": "Pompa ciepła 3"
-      }
-    },
     "bms_mode": {
       "options": {
-        "disabled": "Bez sterowania sezonem",
         "auto": "Automatyczny",
         "heat_only": "Tylko grzanie",
         "cool_only": "Tylko chłodzenie",
@@ -384,22 +364,22 @@
         "name": "Temperatura nawiewu"
       },
       "exhaust_temperature": {
-        "name": "Temperatura wyrzutni"
+        "name": "Temperatura wyrzutu"
       },
       "outdoor_temperature": {
         "name": "Temperatura zewnętrzna"
       },
       "current_temperature_setpoint": {
-        "name": "Aktualna wartość zadana temperatury"
+        "name": "Aktualna nastawa temperatury"
       },
       "current_humidity_setpoint": {
-        "name": "Aktualna wartość zadana wilgotności"
+        "name": "Aktualna nastawa wilgotności"
       },
       "current_co2_setpoint": {
-        "name": "Aktualna wartość zadana CO2"
+        "name": "Aktualna nastawa CO₂"
       },
       "current_fan_gear": {
-        "name": "Aktualny bieg wentylatora",
+        "name": "Aktualny bieg wentylatorów",
         "state": {
           "1": "1",
           "2": "2",
@@ -419,7 +399,7 @@
         }
       },
       "unit_status": {
-        "name": "Status centrali",
+        "name": "Stan pracy",
         "state": {
           "off_by_alarm": "Wyłączony przez alarm",
           "off_by_bms": "Wyłączony przez BMS",
@@ -454,181 +434,181 @@
         "name": "Wilgotność nawiewu"
       },
       "mix_damper_request": {
-        "name": "Aktualne wysterowanie komory mieszania"
+        "name": "Wysterowanie przepustnicy mieszającej"
       },
       "humidifier_request": {
-        "name": "Aktualne wysterowanie nawilżacza"
+        "name": "Wysterowanie nawilżacza"
       },
       "ain_room_temp_val": {
-        "name": "Temperatura pomieszczenia"
+        "name": "Wejście temperatury pomieszczenia"
       },
       "ain_afreeze_ret_wat_sens_val": {
-        "name": "Temperatura powrotu wody z nagrzewnicy"
+        "name": "Temperatura wody powrotnej z nagrzewnicy"
       },
       "ain_ext_hum_val": {
-        "name": "Wilgotność zewnętrzna (względna)"
+        "name": "Wejście wilgotności względnej zewnętrznej"
       },
       "room_hum_absolute": {
-        "name": "Wilgotność pomieszczenia (bezwzględna)"
+        "name": "Wilgotność bezwzględna w pomieszczeniu"
       },
       "ret_hum_absolute": {
-        "name": "Wilgotność wywiewu (bezwzględna)"
+        "name": "Wilgotność bezwzględna wywiewu"
       },
       "supply_hum_absolute": {
-        "name": "Wilgotność nawiewu (bezwzględna)"
+        "name": "Wilgotność bezwzględna nawiewu"
       },
       "ext_hum_absolute": {
-        "name": "Wilgotność zewnętrzna (bezwzględna)"
+        "name": "Wilgotność bezwzględna zewnętrzna"
       },
       "ret_air_co2_lev_mdb": {
-        "name": "Ilość CO2"
+        "name": "Poziom CO₂ w powietrzu wywiewanym"
       },
       "supply_air_pval_mdb": {
-        "name": "Ciśnienie nawiewu"
+        "name": "Ciśnienie powietrza nawiewanego"
       },
       "return_air_pval_mdb": {
-        "name": "Ciśnienie wywiewu"
+        "name": "Ciśnienie powietrza wywiewanego"
       },
       "supply_air_flow_val_mdb": {
-        "name": "Przepływ nawiewu"
+        "name": "Przepływ powietrza nawiewanego"
       },
       "return_air_flow_val_mdb": {
-        "name": "Przepływ wywiewu"
+        "name": "Przepływ powietrza wywiewanego"
       },
       "ain_aux1_prb_val": {
-        "name": "Pomiar czujnika głownego dodatkowej pętli regulacji nr 1"
+        "name": "Czujnik główny dodatkowej pętli regulacji 1"
       },
       "ain_aux1_prb_lim_val": {
-        "name": "Pomiar czujnika pomocniczego dodatkowej pętli regulacji nr 1"
+        "name": "Czujnik pomocniczy dodatkowej pętli regulacji 1"
       },
       "ain_aux2_prb_val": {
-        "name": "Pomiar czujnika głownego dodatkowej pętli regulacji nr 2"
+        "name": "Czujnik główny dodatkowej pętli regulacji 2"
       },
       "ain_aux2_prb_lim_val": {
-        "name": "Pomiar czujnika pomocniczego dodatkowej pętli regulacji nr 2"
+        "name": "Czujnik pomocniczy dodatkowej pętli regulacji 2"
       },
       "ain_aux3_prb_val": {
-        "name": "Pomiar czujnika głownego dodatkowej pętli regulacji nr 3"
+        "name": "Czujnik główny dodatkowej pętli regulacji 3"
       },
       "ain_aux3_prb_lim_val": {
-        "name": "Pomiar czujnika pomocniczego dodatkowej pętli regulacji nr 3"
+        "name": "Czujnik pomocniczy dodatkowej pętli regulacji 3"
       },
       "ain_aux4_prb_val": {
-        "name": "Pomiar czujnika głownego dodatkowej pętli regulacji nr 4"
+        "name": "Czujnik główny dodatkowej pętli regulacji 4"
       },
       "ain_aux4_prb_lim_val": {
-        "name": "Pomiar czujnika pomocniczego dodatkowej pętli regulacji nr 4"
+        "name": "Czujnik pomocniczy dodatkowej pętli regulacji 4"
       },
       "ain_exh_temp2_val": {
-        "name": "AIN exhaust temp2"
+        "name": "Temperatura wyrzutu 2"
       },
       "ain_aux5_prb_val": {
-        "name": "Pomiar czujnika głownego dodatkowej pętli regulacji nr 5"
+        "name": "Czujnik główny dodatkowej pętli regulacji 5"
       },
       "ain_aux5_prb_lim_val": {
-        "name": "Pomiar czujnika pomocniczego dodatkowej pętli regulacji nr 5"
+        "name": "Czujnik pomocniczy dodatkowej pętli regulacji 5"
       },
       "ain_aux6_prb_val": {
-        "name": "Pomiar czujnika głownego dodatkowej pętli regulacji nr 6"
+        "name": "Czujnik główny dodatkowej pętli regulacji 6"
       },
       "ain_aux6_prb_lim_val": {
-        "name": "Pomiar czujnika pomocniczego dodatkowej pętli regulacji nr 6"
+        "name": "Czujnik pomocniczy dodatkowej pętli regulacji 6"
       },
       "ain_heat_cool_supply_sens_val": {
-        "name": "Temperatura zasilania nagrzewnico/chłodnicy"
+        "name": "Temperatura zasilania chłodnico-nagrzewnicy"
       },
       "heater1_req_final": {
-        "name": "Aktualne wysterowane nagrzewnicy nr 1"
+        "name": "Wysterowanie nagrzewnicy 1"
       },
       "heater2_req_final": {
-        "name": "Aktualne wysterowane nagrzewnicy nr 2"
+        "name": "Wysterowanie nagrzewnicy 2"
       },
       "heater3_req_final": {
-        "name": "Aktualne wysterowane nagrzewnicy nr 3"
+        "name": "Wysterowanie nagrzewnicy 3"
       },
       "heater4_req_final": {
-        "name": "Aktualne wysterowane nagrzewnicy nr 4"
+        "name": "Wysterowanie nagrzewnicy 4"
       },
       "cooler1_req_final": {
-        "name": "Aktualne wysterowane chłodnicy nr 1"
+        "name": "Wysterowanie chłodnicy 1"
       },
       "cooler2_req_final": {
-        "name": "Aktualne wysterowane chłodnicy nr 2"
+        "name": "Wysterowanie chłodnicy 2"
       },
       "cooler3_req_final": {
-        "name": "Aktualne wysterowane chłodnicy nr 3"
+        "name": "Wysterowanie chłodnicy 3"
       },
       "cooler4_req_final": {
-        "name": "Aktualne wysterowane chłodnicy nr 4"
+        "name": "Wysterowanie chłodnicy 4"
       },
       "pc1_cool_req_final": {
-        "name": "Aktualne wysterowane chłodzenia pompy ciepła nr 1"
+        "name": "Wysterowanie chłodzenia pompy ciepła 1"
       },
       "pc1_heat_req_final": {
-        "name": "Aktualne wysterowane grzania pompy ciepła nr 1"
+        "name": "Wysterowanie grzania pompy ciepła 1"
       },
       "pc2_cool_req_final": {
-        "name": "Aktualne wysterowane chłodzenia pompy ciepła nr 2"
+        "name": "Wysterowanie chłodzenia pompy ciepła 2"
       },
       "pc2_heat_req_final": {
-        "name": "Aktualne wysterowane grzania pompy ciepła nr 2"
+        "name": "Wysterowanie grzania pompy ciepła 2"
       },
       "pc3_cool_req_final": {
-        "name": "Aktualne wysterowane chłodzenia pompy ciepła nr 3"
+        "name": "Wysterowanie chłodzenia pompy ciepła 3"
       },
       "pc3_heat_req_final": {
-        "name": "Aktualne wysterowane grzania pompy ciepła nr 3"
+        "name": "Wysterowanie grzania pompy ciepła 3"
       },
       "heat_exchg_req_final": {
-        "name": "Aktualne wysterowane odzysku energii"
+        "name": "Wysterowanie odzysku ciepła"
       },
       "ao_aux1_yout_val": {
-        "name": "Aktualne wysterowanie dodatkowej pętli regulacji nr 1"
+        "name": "Wysterowanie dodatkowej pętli regulacji 1"
       },
       "ao_aux2_yout_val": {
-        "name": "Aktualne wysterowanie dodatkowej pętli regulacji nr 2"
+        "name": "Wysterowanie dodatkowej pętli regulacji 2"
       },
       "ao_aux3_yout_val": {
-        "name": "Aktualne wysterowanie dodatkowej pętli regulacji nr 3"
+        "name": "Wysterowanie dodatkowej pętli regulacji 3"
       },
       "ao_aux4_yout_val": {
-        "name": "Aktualne wysterowanie dodatkowej pętli regulacji nr 4"
+        "name": "Wysterowanie dodatkowej pętli regulacji 4"
       },
       "ao_aux5_yout_val": {
-        "name": "Aktualne wysterowanie dodatkowej pętli regulacji nr 5"
+        "name": "Wysterowanie dodatkowej pętli regulacji 5"
       },
       "ao_aux6_yout_val": {
-        "name": "Aktualne wysterowanie dodatkowej pętli regulacji nr 6"
+        "name": "Wysterowanie dodatkowej pętli regulacji 6"
       },
       "ao_proport_setter1_val": {
-        "name": "Aktualne wysterowanie zadawania zewnętrznego nr 1"
+        "name": "Wysterowanie zadawania zewnętrznego 1"
       },
       "ao_proport_setter2_val": {
-        "name": "Aktualne wysterowanie zadawania zewnętrznego nr 1"
+        "name": "Wysterowanie zadawania zewnętrznego 2"
       },
       "ao_air_diffuser_yout_val": {
-        "name": "Aktualne wysterowanie nawiewników kierunkowych"
+        "name": "Wysterowanie nawiewników kierunkowych"
       },
       "ao_heat_cool_aout_val": {
-        "name": "Aktualne wysterowanie nagrzewnico/chłodnicy"
+        "name": "Wysterowanie chłodnico-nagrzewnicy"
       },
       "temp_to_regulation": {
-        "name": "Aktualna temperatura do regulacji"
+        "name": "Temperatura do regulacji"
       },
       "hum_to_regulation": {
-        "name": "Aktualna wilgotność do regulacji"
+        "name": "Wilgotność do regulacji"
       },
       "msk_fans_req_val": {
         "name": "Wartość zapotrzebowania wentylatorów"
       },
       "msk_heat_exchg_req_val": {
-        "name": "Wartość zapotrzebowania odzysku energii"
+        "name": "Wartość zapotrzebowania odzysku ciepła"
       },
       "msk_hum_req_val": {
         "name": "Wartość zapotrzebowania nawilżania"
       },
       "msk_mix_damp_req_val": {
-        "name": "Wartość zapotrzebowania komory mieszania"
+        "name": "Wartość zapotrzebowania przepustnicy mieszającej"
       },
       "msk_temp_req_val": {
         "name": "Wartość zapotrzebowania temperatury"
@@ -640,57 +620,86 @@
         "name": "Aktywne stopnie chłodzenia"
       },
       "p_lan_info_2": {
-        "name": "P lan info[2]"
+        "name": "Informacje sieci pLAN 2"
       },
       "p_lan_info_3": {
-        "name": "P lan info[3]"
+        "name": "Informacje sieci pLAN 3"
       },
       "work_counter1_work_hrs": {
-        "name": "Work counter1 work hrs"
+        "name": "Licznik godzin pracy 1"
       },
       "work_counter2_work_hrs": {
-        "name": "Work counter2 work hrs"
+        "name": "Licznik godzin pracy 2"
       },
       "work_counter3_work_hrs": {
-        "name": "Work counter3 work hrs"
+        "name": "Licznik godzin pracy 3"
       },
       "panel_supply_fan_output": {
-        "name": "Wyjście wentylatora nawiewu"
+        "name": "Panel: wysterowanie wentylatora nawiewu"
       },
       "panel_return_fan_output": {
-        "name": "Wyjście wentylatora wywiewu"
+        "name": "Panel: wysterowanie wentylatora wywiewu"
       },
       "panel_heat_recovery_output": {
-        "name": "Wyjście odzysku ciepła"
+        "name": "Panel: wysterowanie odzysku ciepła"
       },
       "panel_mix_damper_output": {
-        "name": "Wyjście przepustnicy mieszającej"
+        "name": "Panel: wysterowanie przepustnicy mieszającej"
       },
       "panel_heater_output": {
-        "name": "Wyjście nagrzewnicy 1"
+        "name": "Panel: wysterowanie nagrzewnicy 1"
       },
       "panel_humidifier_output": {
-        "name": "Wyjście nawilżacza"
+        "name": "Panel: wysterowanie nawilżacza"
       },
       "panel_free_input_1": {
-        "name": "Wejście czujnika dodatkowego 1"
+        "name": "Panel: czujnik dodatkowy 1"
       },
       "panel_free_input_2": {
-        "name": "Wejście czujnika dodatkowego 2"
+        "name": "Panel: czujnik dodatkowy 2"
       },
       "panel_free_input_3": {
-        "name": "Wejście czujnika dodatkowego 3"
+        "name": "Panel: czujnik dodatkowy 3"
+      },
+      "intelligence_status": {
+        "name": "HAI: status",
+        "state": {
+          "off": "Wyłączone",
+          "active": "Aktywne",
+          "waiting": "Oczekuje",
+          "hold": "Wstrzymane",
+          "error": "Błąd"
+        }
+      },
+      "intelligence_bms_phase": {
+        "name": "HAI: faza pompy ciepła",
+        "state": {
+          "disabled": "Wyłączona",
+          "idle": "Bezczynna",
+          "stopping": "Zatrzymywanie",
+          "waiting_for_stop": "Oczekiwanie na stop",
+          "changeover": "Zmiana kierunku",
+          "waiting_for_season": "Oczekiwanie na sezon",
+          "minimum_off": "Minimalny postój",
+          "starting": "Uruchamianie",
+          "running": "Praca",
+          "minimum_run": "Minimalna praca",
+          "inhibited": "Zablokowana",
+          "feedback_mismatch": "Niezgodność sygnałów",
+          "restoring": "Przywracanie",
+          "external": "Zewnętrzna"
+        }
       }
     },
     "number": {
       "manual_temperature_setpoint": {
-        "name": "Ręczna wartość zadana temperatury"
+        "name": "Ręczna nastawa temperatury"
       },
       "manual_humidity_setpoint": {
-        "name": "Ręczna wartość zadana wilgotności"
+        "name": "Ręczna nastawa wilgotności"
       },
       "manual_co2_setpoint": {
-        "name": "Ręczna wartość zadana CO2"
+        "name": "Ręczna nastawa CO₂"
       },
       "winter_start_month": {
         "name": "Miesiąc początku zimy"
@@ -705,25 +714,25 @@
         "name": "Dzień początku lata"
       },
       "transition_weeks": {
-        "name": "Czas trwania okresu przejściowego"
+        "name": "Długość okresu przejściowego w tygodniach"
       },
       "transition_cooling_lock_temperature": {
-        "name": "Blokada chłodzenia w okresie przejściowym"
+        "name": "Temperatura blokady chłodzenia w okresie przejściowym"
       },
       "transition_heating_lock_temperature": {
-        "name": "Blokada grzania w okresie przejściowym"
+        "name": "Temperatura blokady grzania w okresie przejściowym"
       },
       "temperature_heat_pid_kp": {
-        "name": "Wzmocnienie regulatora temperatury - grzanie"
+        "name": "Wzmocnienie regulatora temperatury przy grzaniu"
       },
       "temperature_heat_pid_ti": {
-        "name": "Czas całkowania regulatora temperatury - grzanie"
+        "name": "Czas całkowania regulatora temperatury przy grzaniu"
       },
       "temperature_heat_pid_td": {
-        "name": "Czas różniczkowania regulatora temperatury - grzanie"
+        "name": "Czas różniczkowania regulatora temperatury przy grzaniu"
       },
       "temperature_heat_deadband": {
-        "name": "Strefa martwa regulatora temperatury - grzanie"
+        "name": "Strefa nieczułości regulatora temperatury przy grzaniu"
       },
       "humidity_pid_kp": {
         "name": "Wzmocnienie regulatora wilgotności"
@@ -735,31 +744,31 @@
         "name": "Czas różniczkowania regulatora wilgotności"
       },
       "humidity_deadband": {
-        "name": "Strefa martwa regulatora wilgotności"
+        "name": "Strefa nieczułości regulacji wilgotności"
       },
       "air_quality_pid_kp": {
-        "name": "Wzmocnienie regulatora jakości powietrza (CO2)"
+        "name": "Wzmocnienie regulacji CO₂"
       },
       "air_quality_pid_ti": {
-        "name": "Czas całkowania regulatora jakości powietrza (CO2)"
+        "name": "Czas całkowania regulacji CO₂"
       },
       "air_quality_pid_td": {
-        "name": "Czas różniczkowania regulatora jakości powietrza (CO2)"
+        "name": "Czas różniczkowania regulacji CO₂"
       },
       "air_quality_deadband": {
-        "name": "Strefa martwa regulatora jakości powietrza (CO2)"
+        "name": "Strefa nieczułości regulacji CO₂"
       },
       "supply_fan_pressure_pid_kp": {
-        "name": "Wzmocnienie regulatora ciśnienia nawiewu"
+        "name": "Wzmocnienie regulacji ciśnienia nawiewu"
       },
       "supply_fan_pressure_pid_ti": {
-        "name": "Czas całkowania regulatora ciśnienia nawiewu"
+        "name": "Czas całkowania regulacji ciśnienia nawiewu"
       },
       "supply_fan_pressure_pid_td": {
-        "name": "Czas różniczkowania regulatora ciśnienia nawiewu"
+        "name": "Czas różniczkowania regulacji ciśnienia nawiewu"
       },
       "supply_pressure_deadband": {
-        "name": "Strefa martwa regulatora ciśnienia nawiewu"
+        "name": "Strefa nieczułości regulacji ciśnienia nawiewu"
       },
       "return_fan_manual_override": {
         "name": "Ręczne wymuszenie wentylatora wywiewu"
@@ -771,133 +780,133 @@
         "name": "Ręczne wymuszenie wentylatora nawiewu"
       },
       "controller_minute": {
-        "name": "Czas sterownika - minuta"
+        "name": "Minuta zegara sterownika"
       },
       "controller_hour": {
-        "name": "Czas sterownika - godzina"
+        "name": "Godzina zegara sterownika"
       },
       "controller_day": {
-        "name": "Czas sterownika - dzień miesiąca"
+        "name": "Dzień miesiąca zegara sterownika"
       },
       "controller_month": {
-        "name": "Czas sterownika - miesiąc"
+        "name": "Miesiąc zegara sterownika"
       },
       "controller_year": {
-        "name": "Czas sterownika - rok pomniejszony o 2000"
+        "name": "Rok zegara sterownika (2 cyfry)"
       },
       "economy_heating_temperature_setpoint": {
-        "name": "Wartość zadana temperatury - EKONO - ZIMA"
+        "name": "Nastawa temperatury zimą w trybie ekonomicznym"
       },
       "economy_cooling_temperature_setpoint": {
-        "name": "Wartość zadana temperatury - EKONO - LATO"
+        "name": "Nastawa temperatury latem w trybie ekonomicznym"
       },
       "comfort_heating_temperature_setpoint": {
-        "name": "Wartość zadana temperatury - KOMFORT - ZIMA"
+        "name": "Nastawa temperatury zimą w trybie komfort"
       },
       "comfort_cooling_temperature_setpoint": {
-        "name": "Wartość zadana temperatury - KOMFORT - LATO"
+        "name": "Nastawa temperatury latem w trybie komfort"
       },
       "comfort_plus_heating_temperature_setpoint": {
-        "name": "Wartość zadana temperatury - KOMFORT+ - ZIMA"
+        "name": "Nastawa temperatury zimą w trybie komfort+"
       },
       "comfort_plus_cooling_temperature_setpoint": {
-        "name": "Wartość zadana temperatury - KOMFORT+ - LATO"
+        "name": "Nastawa temperatury latem w trybie komfort+"
       },
       "economy_heating_humidity_setpoint": {
-        "name": "Wartość zadana wilgotności - EKONO - ZIMA"
+        "name": "Nastawa wilgotności zimą w trybie ekonomicznym"
       },
       "economy_cooling_humidity_setpoint": {
-        "name": "Wartość zadana wilgotności - EKONO - LATO"
+        "name": "Nastawa wilgotności latem w trybie ekonomicznym"
       },
       "comfort_heating_humidity_setpoint": {
-        "name": "Wartość zadana wilgotności - KOMFORT - ZIMA"
+        "name": "Nastawa wilgotności zimą w trybie komfort"
       },
       "comfort_cooling_humidity_setpoint": {
-        "name": "Wartość zadana wilgotności - KOMFORT - LATO"
+        "name": "Nastawa wilgotności latem w trybie komfort"
       },
       "comfort_plus_heating_humidity_setpoint": {
-        "name": "Wartość zadana wilgotności - KOMFORT+ - ZIMA"
+        "name": "Nastawa wilgotności zimą w trybie komfort+"
       },
       "comfort_plus_cooling_humidity_setpoint": {
-        "name": "Wartość zadana wilgotności - KOMFORT+ - LATO"
+        "name": "Nastawa wilgotności latem w trybie komfort+"
       },
       "economy_co2_setpoint": {
-        "name": "Wartość zadana CO2 - EKONO"
+        "name": "Nastawa CO₂ w trybie ekonomicznym"
       },
       "comfort_co2_setpoint": {
-        "name": "Wartość zadana CO2 - KOMFORT"
+        "name": "Nastawa CO₂ w trybie komfort"
       },
       "comfort_plus_co2_setpoint": {
-        "name": "Wartość zadana CO2 - KOMFORT+"
+        "name": "Nastawa CO₂ w trybie komfort+"
       },
       "standby_heating_off_temperature": {
-        "name": "Temperatura wyłączenia w trybie Standby - ZIMA"
+        "name": "Temperatura wyłączenia w czuwaniu zimą"
       },
       "standby_heating_on_temperature": {
-        "name": "Temperatura włączenia w trybie Standby - ZIMA"
+        "name": "Temperatura włączenia w czuwaniu zimą"
       },
       "standby_cooling_off_temperature": {
-        "name": "Temperatura wyłączenia w trybie Standby - LATO"
+        "name": "Temperatura wyłączenia w czuwaniu latem"
       },
       "standby_cooling_on_temperature": {
-        "name": "Temperatura włączenia w trybie Standby - LATO"
+        "name": "Temperatura włączenia w czuwaniu latem"
       },
       "supply_fan_speed_gear_1": {
-        "name": "Wartość zadana 1 bieg - prędkość - nawiew"
+        "name": "Prędkość wentylatora nawiewu na biegu 1"
       },
       "supply_fan_speed_gear_2": {
-        "name": "Wartość zadana 2 bieg - prędkość - nawiew"
+        "name": "Prędkość wentylatora nawiewu na biegu 2"
       },
       "supply_fan_speed_gear_3": {
-        "name": "Wartość zadana 3 bieg - prędkość - nawiew"
+        "name": "Prędkość wentylatora nawiewu na biegu 3"
       },
       "return_fan_speed_gear_1": {
-        "name": "Wartość zadana 1 bieg - prędkość - wywiew"
+        "name": "Prędkość wentylatora wywiewu na biegu 1"
       },
       "return_fan_speed_gear_2": {
-        "name": "Wartość zadana 2 bieg - prędkość - wywiew"
+        "name": "Prędkość wentylatora wywiewu na biegu 2"
       },
       "return_fan_speed_gear_3": {
-        "name": "Wartość zadana 3 bieg - prędkość - wywiew"
+        "name": "Prędkość wentylatora wywiewu na biegu 3"
       },
       "supply_fan_pressure_gear_1": {
-        "name": "Wartość zadana 1 bieg - ciśnienie - nawiew"
+        "name": "Nastawa ciśnienia nawiewu na biegu 1"
       },
       "supply_fan_pressure_gear_2": {
-        "name": "Wartość zadana 2 bieg - ciśnienie - nawiew"
+        "name": "Nastawa ciśnienia nawiewu na biegu 2"
       },
       "supply_fan_pressure_gear_3": {
-        "name": "Wartość zadana 3 bieg - ciśnienie - nawiew"
+        "name": "Nastawa ciśnienia nawiewu na biegu 3"
       },
       "return_fan_pressure_gear_1": {
-        "name": "Wartość zadana 1 bieg - ciśnienie - wywiew"
+        "name": "Nastawa ciśnienia wywiewu na biegu 1"
       },
       "return_fan_pressure_gear_2": {
-        "name": "Wartość zadana 2 bieg - ciśnienie - wywiew"
+        "name": "Nastawa ciśnienia wywiewu na biegu 2"
       },
       "return_fan_pressure_gear_3": {
-        "name": "Wartość zadana 3 bieg - ciśnienie - wywiew"
+        "name": "Nastawa ciśnienia wywiewu na biegu 3"
       },
       "supply_fan_airflow_gear_1": {
-        "name": "Wartość zadana 1 bieg - przepływ - nawiew"
+        "name": "Nastawa przepływu powietrza nawiewu na biegu 1"
       },
       "supply_fan_airflow_gear_2": {
-        "name": "Wartość zadana 2 bieg - przepływ - nawiew"
+        "name": "Nastawa przepływu powietrza nawiewu na biegu 2"
       },
       "supply_fan_airflow_gear_3": {
-        "name": "Wartość zadana 3 bieg - przepływ - nawiew"
+        "name": "Nastawa przepływu powietrza nawiewu na biegu 3"
       },
       "return_fan_airflow_gear_1": {
-        "name": "Wartość zadana 1 bieg - przepływ - wywiew"
+        "name": "Nastawa przepływu powietrza wywiewu na biegu 1"
       },
       "return_fan_airflow_gear_2": {
-        "name": "Wartość zadana 2 bieg - przepływ - wywiew"
+        "name": "Nastawa przepływu powietrza wywiewu na biegu 2"
       },
       "return_fan_airflow_gear_3": {
-        "name": "Wartość zadana 3 bieg - przepływ - wywiew"
+        "name": "Nastawa przepływu powietrza wywiewu na biegu 3"
       },
       "supply_air_flow_reg_deadband": {
-        "name": "Strefa martwa regulatora przepływu nawiewu (przy regulacji przepływu)"
+        "name": "Strefa nieczułości regulacji przepływu nawiewu"
       },
       "pid_return_fan_pressure_kp": {
         "name": "Wzmocnienie regulatora ciśnienia wywiewu"
@@ -906,25 +915,25 @@
         "name": "Czas całkowania regulatora ciśnienia wywiewu"
       },
       "pid_return_fan_pressure_td": {
-        "name": "Czas róźniczkowania regulatora ciśnienia wywiewu"
+        "name": "Czas różniczkowania regulatora ciśnienia wywiewu"
       },
       "return_pressure_reg_deadband": {
-        "name": "Strefa martwa regulatora ciśnienia wywiewu"
+        "name": "Strefa nieczułości regulatora ciśnienia wywiewu"
       },
       "return_air_flow_reg_deadband": {
-        "name": "Strefa martwa regulatora przepływu wywiewu (przy regulacji przepływu)"
+        "name": "Strefa nieczułości regulatora przepływu wywiewu"
       },
       "pid_temperature_cooling_kp": {
-        "name": "Wzmocnienie regulatora temperatury - chłodzenie"
+        "name": "Wzmocnienie regulatora temperatury chłodzenia"
       },
       "pid_temperature_cooling_ti": {
-        "name": "Czas całkowania regulatora temperatury - chłodzenie"
+        "name": "Czas całkowania regulatora temperatury chłodzenia"
       },
       "pid_temperature_cooling_td": {
-        "name": "Czas róźniczkowania regulatora temperatury - chłodzenie"
+        "name": "Czas różniczkowania regulatora temperatury chłodzenia"
       },
       "temperature_reg_cooling_deadband": {
-        "name": "Strefa martwa regulatora temperatury - chłodzenie"
+        "name": "Strefa nieczułości regulatora temperatury chłodzenia"
       },
       "winter_min_duct_temperature": {
         "name": "Minimalna temperatura nawiewu zimą"
@@ -951,16 +960,16 @@
         "name": "Maksymalna wilgotność nawiewu latem"
       },
       "min_set_temperature_winter": {
-        "name": "Minimalna temperatura zadana zimą"
+        "name": "Minimalna nastawa temperatury zimą"
       },
       "max_set_temperature_winter": {
-        "name": "Maksymalna temperatura zadana zimą"
+        "name": "Maksymalna nastawa temperatury zimą"
       },
       "min_set_temperature_summer": {
-        "name": "Minimalna temperatura zadana latem"
+        "name": "Minimalna nastawa temperatury latem"
       },
       "max_set_temperature_summer": {
-        "name": "Maksymalna temperatura zadana latem"
+        "name": "Maksymalna nastawa temperatury latem"
       },
       "min_supply_fan_set_value": {
         "name": "Minimalny wydatek wentylatora nawiewu"
@@ -975,307 +984,349 @@
         "name": "Maksymalny wydatek wentylatora wywiewu"
       },
       "supply_fan_start_delay": {
-        "name": "Opóźnienie startu nawiewu względem otwarcia przepustnic"
+        "name": "Opóźnienie startu nawiewu po otwarciu przepustnic"
       },
       "return_fan_start_delay": {
-        "name": "Opóźnienie startu wywiewu względem otwarcia przepustnic"
+        "name": "Opóźnienie startu wywiewu po otwarciu przepustnic"
       },
       "fans_off_delay": {
         "name": "Opóźnienie zatrzymania wentylatorów"
       },
       "air_flow_sw_run_alarm_delay": {
-        "name": "Opóźnienia czasu wykrycia sprężu wentylatorów"
+        "name": "Opóźnienie wykrycia sprężu wentylatorów"
       },
       "heating_reg_split_ratio": {
-        "name": "Podział wyjścia regulatora temperatury (Odzysk--->Grzanie)"
+        "name": "Podział grzania między odzysk ciepła a nagrzewnicę"
       },
       "cooling_reg_split_ratio": {
-        "name": "Podział wyjścia regulatora temperatury (Odzysk--->Chłodzenie)"
+        "name": "Podział chłodzenia między odzysk ciepła a chłodnicę"
       },
       "humid_reg_split_ratio": {
-        "name": "Podział wyjścia regulatora wilgotności (Odzysk--->Nawilżanie)"
+        "name": "Podział nawilżania między odzysk a nawilżacz"
       },
       "dehumid_reg_split_ratio": {
-        "name": "Podział wyjścia regulatora wilgotności (Odzysk--->Osuszanie)"
+        "name": "Podział osuszania między odzysk ciepła a osuszanie"
       },
       "h_ex_delta_temperature": {
-        "name": "Różnica temperatur do uruchomienia odzysku"
+        "name": "Różnica temperatur załączenia odzysku ciepła"
       },
       "h_ex_hister_temperature": {
-        "name": "Histereza temperatur do wyłączenia odzysku"
+        "name": "Histereza wyłączenia odzysku ciepła"
       },
       "mix_damper_delta_temperature": {
-        "name": "Różnica temperatur do uruchomienia komory mieszania"
+        "name": "Różnica temperatur załączenia przepustnicy mieszającej"
       },
       "mix_damper_hister_temperature": {
-        "name": "Histereza temperatur do wyłączenia komory mieszania"
+        "name": "Histereza wyłączenia przepustnicy mieszającej"
       },
       "a_freeze_low_supply_temperature": {
-        "name": "Temperatura zabezpieczenia przechłodzenia nawiewu"
+        "name": "Próg zabezpieczenia przed niską temperaturą nawiewu"
       },
       "a_freeze_low_supply_temperature_alarm_delay": {
-        "name": "Czas do wyzwolenia zabezpieczenia przechłodzenia nawiewu"
+        "name": "Opóźnienie zabezpieczenia przed niską temperaturą nawiewu"
       },
       "a_freeze_low_supply_temperature_hister": {
-        "name": "Histereza wyzwolenia zabezpieczenia przechłodzenia nawiewu"
+        "name": "Histereza zabezpieczenia przed niską temperaturą nawiewu"
       },
       "a_freeze_return_water_min_temperature": {
         "name": "Minimalna temperatura powrotu wody z nagrzewnicy"
       },
       "a_freeze_return_water_alarm_delay": {
-        "name": "Czas do wyzwolenia zabezpieczenia powrotu wody z nagrzewnicy"
+        "name": "Opóźnienie ochrony przeciwzamrożeniowej powrotu wody"
       },
       "a_freeze_return_water_min_temperature_hister": {
-        "name": "Histereza wyzwolenia zabezpieczenia powrotu wody z nagrzewnicy"
+        "name": "Histereza ochrony przeciwzamrożeniowej powrotu wody"
       },
       "pre_heating_time_curve_t_0": {
-        "name": "Krzywa czasu wygrzewania - Temperatura niska"
+        "name": "Niska temperatura krzywej czasu wygrzewania"
       },
       "pre_heating_time_curve_y_0": {
-        "name": "Krzywa czasu wygrzewania - Wyjście niskie"
+        "name": "Niskie wysterowanie krzywej czasu wygrzewania"
       },
       "pre_heating_time_curve_t_1": {
-        "name": "Krzywa czasu wygrzewania - Temperatura wysoka"
+        "name": "Wysoka temperatura krzywej czasu wygrzewania"
       },
       "pre_heating_time_curve_y_1": {
-        "name": "Krzywa czasu wygrzewania - Wyjście wysokie"
+        "name": "Wysokie wysterowanie krzywej czasu wygrzewania"
       },
       "a_freeze_min_valve_open_curve_t_0": {
-        "name": "Krzywa minimalnego otwarcia zaworu nagrzewnicy - Temperatura niska"
+        "name": "Niska temperatura krzywej otwarcia zaworu nagrzewnicy"
       },
       "a_freeze_min_valve_open_curve_y_0": {
-        "name": "Krzywa minimalnego otwarcia zaworu nagrzewnicy - Wyjście niskie"
+        "name": "Niskie wysterowanie krzywej otwarcia zaworu nagrzewnicy"
       },
       "a_freeze_min_valve_open_curve_t_1": {
-        "name": "Krzywa minimalnego otwarcia zaworu nagrzewnicy - Temperatura wysoka"
+        "name": "Wysoka temperatura krzywej otwarcia zaworu nagrzewnicy"
       },
       "a_freeze_min_valve_open_curve_y_1": {
-        "name": "Krzywa minimalnego otwarcia zaworu nagrzewnicy - Wyjście wysokie"
+        "name": "Wysokie wysterowanie krzywej otwarcia zaworu nagrzewnicy"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_start_day": {
-        "name": "Dzień początku okresu wakacyjnego"
+        "name": "Dzień początku okresu wakacyjnego 1"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_start_month": {
-        "name": "Miesiąc początku okresu wakacyjnego"
+        "name": "Miesiąc początku okresu wakacyjnego 1"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_end_day": {
-        "name": "Dzień końca okresu wakacyjnego"
+        "name": "Dzień końca okresu wakacyjnego 1"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_end_month": {
-        "name": "Miesiąc końca okresu wakacyjnego"
+        "name": "Miesiąc końca okresu wakacyjnego 1"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_start_day": {
-        "name": "Dzień początku okresu wakacyjnego"
+        "name": "Dzień początku okresu wakacyjnego 2"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_start_month": {
-        "name": "Miesiąc początku okresu wakacyjnego"
+        "name": "Miesiąc początku okresu wakacyjnego 2"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_end_day": {
-        "name": "Dzień końca okresu wakacyjnego"
+        "name": "Dzień końca okresu wakacyjnego 2"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_end_month": {
-        "name": "Miesiąc końca okresu wakacyjnego"
+        "name": "Miesiąc końca okresu wakacyjnego 2"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_start_day": {
-        "name": "Dzień początku okresu wakacyjnego"
+        "name": "Dzień początku okresu wakacyjnego 3"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_start_month": {
-        "name": "Miesiąc początku okresu wakacyjnego"
+        "name": "Miesiąc początku okresu wakacyjnego 3"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_end_day": {
-        "name": "Dzień końca okresu wakacyjnego"
+        "name": "Dzień końca okresu wakacyjnego 3"
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_end_month": {
-        "name": "Miesiąc końca okresu wakacyjnego"
+        "name": "Miesiąc końca okresu wakacyjnego 3"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_0_special_day": {
-        "name": "Dzień dla dnia specjalnego"
+        "name": "Dzień miesiąca dnia specjalnego 1"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_0_special_month": {
-        "name": "Miesiąc dla dnia specjalnego"
+        "name": "Miesiąc dnia specjalnego 1"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_1_special_day": {
-        "name": "Dzień dla dnia specjalnego"
+        "name": "Dzień miesiąca dnia specjalnego 2"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_1_special_month": {
-        "name": "Miesiąc dla dnia specjalnego"
+        "name": "Miesiąc dnia specjalnego 2"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_2_special_day": {
-        "name": "Dzień dla dnia specjalnego"
+        "name": "Dzień miesiąca dnia specjalnego 3"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_2_special_month": {
-        "name": "Miesiąc dla dnia specjalnego"
+        "name": "Miesiąc dnia specjalnego 3"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_3_special_day": {
-        "name": "Dzień dla dnia specjalnego"
+        "name": "Dzień miesiąca dnia specjalnego 4"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_3_special_month": {
-        "name": "Miesiąc dla dnia specjalnego"
+        "name": "Miesiąc dnia specjalnego 4"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_4_special_day": {
-        "name": "Dzień dla dnia specjalnego"
+        "name": "Dzień miesiąca dnia specjalnego 5"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_4_special_month": {
-        "name": "Miesiąc dla dnia specjalnego"
+        "name": "Miesiąc dnia specjalnego 5"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_5_special_day": {
-        "name": "Dzień dla dnia specjalnego"
+        "name": "Dzień miesiąca dnia specjalnego 6"
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_5_special_month": {
-        "name": "Miesiąc dla dnia specjalnego"
+        "name": "Miesiąc dnia specjalnego 6"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_0_hours": {
-        "name": "Harmonogram pracy centrali 1 strefa dzienna 0 godzina"
+        "name": "Godzina startu przedziału harmonogramu 1"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_0_minutes": {
-        "name": "Harmonogram pracy centrali 1 strefa dzienna 0 minuta"
+        "name": "Minuta startu przedziału harmonogramu 1"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_1_hours": {
-        "name": "Harmonogram pracy centrali 1 strefa dzienna 1 godzina"
+        "name": "Godzina startu przedziału harmonogramu 2"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_1_minutes": {
-        "name": "Harmonogram pracy centrali 1 strefa dzienna 1 minuta"
+        "name": "Minuta startu przedziału harmonogramu 2"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_2_hours": {
-        "name": "Harmonogram pracy centrali 1 strefa dzienna 2 godzina"
+        "name": "Godzina startu przedziału harmonogramu 3"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_2_minutes": {
-        "name": "Harmonogram pracy centrali 1 strefa dzienna 2 minuta"
+        "name": "Minuta startu przedziału harmonogramu 3"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_3_hours": {
-        "name": "Harmonogram pracy centrali 1 strefa dzienna 3 godzina"
+        "name": "Godzina startu przedziału harmonogramu 4"
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_3_minutes": {
-        "name": "Harmonogram pracy centrali 1 strefa dzienna 3 minuta"
+        "name": "Minuta startu przedziału harmonogramu 4"
       },
       "scheduler_on_off_unit_scheduler_1_save_data": {
-        "name": "Zapis ustawień kalendarza"
+        "name": "Zapis ustawień harmonogramu"
       },
       "mix_damper_preset_cooling_economy": {
-        "name": "Preset komory mieszania dla chłodzenia economy"
+        "name": "Przepustnica mieszająca przy chłodzeniu w trybie eko"
       },
       "mix_damper_preset_cooling_precomfort": {
-        "name": "Preset komory mieszania dla chłodzenia precomfort"
+        "name": "Przepustnica mieszająca przy chłodzeniu w trybie prekomfort"
       },
       "mix_damper_preset_cooling_comfort": {
-        "name": "Preset komory mieszania dla chłodzenia comfort"
+        "name": "Przepustnica mieszająca przy chłodzeniu w trybie komfort"
       },
       "mix_damper_preset_cooling_standby": {
-        "name": "Preset komory mieszania dla chłodzenia standby"
+        "name": "Przepustnica mieszająca przy chłodzeniu w trybie czuwania"
       },
       "mix_damper_preset_cooling_manual": {
-        "name": "Preset komory mieszania dla chłodzenia ręczny"
+        "name": "Przepustnica mieszająca przy chłodzeniu w trybie ręcznym"
       },
       "mix_damper_preset_heating_economy": {
-        "name": "Preset komory mieszania dla grzania economy"
+        "name": "Przepustnica mieszająca przy grzaniu w trybie eko"
       },
       "mix_damper_preset_heating_precomfort": {
-        "name": "Preset komory mieszania dla grzania precomfort"
+        "name": "Przepustnica mieszająca przy grzaniu w trybie prekomfort"
       },
       "mix_damper_preset_heating_comfort": {
-        "name": "Preset komory mieszania dla grzania comfort"
+        "name": "Przepustnica mieszająca przy grzaniu w trybie komfort"
       },
       "mix_damper_preset_heating_standby": {
-        "name": "Preset komory mieszania dla grzania standby"
+        "name": "Przepustnica mieszająca przy grzaniu w trybie czuwania"
       },
       "mix_damper_preset_heating_manual": {
-        "name": "Preset komory mieszania dla grzania ręczny"
+        "name": "Przepustnica mieszająca przy grzaniu w trybie ręcznym"
       },
       "aux_regulator_1_setpoint": {
-        "name": "Wartość zadana dodatkowej pętli regulacji nr 1"
+        "name": "Nastawa dodatkowej pętli regulacji 1"
       },
       "aux_regulator_2_setpoint": {
-        "name": "Wartość zadana dodatkowej pętli regulacji nr 2"
+        "name": "Nastawa dodatkowej pętli regulacji 2"
       },
       "aux_regulator_3_setpoint": {
-        "name": "Wartość zadana dodatkowej pętli regulacji nr 3"
+        "name": "Nastawa dodatkowej pętli regulacji 3"
       },
       "aux_regulator_4_setpoint": {
-        "name": "Wartość zadana dodatkowej pętli regulacji nr 4"
+        "name": "Nastawa dodatkowej pętli regulacji 4"
       },
       "aux_regulator_5_setpoint": {
-        "name": "Wartość zadana dodatkowej pętli regulacji nr 5"
+        "name": "Nastawa dodatkowej pętli regulacji 5"
       },
       "aux_regulator_6_setpoint": {
-        "name": "Wartość zadana dodatkowej pętli regulacji nr 6"
+        "name": "Nastawa dodatkowej pętli regulacji 6"
       },
       "unit_season_transition_period_delay": {
-        "name": "Czas przełączenia trybu Lato/Zima w okresie przejściowym przez temperaturę zewnętrzną"
+        "name": "Opóźnienie zmiany sezonu w okresie przejściowym"
       },
       "heater_1_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania nagrzewnicy nr 1"
+        "name": "Ręczne wymuszenie nagrzewnicy 1"
       },
       "heater_2_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania nagrzewnicy nr 2"
+        "name": "Ręczne wymuszenie nagrzewnicy 2"
       },
       "heater_3_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania nagrzewnicy nr 3"
+        "name": "Ręczne wymuszenie nagrzewnicy 3"
       },
       "heater_4_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania nagrzewnicy nr 4"
+        "name": "Ręczne wymuszenie nagrzewnicy 4"
       },
       "cooler_1_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania chłodnicy nr 1"
+        "name": "Ręczne wymuszenie chłodnicy 1"
       },
       "cooler_2_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania chłodnicy nr 2"
+        "name": "Ręczne wymuszenie chłodnicy 2"
       },
       "cooler_3_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania chłodnicy nr 3"
+        "name": "Ręczne wymuszenie chłodnicy 3"
       },
       "cooler_4_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania chłodnicy nr 4"
+        "name": "Ręczne wymuszenie chłodnicy 4"
       },
       "heat_pump_1_heating_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania grzania pompy ciepła nr 1"
+        "name": "Ręczne wymuszenie grzania pompy ciepła 1"
       },
       "heat_pump_1_cooling_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania chlodzenia pompy ciepła nr 1"
+        "name": "Ręczne wymuszenie chłodzenia pompy ciepła 1"
       },
       "heat_pump_2_heating_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania grzania pompy ciepła nr 2"
+        "name": "Ręczne wymuszenie grzania pompy ciepła 2"
       },
       "heat_pump_2_cooling_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania chlodzenia pompy ciepła nr 2"
+        "name": "Ręczne wymuszenie chłodzenia pompy ciepła 2"
       },
       "heat_pump_3_heating_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania grzania pompy ciepła nr 3"
+        "name": "Ręczne wymuszenie grzania pompy ciepła 3"
       },
       "heat_pump_3_cooling_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania chlodzenia pompy ciepła nr 3"
+        "name": "Ręczne wymuszenie chłodzenia pompy ciepła 3"
       },
       "mix_damper_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania komory mieszania"
+        "name": "Ręczne wymuszenie przepustnicy mieszającej"
       },
       "heat_exchanger_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania odzysku energii"
+        "name": "Ręczne wymuszenie odzysku ciepła"
       },
       "aux_reg_1_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania dodatkowej pętli regulacji nr 1"
+        "name": "Ręczne wymuszenie dodatkowej pętli regulacji 1"
       },
       "aux_reg_2_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania dodatkowej pętli regulacji nr 2"
+        "name": "Ręczne wymuszenie dodatkowej pętli regulacji 2"
       },
       "aux_reg_3_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania dodatkowej pętli regulacji nr 3"
+        "name": "Ręczne wymuszenie dodatkowej pętli regulacji 3"
       },
       "aux_reg_4_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania dodatkowej pętli regulacji nr 4"
+        "name": "Ręczne wymuszenie dodatkowej pętli regulacji 4"
       },
       "aux_reg_5_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania dodatkowej pętli regulacji nr 5"
+        "name": "Ręczne wymuszenie dodatkowej pętli regulacji 5"
       },
       "aux_reg_6_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania dodatkowej pętli regulacji nr 6"
+        "name": "Ręczne wymuszenie dodatkowej pętli regulacji 6"
       },
       "heating_cooling_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania nagrzewnico/chłodnicy"
+        "name": "Ręczne wymuszenie chłodnico-nagrzewnicy"
       },
       "air_diffuser_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania nawiewników kierunkowych"
+        "name": "Ręczne wymuszenie nawiewników kierunkowych"
       },
       "on_off_damper_manual_override": {
-        "name": "Ręczne wymuszenie wysterowania przepustnic powietrza"
+        "name": "Ręczne wymuszenie przepustnic odcinających"
+      },
+      "intelligence_comfort_band": {
+        "name": "HAI: pasmo komfortu"
+      },
+      "intelligence_co2_target": {
+        "name": "HAI: docelowe CO₂"
+      },
+      "intelligence_nominal_air_flow_m3h": {
+        "name": "HAI: przepływ nominalny"
+      },
+      "intelligence_minimum_fresh_air_m3h": {
+        "name": "HAI: minimalny dopływ powietrza zewnętrznego"
+      },
+      "intelligence_bms_min_run_s": {
+        "name": "HAI: minimalny czas pracy pompy"
+      },
+      "intelligence_bms_min_off_s": {
+        "name": "HAI: minimalny czas postoju pompy"
+      },
+      "intelligence_bms_changeover_s": {
+        "name": "HAI: czas przełączenia kierunku pompy"
+      },
+      "intelligence_bms_cooling_min_outdoor_c": {
+        "name": "HAI: minimalna temperatura zewnętrzna chłodzenia"
+      },
+      "intelligence_defrost_supply_target": {
+        "name": "HAI: minimalna temperatura nawiewu w odszranianiu"
+      },
+      "intelligence_defrost_max_kw": {
+        "name": "HAI: maksymalna moc dogrzewania w odszranianiu"
+      },
+      "intelligence_heater_1_kw": {
+        "name": "HAI: moc znamionowa nagrzewnicy 1"
+      },
+      "intelligence_heater_2_kw": {
+        "name": "HAI: moc znamionowa nagrzewnicy 2"
+      },
+      "intelligence_heater_3_kw": {
+        "name": "HAI: moc znamionowa nagrzewnicy 3"
+      },
+      "intelligence_heater_4_kw": {
+        "name": "HAI: moc znamionowa nagrzewnicy 4"
       }
     },
     "select": {
@@ -1310,7 +1361,7 @@
         }
       },
       "temperature_lead_sensor": {
-        "name": "Wiodący czujnik temperatury",
+        "name": "Czujnik wiodący regulacji temperatury",
         "state": {
           "supply": "Nawiew",
           "return": "Wywiew",
@@ -1318,14 +1369,14 @@
         }
       },
       "humidity_lead_sensor": {
-        "name": "Wiodący czujnik wilgotności",
+        "name": "Czujnik wiodący regulacji wilgotności",
         "state": {
           "return": "Wywiew",
           "room": "Pomieszczenie"
         }
       },
       "standby_direction": {
-        "name": "Czuwanie direction",
+        "name": "Tryb programu czuwania",
         "state": {
           "cooling": "Chłodzenie",
           "heating": "Grzanie",
@@ -1333,7 +1384,7 @@
         }
       },
       "economy_program_fan_gear": {
-        "name": "Bieg wentylatorów w programie EKONO",
+        "name": "Bieg wentylatorów w programie ekonomicznym",
         "state": {
           "1": "1",
           "2": "2",
@@ -1341,7 +1392,7 @@
         }
       },
       "comfort_program_fan_gear": {
-        "name": "Bieg wentylatorów w programie KOMFORT",
+        "name": "Bieg wentylatorów w programie komfort",
         "state": {
           "1": "1",
           "2": "2",
@@ -1349,7 +1400,7 @@
         }
       },
       "comfort_plus_program_fan_gear": {
-        "name": "Bieg wentylatorów w programie KOMFORT+",
+        "name": "Bieg wentylatorów w programie komfort+",
         "state": {
           "1": "1",
           "2": "2",
@@ -1357,7 +1408,7 @@
         }
       },
       "standby_program_fan_gear": {
-        "name": "Bieg wentylatorów w programie STANDBY",
+        "name": "Bieg wentylatorów w programie czuwanie",
         "state": {
           "1": "1",
           "2": "2",
@@ -1365,7 +1416,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_unit_status": {
-        "name": "Program aktywny w czasie okresu wakacyjnego",
+        "name": "Program w okresie wakacyjnym 1",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1377,7 +1428,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_unit_status": {
-        "name": "Program aktywny w czasie okresu wakacyjnego",
+        "name": "Program w okresie wakacyjnym 2",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1389,7 +1440,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_unit_status": {
-        "name": "Program aktywny w czasie okresu wakacyjnego",
+        "name": "Program w okresie wakacyjnym 3",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1401,7 +1452,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_0_unit_status": {
-        "name": "Program aktywny w czasie dnia specjalnego",
+        "name": "Program w dniu specjalnym 1",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1413,7 +1464,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_1_unit_status": {
-        "name": "Program aktywny w czasie dnia specjalnego",
+        "name": "Program w dniu specjalnym 2",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1425,7 +1476,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_2_unit_status": {
-        "name": "Program aktywny w czasie dnia specjalnego",
+        "name": "Program w dniu specjalnym 3",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1437,7 +1488,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_3_unit_status": {
-        "name": "Program aktywny w czasie dnia specjalnego",
+        "name": "Program w dniu specjalnym 4",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1449,7 +1500,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_4_unit_status": {
-        "name": "Program aktywny w czasie dnia specjalnego",
+        "name": "Program w dniu specjalnym 5",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1461,7 +1512,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_5_unit_status": {
-        "name": "Program aktywny w czasie dnia specjalnego",
+        "name": "Program w dniu specjalnym 6",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1473,7 +1524,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_0_unit_status": {
-        "name": "Program w czasie trwania strefy dziennej nr 1",
+        "name": "Program w przedziale harmonogramu 1",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1485,7 +1536,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_1_unit_status": {
-        "name": "Program w czasie trwania strefy dziennej nr 2",
+        "name": "Program w przedziale harmonogramu 2",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1497,7 +1548,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_2_unit_status": {
-        "name": "Program w czasie trwania strefy dziennej nr 3",
+        "name": "Program w przedziale harmonogramu 3",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1509,7 +1560,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_3_unit_status": {
-        "name": "Program w czasie trwania strefy dziennej nr 4",
+        "name": "Program w przedziale harmonogramu 4",
         "state": {
           "off": "Wyłączony",
           "standby": "Czuwanie",
@@ -1521,7 +1572,7 @@
         }
       },
       "scheduler_on_off_unit_scheduler_1_day": {
-        "name": "Wybór dnia do którego zapisane zostaną ustawienia kalendarza (0=PON; ...; 6=NIEDZ)",
+        "name": "Dzień tygodnia do zapisu harmonogramu",
         "state": {
           "monday": "Poniedziałek",
           "tuesday": "Wtorek",
@@ -1533,15 +1584,47 @@
         }
       },
       "intelligence_coil_type": {
-        "name": "Typ chłodnico-nagrzewnicy",
+        "name": "HAI: typ chłodnico-nagrzewnicy",
         "state": {
           "unconfigured": "Nie ustawiono",
           "air_to_air": "Pompa ciepła powietrze-powietrze",
           "air_to_water": "Pompa ciepła powietrze-woda"
         }
       },
+      "intelligence_bms_coil_mode": {
+        "name": "HAI: tryb pompy ciepła",
+        "state": {
+          "auto": "Automatyczny",
+          "heat_only": "Tylko grzanie",
+          "cool_only": "Tylko chłodzenie",
+          "off": "Postój pompy"
+        }
+      },
+      "intelligence_air_model": {
+        "name": "HAI: model centrali",
+        "state": {
+          "none": "Brak",
+          "LV2200-water": "LV2200-water",
+          "LV2200-DX": "LV2200-DX",
+          "L2700-DX": "L2700-DX",
+          "LV3600-DX": "LV3600-DX",
+          "LS1250": "LS1250",
+          "LS2200": "LS2200",
+          "LS3300": "LS3300",
+          "LS4850": "LS4850"
+        }
+      },
+      "intelligence_min_gear": {
+        "name": "HAI: minimalny bieg wentylatorów",
+        "state": {
+          "auto": "Automatyczny",
+          "1": "1",
+          "2": "2",
+          "3": "3"
+        }
+      },
       "intelligence_heater_1_type": {
-        "name": "Typ nagrzewnicy 1",
+        "name": "HAI: typ nagrzewnicy 1",
         "state": {
           "unconfigured": "Nie ustawiono",
           "air_to_air": "Pompa ciepła powietrze-powietrze",
@@ -1550,7 +1633,7 @@
         }
       },
       "intelligence_heater_2_type": {
-        "name": "Typ nagrzewnicy 2",
+        "name": "HAI: typ nagrzewnicy 2",
         "state": {
           "unconfigured": "Nie ustawiono",
           "air_to_air": "Pompa ciepła powietrze-powietrze",
@@ -1559,7 +1642,7 @@
         }
       },
       "intelligence_heater_3_type": {
-        "name": "Typ nagrzewnicy 3",
+        "name": "HAI: typ nagrzewnicy 3",
         "state": {
           "unconfigured": "Nie ustawiono",
           "air_to_air": "Pompa ciepła powietrze-powietrze",
@@ -1568,7 +1651,7 @@
         }
       },
       "intelligence_heater_4_type": {
-        "name": "Typ nagrzewnicy 4",
+        "name": "HAI: typ nagrzewnicy 4",
         "state": {
           "unconfigured": "Nie ustawiono",
           "air_to_air": "Pompa ciepła powietrze-powietrze",
@@ -1593,262 +1676,262 @@
         "name": "Wentylatory pracują"
       },
       "return_fan_airflow_regulation_active": {
-        "name": "Regulacja przepływu wentylatora wywiewu"
+        "name": "Regulacja przepływu wentylatora wywiewu aktywna"
       },
       "return_fan_pressure_regulation_active": {
-        "name": "Regulacja ciśnienia wentylatora wywiewu"
+        "name": "Regulacja ciśnienia wentylatora wywiewu aktywna"
       },
       "return_fan_speed_regulation_active": {
-        "name": "Regulacja prędkości wentylatora wywiewu"
+        "name": "Regulacja prędkości wentylatora wywiewu aktywna"
       },
       "supply_fan_airflow_regulation_active": {
-        "name": "Regulacja przepływu wentylatora nawiewu"
+        "name": "Regulacja przepływu wentylatora nawiewu aktywna"
       },
       "supply_fan_pressure_regulation_active": {
-        "name": "Regulacja ciśnienia wentylatora nawiewu"
+        "name": "Regulacja ciśnienia wentylatora nawiewu aktywna"
       },
       "supply_fan_speed_regulation_active": {
-        "name": "Regulacja prędkości wentylatora nawiewu"
+        "name": "Regulacja prędkości wentylatora nawiewu aktywna"
       },
       "fan_capacity_regulation_active": {
-        "name": "Regulacja wydajności wentylatorów aktywna"
+        "name": "Regulacja wentylatorów według temperatury aktywna"
       },
       "dirty_filter": {
-        "name": "Brudny filtr"
+        "name": "Zabrudzony filtr"
       },
       "alarm_room_temp_prb": {
-        "name": "Alarm czujnika temperatury pomieszczenia (A01)"
+        "name": "Awaria czujnika temperatury pomieszczenia (A01)"
       },
       "alarm_ret_temp_prb": {
-        "name": "Alarm czujnika temperatury wywiewu (A02)"
+        "name": "Awaria czujnika temperatury wywiewu (A02)"
       },
       "alarm_supply_temp_prb": {
-        "name": "Alarm czujnika temperatury nawiewu (A03)"
+        "name": "Awaria czujnika temperatury nawiewu (A03)"
       },
       "alarm_exh_temp_prb": {
-        "name": "Alarm czujnika temperatury za odzyskiem (A04)"
+        "name": "Awaria czujnika temperatury wyrzutu (A04)"
       },
       "alarm_ext_temp_prb": {
-        "name": "Alarm czujnika temperatury zewnętrznej (A05)"
+        "name": "Awaria czujnika temperatury zewnętrznej (A05)"
       },
       "alarm_room_hum_prb": {
-        "name": "Alarm czujnika wilgotności pomieszczenia (A06)"
+        "name": "Awaria czujnika wilgotności pomieszczenia (A06)"
       },
       "alarm_ret_hum_prb": {
-        "name": "Alarm czujnika wilgotności wywiewu (A07)"
+        "name": "Awaria czujnika wilgotności wywiewu (A07)"
       },
       "alarm_supply_hum": {
-        "name": "Alarm czujnika wilgotności nawiewu (A08)"
+        "name": "Awaria czujnika wilgotności nawiewu (A08)"
       },
       "alarm_ext_hum_prb": {
-        "name": "Alarm czujnika wilgotności zewnętrznej (A09)"
+        "name": "Awaria czujnika wilgotności zewnętrznej (A09)"
       },
       "alarm_ret_air_co2_lev_prb": {
-        "name": "CO2 transmitter alarm (A10)"
+        "name": "Awaria przetwornika CO₂ (A10)"
       },
       "alarm_supply_air_p_prb": {
-        "name": "Alarm przetwornika ciśnienia nawiewu (A11)"
+        "name": "Awaria przetwornika ciśnienia nawiewu (A11)"
       },
       "alarm_ret_air_p_prb": {
-        "name": "Alarm przetwornika ciśnienia wywiewu (A12)"
+        "name": "Awaria przetwornika ciśnienia wywiewu (A12)"
       },
       "alarm_afreeze_temp_prb": {
-        "name": "Alarm czujnika temperatury powrotu wody (A13)"
+        "name": "Awaria czujnika temperatury wody powrotnej (A13)"
       },
       "alarm_fire_alarm": {
-        "name": "Alarm przeciwpożarowy (A14)"
+        "name": "Alarm pożarowy (A14)"
       },
       "alarm_critic_alarm": {
-        "name": "Critical alarm (A15)"
+        "name": "Alarm krytyczny (A15)"
       },
       "alarm_afreeze_signal": {
-        "name": "Alarm przeciwzamrożeniowy - termostat (A16)"
+        "name": "Zadziałanie termostatu przeciwzamrożeniowego (A16)"
       },
       "alarm_afreeze_ret_wat_temp": {
-        "name": "Alarm przeciwzamrożeniowy - niska temperatura czynnika (A17)"
+        "name": "Alarm przeciwzamrożeniowy niskiej temperatury wody (A17)"
       },
       "alarm_afreeze_low_supply_temp": {
-        "name": "Alarm przeciwzamrożeniowy - niska temperatura nawiewu (A18)"
+        "name": "Alarm przeciwzamrożeniowy niskiej temperatury nawiewu (A18)"
       },
       "alarm_heater_ovld": {
-        "name": "Termostat przegrzaniowy nagrzewnicy (A19)"
+        "name": "Zadziałanie termostatu przegrzania nagrzewnicy (A19)"
       },
       "alarm_fans_ovld": {
-        "name": "Alarm wentylatorów - zbiorczy (A20)"
+        "name": "Zbiorcza awaria wentylatorów (A20)"
       },
       "alarm_supply_fan_ovld": {
-        "name": "Alarm wentylatora nawiewu (A21)"
+        "name": "Awaria wentylatora nawiewu (A21)"
       },
       "alarm_ret_fan_ovld": {
-        "name": "Alarm wentylatora wywiewu (A22)"
+        "name": "Awaria wentylatora wywiewu (A22)"
       },
       "alarm_air_flw_sw": {
-        "name": "Brak sprezu wentylatorów - zbiorczy (A23)"
+        "name": "Zbiorczy brak sprężu wentylatorów (A23)"
       },
       "alarm_supply_air_flw_sw": {
-        "name": "Brak sprezu wentylatora nawiewu (A24)"
+        "name": "Brak sprężu wentylatora nawiewu (A24)"
       },
       "alarm_ret_air_flw_sw": {
-        "name": "Brak sprezu wentylatora wywiewu (A25)"
+        "name": "Brak sprężu wentylatora wywiewu (A25)"
       },
       "alarm_heat_exchg_alrm": {
-        "name": "Alarm odzysku energii (A26)"
+        "name": "Awaria odzysku ciepła (A26)"
       },
       "alarm_pc1_defrost": {
-        "name": "Defrost pompy ciepła PC1 (A27)"
+        "name": "Odszranianie pompy ciepła 1 (A27)"
       },
       "alarm_pc2_defrost": {
-        "name": "Defrost pompy ciepła PC2 (A28)"
+        "name": "Odszranianie pompy ciepła 2 (A28)"
       },
       "alarm_supply_filtr1": {
-        "name": "Zabrudzenie filtra nawiewu nr 1 (A29)"
+        "name": "Zabrudzony filtr nawiewu 1 (A29)"
       },
       "alarm_supply_filtr2": {
-        "name": "Zabrudzenie filtra nawiewu nr 2 (A30)"
+        "name": "Zabrudzony filtr nawiewu 2 (A30)"
       },
       "alarm_return_filtr1": {
-        "name": "Zabrudzenie filtra wywiewu nr 1 (A31)"
+        "name": "Zabrudzony filtr wywiewu 1 (A31)"
       },
       "alarm_return_filtr2": {
-        "name": "Zabrudzenie filtra wywiewu nr 2 (A32)"
+        "name": "Zabrudzony filtr wywiewu 2 (A32)"
       },
       "alarm_hepa_filtr1": {
-        "name": "Filtr HEPA 1 brudny (A33)"
+        "name": "Zabrudzony filtr HEPA 1 (A33)"
       },
       "alarm_hepa_filtr2": {
-        "name": "Filtr HEPA 2 brudny (A34)"
+        "name": "Zabrudzony filtr HEPA 2 (A34)"
       },
       "alarm_hepa_filtr3": {
-        "name": "Filtr HEPA 3 brudny (A35)"
+        "name": "Zabrudzony filtr HEPA 3 (A35)"
       },
       "alarm_hepa_filtr4": {
-        "name": "Filtr HEPA 4 brudny (A36)"
+        "name": "Zabrudzony filtr HEPA 4 (A36)"
       },
       "alarm_filtr_work_hrs": {
-        "name": "Maksymalny czas pracy filtrów (A37)"
+        "name": "Przekroczony czas pracy filtrów (A37)"
       },
       "alarm_non_critic": {
-        "name": "Non-critical alarm (A38)"
+        "name": "Alarm niekrytyczny (A38)"
       },
       "alarm_cooler1": {
-        "name": "Alarm agregatu chłodniczego nr 1 (A39)"
+        "name": "Awaria agregatu chłodniczego 1 (A39)"
       },
       "alarm_inv_supply1": {
-        "name": "Alarm przemiennika nawiewu nr 1 (A40)"
+        "name": "Awaria falownika wentylatora nawiewu 1 (A40)"
       },
       "alarm_inv_return1": {
-        "name": "Alarm przemiennika wywiewu nr 1 (A41)"
+        "name": "Awaria falownika wentylatora wywiewu 1 (A41)"
       },
       "alarm_inv_supply2": {
-        "name": "Alarm przemiennika nawiewu nr 2 (A42)"
+        "name": "Awaria falownika wentylatora nawiewu 2 (A42)"
       },
       "alarm_inv_return2": {
-        "name": "Alarm przemiennika wywiewu nr 2 (A43)"
+        "name": "Awaria falownika wentylatora wywiewu 2 (A43)"
       },
       "alarm_ec_supply1": {
-        "name": "Alarm silnika EC nawiewu nr 1 (A44)"
+        "name": "Awaria silnika EC wentylatora nawiewu 1 (A44)"
       },
       "alarm_ec_return1": {
-        "name": "Alarm silnika EC wywiewu nr 1 (A45)"
+        "name": "Awaria silnika EC wentylatora wywiewu 1 (A45)"
       },
       "alarm_ec_supply2": {
-        "name": "Alarm silnika EC nawiewu nr 2 (A46)"
+        "name": "Awaria silnika EC wentylatora nawiewu 2 (A46)"
       },
       "alarm_ec_return2": {
-        "name": "Alarm silnika EC wywiewu nr 2 (A47)"
+        "name": "Awaria silnika EC wentylatora wywiewu 2 (A47)"
       },
       "alarm_ec_supply3": {
-        "name": "Alarm silnika EC nawiewu nr 3 (A48)"
+        "name": "Awaria silnika EC wentylatora nawiewu 3 (A48)"
       },
       "alarm_ec_return3": {
-        "name": "Alarm silnika EC wywiewu nr 3 (A49)"
+        "name": "Awaria silnika EC wentylatora wywiewu 3 (A49)"
       },
       "alarm_ec_supply4": {
-        "name": "Alarm silnika EC nawiewu nr 4 (A50)"
+        "name": "Awaria silnika EC wentylatora nawiewu 4 (A50)"
       },
       "alarm_ec_return4": {
-        "name": "Alarm silnika EC wywiewu nr 4 (A51)"
+        "name": "Awaria silnika EC wentylatora wywiewu 4 (A51)"
       },
       "alarm_ec_supply5": {
-        "name": "Alarm silnika EC nawiewu nr 5 (A52)"
+        "name": "Awaria silnika EC wentylatora nawiewu 5 (A52)"
       },
       "alarm_ec_return5": {
-        "name": "Alarm silnika EC wywiewu nr 5 (A53)"
+        "name": "Awaria silnika EC wentylatora wywiewu 5 (A53)"
       },
       "alarm_ec_supply6": {
-        "name": "Alarm silnika EC nawiewu nr 6 (A54)"
+        "name": "Awaria silnika EC wentylatora nawiewu 6 (A54)"
       },
       "alarm_ec_return6": {
-        "name": "Alarm silnika EC wywiewu nr 6 (A55)"
+        "name": "Awaria silnika EC wentylatora wywiewu 6 (A55)"
       },
       "alarm_th_tune_temp_prb": {
-        "name": "Alarm czujnika temperatury w th-Tune (A56)"
+        "name": "Awaria czujnika temperatury w th-Tune (A56)"
       },
       "alarm_th_tune_hum_prb": {
-        "name": "Alarm czujnika wilgotności w th-Tune (A57)"
+        "name": "Awaria czujnika wilgotności w th-Tune (A57)"
       },
       "alarm_u_pc3_io_offline": {
-        "name": "Rozszerzenie wejść/wyjść - offline (A58)"
+        "name": "Brak komunikacji z modułem rozszerzeń wejść/wyjść (A58)"
       },
       "alarm_supply_fan1_modbus_offline": {
-        "name": "Przemiennik wentylatora nawiewu nr 1 - offline (A59)"
+        "name": "Brak komunikacji z falownikiem wentylatora nawiewu 1 (A59)"
       },
       "alarm_return_fan1_modbus_offline": {
-        "name": "Przemiennik wentylatora wywiewu nr 1 - offline (A60)"
+        "name": "Brak komunikacji z falownikiem wentylatora wywiewu 1 (A60)"
       },
       "alarm_supply_fan2_modbus_offline": {
-        "name": "Przemiennik wentylatora nawiewu nr 2 - offline (A61)"
+        "name": "Brak komunikacji z falownikiem wentylatora nawiewu 2 (A61)"
       },
       "alarm_return_fan2_modbus_offline": {
-        "name": "Przemiennik wentylatora wywiewu nr 2 - offline (A62)"
+        "name": "Brak komunikacji z falownikiem wentylatora wywiewu 2 (A62)"
       },
       "alarm_supply_ecfan1_modbus_offline": {
-        "name": "Wentylator nawiewu EC nr 1 - offline (A63)"
+        "name": "Brak komunikacji z wentylatorem EC nawiewu 1 (A63)"
       },
       "alarm_return_ecfan1_modbus_offline": {
-        "name": "Wentylator wywiewu EC nr 1 - offline (A64)"
+        "name": "Brak komunikacji z wentylatorem EC wywiewu 1 (A64)"
       },
       "alarm_supply_ecfan2_modbus_offline": {
-        "name": "Wentylator nawiewu EC nr 2 - offline (A65)"
+        "name": "Brak komunikacji z wentylatorem EC nawiewu 2 (A65)"
       },
       "alarm_return_ecfan2_modbus_offline": {
-        "name": "Wentylator wywiewu EC nr 2 - offline (A66)"
+        "name": "Brak komunikacji z wentylatorem EC wywiewu 2 (A66)"
       },
       "alarm_supply_ecfan3_modbus_offline": {
-        "name": "Wentylator nawiewu EC nr 3 - offline (A67)"
+        "name": "Brak komunikacji z wentylatorem EC nawiewu 3 (A67)"
       },
       "alarm_return_ecfan3_modbus_offline": {
-        "name": "Wentylator wywiewu EC nr 3 - offline (A68)"
+        "name": "Brak komunikacji z wentylatorem EC wywiewu 3 (A68)"
       },
       "alarm_supply_ecfan4_modbus_offline": {
-        "name": "Wentylator nawiewu EC nr 4 - offline (A69)"
+        "name": "Brak komunikacji z wentylatorem EC nawiewu 4 (A69)"
       },
       "alarm_return_ecfan4_modbus_offline": {
-        "name": "Wentylator wywiewu EC nr 4 - offline (A70)"
+        "name": "Brak komunikacji z wentylatorem EC wywiewu 4 (A70)"
       },
       "alarm_supply_ecfan5_modbus_offline": {
-        "name": "Wentylator nawiewu EC nr 5 - offline (A71)"
+        "name": "Brak komunikacji z wentylatorem EC nawiewu 5 (A71)"
       },
       "alarm_return_ecfan5_modbus_offline": {
-        "name": "Wentylator wywiewu EC nr 5 - offline (A72)"
+        "name": "Brak komunikacji z wentylatorem EC wywiewu 5 (A72)"
       },
       "alarm_supply_ecfan6_modbus_offline": {
-        "name": "Wentylator nawiewu EC nr 6 - offline (A73)"
+        "name": "Brak komunikacji z wentylatorem EC nawiewu 6 (A73)"
       },
       "alarm_return_ecfan6_modbus_offline": {
-        "name": "Wentylator wywiewu EC nr 6 - offline (A74)"
+        "name": "Brak komunikacji z wentylatorem EC wywiewu 6 (A74)"
       },
       "alarm_hepa_filtr5": {
-        "name": "Filtr HEPA 5 brudny (A75)"
+        "name": "Zabrudzony filtr HEPA 5 (A75)"
       },
       "alarm_hepa_filtr6": {
-        "name": "Filtr HEPA 6 brudny (A76)"
+        "name": "Zabrudzony filtr HEPA 6 (A76)"
       },
       "alarm_hepa_filtr7": {
-        "name": "Filtr HEPA 7 brudny (A77)"
+        "name": "Zabrudzony filtr HEPA 7 (A77)"
       },
       "alarm_hepa_filtr8": {
-        "name": "Filtr HEPA 8 brudny (A78)"
+        "name": "Zabrudzony filtr HEPA 8 (A78)"
       },
       "alarm_retain": {
         "name": "Błąd zapisu pamięci nieulotnej (A79)"
@@ -1857,238 +1940,238 @@
         "name": "Błąd zapisu pamięci nieulotnej (A80)"
       },
       "alarm_ec_return7": {
-        "name": "Alarm silnika EC wywiewu nr 7 (A82)"
+        "name": "Awaria silnika EC wentylatora wywiewu 7 (A82)"
       },
       "alarm_ec_return8": {
-        "name": "Alarm silnika EC wywiewu nr 8 (A84)"
+        "name": "Awaria silnika EC wentylatora wywiewu 8 (A84)"
       },
       "alarm_ec_supply7": {
-        "name": "Alarm silnika EC nawiewu nr 7 (A81)"
+        "name": "Awaria silnika EC wentylatora nawiewu 7 (A81)"
       },
       "alarm_ec_supply8": {
-        "name": "Alarm silnika EC nawiewu nr 8 (A83)"
+        "name": "Awaria silnika EC wentylatora nawiewu 8 (A83)"
       },
       "alarm_supply_ecfan7_modbus_offline": {
-        "name": "Wentylator nawiewu EC nr 7 - offline (A85)"
+        "name": "Brak komunikacji z wentylatorem EC nawiewu 7 (A85)"
       },
       "alarm_supply_ecfan8_modbus_offline": {
-        "name": "Wentylator nawiewu EC nr 8 - offline (A87)"
+        "name": "Brak komunikacji z wentylatorem EC nawiewu 8 (A87)"
       },
       "alarm_return_ecfan7_modbus_offline": {
-        "name": "Wentylator wywiewu EC nr 7 - offline (A86)"
+        "name": "Brak komunikacji z wentylatorem EC wywiewu 7 (A86)"
       },
       "alarm_return_ecfan8_modbus_offline": {
-        "name": "Wentylator wywiewu EC nr 8 - offline (A88)"
+        "name": "Brak komunikacji z wentylatorem EC wywiewu 8 (A88)"
       },
       "alarm_pc3_defrost": {
-        "name": "Defrost pompy ciepła PC3 (A89)"
+        "name": "Odszranianie pompy ciepła 3 (A89)"
       },
       "alarm_supply_fan_work_hrs": {
-        "name": "Maksymalny czas pracy wentylatora nawiewu (A90)"
+        "name": "Przekroczony czas pracy wentylatora nawiewu (A90)"
       },
       "alarm_return_fan_work_hrs": {
-        "name": "Maksymalny czas pracy wentylatora wywiewu (A91)"
+        "name": "Przekroczony czas pracy wentylatora wywiewu (A91)"
       },
       "alarm_heater1_work_hrs": {
-        "name": "Maksymalny czas pracy nagrzewnicy 1 (A92)"
+        "name": "Przekroczony czas pracy nagrzewnicy 1 (A92)"
       },
       "alarm_heater2_work_hrs": {
-        "name": "Maksymalny czas pracy nagrzewnicy 2 (A93)"
+        "name": "Przekroczony czas pracy nagrzewnicy 2 (A93)"
       },
       "alarm_heater3_work_hrs": {
-        "name": "Maksymalny czas pracy nagrzewnicy 3 (A94)"
+        "name": "Przekroczony czas pracy nagrzewnicy 3 (A94)"
       },
       "alarm_heater4_work_hrs": {
-        "name": "Maksymalny czas pracy nagrzewnicy 4 (A95)"
+        "name": "Przekroczony czas pracy nagrzewnicy 4 (A95)"
       },
       "alarm_cooler1_work_hrs": {
-        "name": "Maksymalny czas pracy chłodnicy 1 (A96)"
+        "name": "Przekroczony czas pracy chłodnicy 1 (A96)"
       },
       "alarm_cooler2_work_hrs": {
-        "name": "Maksymalny czas pracy chłodnicy 2 (A97)"
+        "name": "Przekroczony czas pracy chłodnicy 2 (A97)"
       },
       "alarm_cooler3_work_hrs": {
-        "name": "Maksymalny czas pracy chłodnicy 3 (A98)"
+        "name": "Przekroczony czas pracy chłodnicy 3 (A98)"
       },
       "alarm_cooler4_work_hrs": {
-        "name": "Maksymalny czas pracy chłodnicy 4 (A99)"
+        "name": "Przekroczony czas pracy chłodnicy 4 (A99)"
       },
       "alarm_aux1_prb": {
-        "name": "Alarm czujnika głównego pętli regulacji nr 1 (A116)"
+        "name": "Awaria czujnika głównego pętli regulacji 1 (A116)"
       },
       "alarm_aux1_prb_lim": {
-        "name": "Alarm czujnika pomocniczego pętli regulacji nr 1 (A117)"
+        "name": "Awaria czujnika pomocniczego pętli regulacji 1 (A117)"
       },
       "alarm_aux1_reg_din": {
-        "name": "Alarm pętli regulacji nr 1 (A112)"
+        "name": "Awaria pętli regulacji 1 (A112)"
       },
       "alarm_aux2_prb": {
-        "name": "Alarm czujnika głównego pętli regulacji nr 2 (A118)"
+        "name": "Awaria czujnika głównego pętli regulacji 2 (A118)"
       },
       "alarm_aux2_prb_lim": {
-        "name": "Alarm czujnika pomocniczego pętli regulacji nr 2 (A119)"
+        "name": "Awaria czujnika pomocniczego pętli regulacji 2 (A119)"
       },
       "alarm_aux2_reg_din": {
-        "name": "Alarm pętli regulacji nr 2 (A113)"
+        "name": "Awaria pętli regulacji 2 (A113)"
       },
       "alarm_aux3_prb": {
-        "name": "Alarm czujnika głównego pętli regulacji nr 3 (A120)"
+        "name": "Awaria czujnika głównego pętli regulacji 3 (A120)"
       },
       "alarm_aux3_prb_lim": {
-        "name": "Alarm czujnika pomocniczego pętli regulacji nr 3 (A121)"
+        "name": "Awaria czujnika pomocniczego pętli regulacji 3 (A121)"
       },
       "alarm_aux3_reg_din": {
-        "name": "Alarm pętli regulacji nr 3 (A114)"
+        "name": "Awaria pętli regulacji 3 (A114)"
       },
       "alarm_aux4_prb": {
-        "name": "Alarm czujnika głównego pętli regulacji nr 4 (A122)"
+        "name": "Awaria czujnika głównego pętli regulacji 4 (A122)"
       },
       "alarm_aux4_prb_lim": {
-        "name": "Alarm czujnika pomocniczego pętli regulacji nr 4 (A123)"
+        "name": "Awaria czujnika pomocniczego pętli regulacji 4 (A123)"
       },
       "alarm_aux4_reg_din": {
-        "name": "Alarm pętli regulacji nr 4 (A115)"
+        "name": "Awaria pętli regulacji 4 (A115)"
       },
       "alarm_cooler2": {
-        "name": "Alarm agregatu chłodniczego nr 2 (A132)"
+        "name": "Awaria agregatu chłodniczego 2 (A132)"
       },
       "alarm_cooler3": {
-        "name": "Alarm agregatu chłodniczego nr 3 (A133)"
+        "name": "Awaria agregatu chłodniczego 3 (A133)"
       },
       "alarm_dampers_work_hrs": {
-        "name": "Maksymalny czas pracy przepustnic (A101)"
+        "name": "Przekroczony czas pracy przepustnic (A101)"
       },
       "alarm_emerson_pcalarm": {
-        "name": "Alarm sterownika pompy ciepła (A109)"
+        "name": "Awaria sterownika pompy ciepła (A109)"
       },
       "alarm_emerson_pcoffline": {
-        "name": "Sterownik pompy ciepła - offline (A110)"
+        "name": "Brak komunikacji ze sterownikiem pompy ciepła (A110)"
       },
       "alarm_heat_exchg_driver_alarm": {
-        "name": "Rotary heat exchanger driver alarm (A107)"
+        "name": "Awaria sterownika wymiennika obrotowego (A107)"
       },
       "alarm_heat_exchg_driver_offline": {
-        "name": "Rotary heat exchanger driver offline (A108)"
+        "name": "Brak komunikacji ze sterownikiem wymiennika obrotowego (A108)"
       },
       "alarm_heat_exchg_work_hrs": {
-        "name": "Maksymalny czas pracy odzysku energii (A102)"
+        "name": "Przekroczony czas pracy odzysku ciepła (A102)"
       },
       "alarm_humidifier": {
-        "name": "Alarm nawilżacza (A111)"
+        "name": "Awaria nawilżacza (A111)"
       },
       "alarm_humidifier_work_hrs": {
-        "name": "Maksymalny czas pracy nawilżacza (A103)"
+        "name": "Przekroczony czas pracy nawilżacza (A103)"
       },
       "alarm_inv_return3": {
-        "name": "Alarm przemiennika wywiewu nr 3 (A125)"
+        "name": "Awaria falownika wentylatora wywiewu 3 (A125)"
       },
       "alarm_inv_return4": {
-        "name": "Alarm przemiennika wywiewu nr 4 (A127)"
+        "name": "Awaria falownika wentylatora wywiewu 4 (A127)"
       },
       "alarm_inv_supply3": {
-        "name": "Alarm przemiennika nawiewu nr 3 (A124)"
+        "name": "Awaria falownika wentylatora nawiewu 3 (A124)"
       },
       "alarm_inv_supply4": {
-        "name": "Alarm przemiennika nawiewu nr 4 (A126)"
+        "name": "Awaria falownika wentylatora nawiewu 4 (A126)"
       },
       "alarm_main_temp_sens": {
-        "name": "Alarm głównego czujnika regulacji (A134)"
+        "name": "Awaria głównego czujnika regulacji (A134)"
       },
       "alarm_mix_damp_work_hrs": {
-        "name": "Maksymalny czas pracy komory mieszania (A100)"
+        "name": "Przekroczony czas pracy przepustnicy mieszającej (A100)"
       },
       "alarm_pc1_work_hrs": {
-        "name": "Maksymalny czas pracy pompy ciepła 1 (A104)"
+        "name": "Przekroczony czas pracy pompy ciepła PC1 (A104)"
       },
       "alarm_pc2_work_hrs": {
-        "name": "Maksymalny czas pracy pompy ciepła 2 (A105)"
+        "name": "Przekroczony czas pracy pompy ciepła PC2 (A105)"
       },
       "alarm_pc3_work_hrs": {
-        "name": "Maksymalny czas pracy pompy ciepła 3 (A106)"
+        "name": "Przekroczony czas pracy pompy ciepła PC3 (A106)"
       },
       "alarm_return_fan3_modbus_offline": {
-        "name": "Przemiennik wentylatora wywiewu nr 3 - offline (A129)"
+        "name": "Brak komunikacji z falownikiem wentylatora wywiewu 3 (A129)"
       },
       "alarm_return_fan4_modbus_offline": {
-        "name": "Przemiennik wentylatora wywiewu nr 4 - offline (A131)"
+        "name": "Brak komunikacji z falownikiem wentylatora wywiewu 4 (A131)"
       },
       "alarm_supply_fan3_modbus_offline": {
-        "name": "Przemiennik wentylatora nawiewu nr 3 - offline (A128)"
+        "name": "Brak komunikacji z falownikiem wentylatora nawiewu 3 (A128)"
       },
       "alarm_supply_fan4_modbus_offline": {
-        "name": "Przemiennik wentylatora nawiewu nr 4 - offline (A130)"
+        "name": "Brak komunikacji z falownikiem wentylatora nawiewu 4 (A130)"
       },
       "alarm_exh_temp_prb2": {
-        "name": "Alarm czujnika temperatury za odzyskiem nr 2 (A135)"
+        "name": "Awaria czujnika temperatury za odzyskiem ciepła 2 (A135)"
       },
       "alarm_aux5_reg_din": {
-        "name": "Alarm pętli regulacji nr 5 (A136)"
+        "name": "Awaria pętli regulacji 5 (A136)"
       },
       "alarm_aux6_reg_din": {
-        "name": "Alarm pętli regulacji nr 6 (A137)"
+        "name": "Awaria pętli regulacji 6 (A137)"
       },
       "alarm_aux5_prb": {
-        "name": "Alarm czujnika głównego pętli regulacji nr 5 (A138)"
+        "name": "Awaria czujnika głównego pętli regulacji 5 (A138)"
       },
       "alarm_aux5_prb_lim": {
-        "name": "Alarm czujnika pomocniczego pętli regulacji nr 5 (A139)"
+        "name": "Awaria czujnika pomocniczego pętli regulacji 5 (A139)"
       },
       "alarm_aux6_prb": {
-        "name": "Alarm czujnika głównego pętli regulacji nr 6 (A140)"
+        "name": "Awaria czujnika głównego pętli regulacji 6 (A140)"
       },
       "alarm_aux6_prb_lim": {
-        "name": "Alarm czujnika pomocniczego pętli regulacji nr 6 (A141)"
+        "name": "Awaria czujnika pomocniczego pętli regulacji 6 (A141)"
       },
       "alarm_sc_ui8_offline": {
-        "name": "Moduł SC-UI8AO4DO4 - offline (A142)"
+        "name": "Brak komunikacji z modułem SC-UI8AO4DO4 (A142)"
       },
       "alarm_heat_cool_work_hrs": {
-        "name": "Maksymalny czas pracy nagrzewnico-chłodnicy (A143)"
+        "name": "Przekroczony czas pracy chłodnico-nagrzewnicy (A143)"
       },
       "alarm_cooler4": {
-        "name": "Alarm agregatu chłodniczego nr 4 (A144)"
+        "name": "Awaria agregatu chłodniczego 4 (A144)"
       },
       "alarm_programmable1": {
-        "name": "Programmable alarm 1 (A145)"
+        "name": "Alarm programowalny 1 (A145)"
       },
       "alarm_programmable2": {
-        "name": "Programmable alarm 2 (A146)"
+        "name": "Alarm programowalny 2 (A146)"
       },
       "alarm_programmable3": {
-        "name": "Programmable alarm 3 (A147)"
+        "name": "Alarm programowalny 3 (A147)"
       },
       "alarm_programmable4": {
-        "name": "Programmable alarm 4 (A148)"
+        "name": "Alarm programowalny 4 (A148)"
       },
       "alarm_free_sensor1": {
-        "name": "Alarm czujnika dodatkowego nr 1 (A149)"
+        "name": "Awaria czujnika dodatkowego 1 (A149)"
       },
       "alarm_free_sensor2": {
-        "name": "Alarm czujnika dodatkowego nr 2 (A150)"
+        "name": "Awaria czujnika dodatkowego 2 (A150)"
       },
       "alarm_free_sensor3": {
-        "name": "Alarm czujnika dodatkowego nr 3 (A151)"
+        "name": "Awaria czujnika dodatkowego 3 (A151)"
       },
       "alarm_heat_pump1": {
-        "name": "Alarm pompy ciepła nr 1 (A152)"
+        "name": "Awaria pompy ciepła 1 (A152)"
       },
       "alarm_heat_pump2": {
-        "name": "Alarm pompy ciepła nr 2 (A153)"
+        "name": "Awaria pompy ciepła 2 (A153)"
       },
       "alarm_heat_pump3": {
-        "name": "Alarm pompy ciepła nr 3 (A154)"
+        "name": "Awaria pompy ciepła 3 (A154)"
       },
       "alarm_supply_filter1_press": {
-        "name": "Zabrudzenie filtra nawiewu nr 1 (A155)"
+        "name": "Zabrudzony filtr nawiewu 1 (A155)"
       },
       "alarm_supply_filter2_press": {
-        "name": "Zabrudzenie filtra nawiewu nr 2 (A156)"
+        "name": "Zabrudzony filtr nawiewu 2 (A156)"
       },
       "alarm_return_filter1_press": {
-        "name": "Zabrudzenie filtra wywiewu nr 1 (A157)"
+        "name": "Zabrudzony filtr wywiewu 1 (A157)"
       },
       "alarm_return_filter2_press": {
-        "name": "Zabrudzenie filtra wywiewu nr 2 (A158)"
+        "name": "Zabrudzony filtr wywiewu 2 (A158)"
       },
       "alarm_heater_pump_dry_run": {
         "name": "Suchobieg pompy nagrzewnicy (A159)"
@@ -2097,613 +2180,613 @@
         "name": "Suchobieg pompy chłodnicy (A160)"
       },
       "alarm_high_supply_temp": {
-        "name": "Przegrzanie nawiewu (A161)"
+        "name": "Zbyt wysoka temperatura nawiewu (A161)"
       },
       "alarm_supply_fan_inverter1_6404": {
-        "name": "Wentylator nawiewu 1 - przetężenie prądowe (A162)"
+        "name": "Przetężenie wentylatora nawiewu 1 (A162)"
       },
       "alarm_supply_fan_inverter1_6405": {
-        "name": "Wentylator nawiewu 1 - przekroczenie napięcia DC (A163)"
+        "name": "Przepięcie DC wentylatora nawiewu 1 (A163)"
       },
       "alarm_supply_fan_inverter1_6406": {
-        "name": "Wentylator nawiewu 1 - złe parametry napięcia zasilającego (A164)"
+        "name": "Nieprawidłowe napięcie zasilania wentylatora nawiewu 1 (A164)"
       },
       "alarm_supply_fan_inverter1_6407": {
-        "name": "Wentylator nawiewu 1 - przeciążenie przemiennika (A165)"
+        "name": "Przegrzanie falownika wentylatora nawiewu 1 (A165)"
       },
       "alarm_supply_fan_inverter1_6408": {
-        "name": "Wentylator nawiewu 1 - zbyt niskie napięcie (A166)"
+        "name": "Podnapięcie wentylatora nawiewu 1 (A166)"
       },
       "alarm_supply_fan_inverter1_6409": {
-        "name": "Wentylator nawiewu 1 - przegrzanie (A167)"
+        "name": "Przeciążenie falownika wentylatora nawiewu 1 (A167)"
       },
       "alarm_supply_fan_inverter1_640a": {
-        "name": "Wentylator nawiewu 1 - przeciążenie silnika (A168)"
+        "name": "Przegrzanie silnika wentylatora nawiewu 1 (A168)"
       },
       "alarm_supply_fan_inverter1_640d": {
-        "name": "Wentylator nawiewu 1 - zewnętrzny błąd - ESTOP (A169)"
+        "name": "Brak fazy wyjściowej lub obciążenia wentylatora nawiewu 1 (A169)"
       },
       "alarm_supply_fan_inverter1_6412": {
-        "name": "Wentylator nawiewu 1 - programowe przekroczenie prądu obciążenia (A170)"
+        "name": "Niedociążenie falownika wentylatora nawiewu 1 (A170)"
       },
       "alarm_supply_fan_inverter1_6413": {
-        "name": "Wentylator nawiewu 1 - brak fazy wyjściowej lub brak obciążenia (A171)"
+        "name": "Przegrzanie wentylatora nawiewu 1 (A171)"
       },
       "alarm_supply_fan_inverter1_6415": {
-        "name": "Wentylator nawiewu 1 - bieg jałowy (A172)"
+        "name": "Bieg jałowy wentylatora nawiewu 1 (A172)"
       },
       "alarm_supply_fan_inverter1_6416": {
-        "name": "Wentylator nawiewu 1 - zbyt małe obciążenie przemiennika (A173)"
+        "name": "Przekroczony limit prądu obciążenia wentylatora nawiewu 1 (A173)"
       },
       "alarm_supply_fan_inverter1_641c": {
-        "name": "Wentylator nawiewu 1 - błąd uziemienia (A174)"
+        "name": "Doziemienie wentylatora nawiewu 1 (A174)"
       },
       "alarm_supply_fan_inverter1_6425": {
-        "name": "Wentylator nawiewu 1 - błąd przegrzania silnika (A175)"
+        "name": "Błąd przetężenia wentylatora nawiewu 1 (A175)"
       },
       "alarm_supply_fan_inverter1_6445": {
-        "name": "Wentylator nawiewu 1 - przetężenie prądowe (A176)"
+        "name": "Przetężenie silnika wentylatora nawiewu 1 (A176)"
       },
       "alarm_supply_fan_inverter2_6404": {
-        "name": "Wentylator nawiewu 2 - przetężenie prądowe (A177)"
+        "name": "Przetężenie wentylatora nawiewu 2 (A177)"
       },
       "alarm_supply_fan_inverter2_6405": {
-        "name": "Wentylator nawiewu 2 - przekroczenie napięcia DC (A178)"
+        "name": "Przepięcie DC wentylatora nawiewu 2 (A178)"
       },
       "alarm_supply_fan_inverter2_6406": {
-        "name": "Wentylator nawiewu 2 - złe parametry napięcia zasilającego (A179)"
+        "name": "Nieprawidłowe napięcie zasilania wentylatora nawiewu 2 (A179)"
       },
       "alarm_supply_fan_inverter2_6407": {
-        "name": "Wentylator nawiewu 2 - przeciążenie przemiennika (A180)"
+        "name": "Przegrzanie falownika wentylatora nawiewu 2 (A180)"
       },
       "alarm_supply_fan_inverter2_6408": {
-        "name": "Wentylator nawiewu 2 - zbyt niskie napięcie (A181)"
+        "name": "Podnapięcie wentylatora nawiewu 2 (A181)"
       },
       "alarm_supply_fan_inverter2_6409": {
-        "name": "Wentylator nawiewu 2 - przegrzanie (A182)"
+        "name": "Przeciążenie falownika wentylatora nawiewu 2 (A182)"
       },
       "alarm_supply_fan_inverter2_640a": {
-        "name": "Wentylator nawiewu 2 - przeciążenie silnika (A183)"
+        "name": "Przegrzanie silnika wentylatora nawiewu 2 (A183)"
       },
       "alarm_supply_fan_inverter2_640d": {
-        "name": "Wentylator nawiewu 2 - zewnętrzny błąd - ESTOP (A184)"
+        "name": "Brak fazy wyjściowej lub obciążenia wentylatora nawiewu 2 (A184)"
       },
       "alarm_supply_fan_inverter2_6412": {
-        "name": "Wentylator nawiewu 2 - programowe przekroczenie prądu obciążenia (A185)"
+        "name": "Niedociążenie falownika wentylatora nawiewu 2 (A185)"
       },
       "alarm_supply_fan_inverter2_6413": {
-        "name": "Wentylator nawiewu 2 - brak fazy wyjściowej lub brak obciążenia (A186)"
+        "name": "Przegrzanie wentylatora nawiewu 2 (A186)"
       },
       "alarm_supply_fan_inverter2_6415": {
-        "name": "Wentylator nawiewu 2 - bieg jałowy (A187)"
+        "name": "Bieg jałowy wentylatora nawiewu 2 (A187)"
       },
       "alarm_supply_fan_inverter2_6416": {
-        "name": "Wentylator nawiewu 2 - zbyt małe obciążenie przemiennika (A188)"
+        "name": "Przekroczony limit prądu obciążenia wentylatora nawiewu 2 (A188)"
       },
       "alarm_supply_fan_inverter2_641c": {
-        "name": "Wentylator nawiewu 2 - błąd uziemienia (A189)"
+        "name": "Doziemienie wentylatora nawiewu 2 (A189)"
       },
       "alarm_supply_fan_inverter2_6425": {
-        "name": "Wentylator nawiewu 2 - błąd przegrzania silnika (A190)"
+        "name": "Błąd przetężenia wentylatora nawiewu 2 (A190)"
       },
       "alarm_supply_fan_inverter2_6445": {
-        "name": "Wentylator nawiewu 2 - przetężenie prądowe (A191)"
+        "name": "Przetężenie silnika wentylatora nawiewu 2 (A191)"
       },
       "alarm_supply_fan_inverter3_6404": {
-        "name": "Wentylator nawiewu 3 - przetężenie prądowe (A192)"
+        "name": "Przetężenie wentylatora nawiewu 3 (A192)"
       },
       "alarm_supply_fan_inverter3_6405": {
-        "name": "Wentylator nawiewu 3 - przekroczenie napięcia DC (A193)"
+        "name": "Przepięcie DC wentylatora nawiewu 3 (A193)"
       },
       "alarm_supply_fan_inverter3_6406": {
-        "name": "Wentylator nawiewu 3 - złe parametry napięcia zasilającego (A194)"
+        "name": "Nieprawidłowe napięcie zasilania wentylatora nawiewu 3 (A194)"
       },
       "alarm_supply_fan_inverter3_6407": {
-        "name": "Wentylator nawiewu 3 - przeciążenie przemiennika (A195)"
+        "name": "Przegrzanie falownika wentylatora nawiewu 3 (A195)"
       },
       "alarm_supply_fan_inverter3_6408": {
-        "name": "Wentylator nawiewu 3 - zbyt niskie napięcie (A196)"
+        "name": "Podnapięcie wentylatora nawiewu 3 (A196)"
       },
       "alarm_supply_fan_inverter3_6409": {
-        "name": "Wentylator nawiewu 3 - przegrzanie (A197)"
+        "name": "Przeciążenie falownika wentylatora nawiewu 3 (A197)"
       },
       "alarm_supply_fan_inverter3_640a": {
-        "name": "Wentylator nawiewu 3 - przeciążenie silnika (A198)"
+        "name": "Przegrzanie silnika wentylatora nawiewu 3 (A198)"
       },
       "alarm_supply_fan_inverter3_640d": {
-        "name": "Wentylator nawiewu 3 - zewnętrzny błąd - ESTOP (A199)"
+        "name": "Brak fazy wyjściowej lub obciążenia wentylatora nawiewu 3 (A199)"
       },
       "alarm_supply_fan_inverter3_6412": {
-        "name": "Wentylator nawiewu 3 - programowe przekroczenie prądu obciążenia (A200)"
+        "name": "Niedociążenie falownika wentylatora nawiewu 3 (A200)"
       },
       "alarm_supply_fan_inverter3_6413": {
-        "name": "Wentylator nawiewu 3 - brak fazy wyjściowej lub brak obciążenia (A201)"
+        "name": "Przegrzanie wentylatora nawiewu 3 (A201)"
       },
       "alarm_supply_fan_inverter3_6415": {
-        "name": "Wentylator nawiewu 3 - bieg jałowy (A202)"
+        "name": "Bieg jałowy wentylatora nawiewu 3 (A202)"
       },
       "alarm_supply_fan_inverter3_6416": {
-        "name": "Wentylator nawiewu 3 - zbyt małe obciążenie przemiennika (A203)"
+        "name": "Przekroczony limit prądu obciążenia wentylatora nawiewu 3 (A203)"
       },
       "alarm_supply_fan_inverter3_641c": {
-        "name": "Wentylator nawiewu 3 - błąd uziemienia (A204)"
+        "name": "Doziemienie wentylatora nawiewu 3 (A204)"
       },
       "alarm_supply_fan_inverter3_6425": {
-        "name": "Wentylator nawiewu 3 - błąd przegrzania silnika (A205)"
+        "name": "Błąd przetężenia wentylatora nawiewu 3 (A205)"
       },
       "alarm_supply_fan_inverter3_6445": {
-        "name": "Wentylator nawiewu 3 - przetężenie prądowe (A206)"
+        "name": "Przetężenie silnika wentylatora nawiewu 3 (A206)"
       },
       "alarm_supply_fan_inverter4_6404": {
-        "name": "Wentylator nawiewu 4 - przetężenie prądowe (A207)"
+        "name": "Przetężenie wentylatora nawiewu 4 (A207)"
       },
       "alarm_supply_fan_inverter4_6405": {
-        "name": "Wentylator nawiewu 4 - przekroczenie napięcia DC (A208)"
+        "name": "Przepięcie DC wentylatora nawiewu 4 (A208)"
       },
       "alarm_supply_fan_inverter4_6406": {
-        "name": "Wentylator nawiewu 4 - złe parametry napięcia zasilającego (A209)"
+        "name": "Nieprawidłowe napięcie zasilania wentylatora nawiewu 4 (A209)"
       },
       "alarm_supply_fan_inverter4_6407": {
-        "name": "Wentylator nawiewu 4 - przeciążenie przemiennika (A210)"
+        "name": "Przegrzanie falownika wentylatora nawiewu 4 (A210)"
       },
       "alarm_supply_fan_inverter4_6408": {
-        "name": "Wentylator nawiewu 4 - zbyt niskie napięcie (A211)"
+        "name": "Podnapięcie wentylatora nawiewu 4 (A211)"
       },
       "alarm_supply_fan_inverter4_6409": {
-        "name": "Wentylator nawiewu 4 - przegrzanie (A212)"
+        "name": "Przeciążenie falownika wentylatora nawiewu 4 (A212)"
       },
       "alarm_supply_fan_inverter4_640a": {
-        "name": "Wentylator nawiewu 4 - przeciążenie silnika (A213)"
+        "name": "Przegrzanie silnika wentylatora nawiewu 4 (A213)"
       },
       "alarm_supply_fan_inverter4_640d": {
-        "name": "Wentylator nawiewu 4 - zewnętrzny błąd - ESTOP (A214)"
+        "name": "Brak fazy wyjściowej lub obciążenia wentylatora nawiewu 4 (A214)"
       },
       "alarm_supply_fan_inverter4_6412": {
-        "name": "Wentylator nawiewu 4 - programowe przekroczenie prądu obciążenia (A215)"
+        "name": "Niedociążenie falownika wentylatora nawiewu 4 (A215)"
       },
       "alarm_supply_fan_inverter4_6413": {
-        "name": "Wentylator nawiewu 4 - brak fazy wyjściowej lub brak obciążenia (A216)"
+        "name": "Przegrzanie wentylatora nawiewu 4 (A216)"
       },
       "alarm_supply_fan_inverter4_6415": {
-        "name": "Wentylator nawiewu 4 - bieg jałowy (A217)"
+        "name": "Bieg jałowy wentylatora nawiewu 4 (A217)"
       },
       "alarm_supply_fan_inverter4_6416": {
-        "name": "Wentylator nawiewu 4 - zbyt małe obciążenie przemiennika (A218)"
+        "name": "Przekroczony limit prądu obciążenia wentylatora nawiewu 4 (A218)"
       },
       "alarm_supply_fan_inverter4_641c": {
-        "name": "Wentylator nawiewu 4 - błąd uziemienia (A219)"
+        "name": "Doziemienie wentylatora nawiewu 4 (A219)"
       },
       "alarm_supply_fan_inverter4_6425": {
-        "name": "Wentylator nawiewu 4 - błąd przegrzania silnika (A220)"
+        "name": "Błąd przetężenia wentylatora nawiewu 4 (A220)"
       },
       "alarm_supply_fan_inverter4_6445": {
-        "name": "Wentylator nawiewu 4 - przetężenie prądowe (A221)"
+        "name": "Przetężenie silnika wentylatora nawiewu 4 (A221)"
       },
       "alarm_return_fan_inverter1_6404": {
-        "name": "Wentylator wywiewu 1 - przetężenie prądowe (A222)"
+        "name": "Przetężenie wentylatora wywiewu 1 (A222)"
       },
       "alarm_return_fan_inverter1_6405": {
-        "name": "Wentylator wywiewu 1 - przekroczenie napięcia DC (A223)"
+        "name": "Przepięcie DC wentylatora wywiewu 1 (A223)"
       },
       "alarm_return_fan_inverter1_6406": {
-        "name": "Wentylator wywiewu 1 - złe parametry napięcia zasilającego (A224)"
+        "name": "Nieprawidłowe napięcie zasilania wentylatora wywiewu 1 (A224)"
       },
       "alarm_return_fan_inverter1_6407": {
-        "name": "Wentylator wywiewu 1 - przeciążenie przemiennika (A225)"
+        "name": "Przegrzanie falownika wentylatora wywiewu 1 (A225)"
       },
       "alarm_return_fan_inverter1_6408": {
-        "name": "Wentylator wywiewu 1 - zbyt niskie napięcie (A226)"
+        "name": "Podnapięcie wentylatora wywiewu 1 (A226)"
       },
       "alarm_return_fan_inverter1_6409": {
-        "name": "Wentylator wywiewu 1 - przegrzanie (A227)"
+        "name": "Przeciążenie falownika wentylatora wywiewu 1 (A227)"
       },
       "alarm_return_fan_inverter1_640a": {
-        "name": "Wentylator wywiewu 1 - przeciążenie silnika (A228)"
+        "name": "Przegrzanie silnika wentylatora wywiewu 1 (A228)"
       },
       "alarm_return_fan_inverter1_640d": {
-        "name": "Wentylator wywiewu 1 - zewnętrzny błąd - ESTOP (A229)"
+        "name": "Brak fazy wyjściowej lub obciążenia wentylatora wywiewu 1 (A229)"
       },
       "alarm_return_fan_inverter1_6412": {
-        "name": "Wentylator wywiewu 1 - programowe przekroczenie prądu obciążenia (A230)"
+        "name": "Niedociążenie falownika wentylatora wywiewu 1 (A230)"
       },
       "alarm_return_fan_inverter1_6413": {
-        "name": "Wentylator wywiewu 1 - brak fazy wyjściowej lub brak obciążenia (A231)"
+        "name": "Przegrzanie wentylatora wywiewu 1 (A231)"
       },
       "alarm_return_fan_inverter1_6415": {
-        "name": "Wentylator wywiewu 1 - bieg jałowy (A232)"
+        "name": "Bieg jałowy wentylatora wywiewu 1 (A232)"
       },
       "alarm_return_fan_inverter1_6416": {
-        "name": "Wentylator wywiewu 1 - zbyt małe obciążenie przemiennika (A233)"
+        "name": "Przekroczony limit prądu obciążenia wentylatora wywiewu 1 (A233)"
       },
       "alarm_return_fan_inverter1_641c": {
-        "name": "Wentylator wywiewu 1 - błąd uziemienia (A234)"
+        "name": "Doziemienie wentylatora wywiewu 1 (A234)"
       },
       "alarm_return_fan_inverter1_6425": {
-        "name": "Wentylator wywiewu 1 - błąd przegrzania silnika (A235)"
+        "name": "Błąd przetężenia wentylatora wywiewu 1 (A235)"
       },
       "alarm_return_fan_inverter1_6445": {
-        "name": "Wentylator wywiewu 1 - przetężenie prądowe (A236)"
+        "name": "Przetężenie silnika wentylatora wywiewu 1 (A236)"
       },
       "alarm_return_fan_inverter2_6404": {
-        "name": "Wentylator wywiewu 2 - przetężenie prądowe (A237)"
+        "name": "Przetężenie wentylatora wywiewu 2 (A237)"
       },
       "alarm_return_fan_inverter2_6405": {
-        "name": "Wentylator wywiewu 2 - przekroczenie napięcia DC (A238)"
+        "name": "Przepięcie DC wentylatora wywiewu 2 (A238)"
       },
       "alarm_return_fan_inverter2_6406": {
-        "name": "Wentylator wywiewu 2 - złe parametry napięcia zasilającego (A239)"
+        "name": "Nieprawidłowe napięcie zasilania wentylatora wywiewu 2 (A239)"
       },
       "alarm_return_fan_inverter2_6407": {
-        "name": "Wentylator wywiewu 2 - przeciążenie przemiennika (A240)"
+        "name": "Przegrzanie falownika wentylatora wywiewu 2 (A240)"
       },
       "alarm_return_fan_inverter2_6408": {
-        "name": "Wentylator wywiewu 2 - zbyt niskie napięcie (A241)"
+        "name": "Podnapięcie wentylatora wywiewu 2 (A241)"
       },
       "alarm_return_fan_inverter2_6409": {
-        "name": "Wentylator wywiewu 2 - przegrzanie (A242)"
+        "name": "Przeciążenie falownika wentylatora wywiewu 2 (A242)"
       },
       "alarm_return_fan_inverter2_640a": {
-        "name": "Wentylator wywiewu 2 - przeciążenie silnika (A243)"
+        "name": "Przegrzanie silnika wentylatora wywiewu 2 (A243)"
       },
       "alarm_return_fan_inverter2_640d": {
-        "name": "Wentylator wywiewu 2 - zewnętrzny błąd - ESTOP (A244)"
+        "name": "Brak fazy wyjściowej lub obciążenia wentylatora wywiewu 2 (A244)"
       },
       "alarm_return_fan_inverter2_6412": {
-        "name": "Wentylator wywiewu 2 - programowe przekroczenie prądu obciążenia (A245)"
+        "name": "Niedociążenie falownika wentylatora wywiewu 2 (A245)"
       },
       "alarm_return_fan_inverter2_6413": {
-        "name": "Wentylator wywiewu 2 - brak fazy wyjściowej lub brak obciążenia (A246)"
+        "name": "Przegrzanie wentylatora wywiewu 2 (A246)"
       },
       "alarm_return_fan_inverter2_6415": {
-        "name": "Wentylator wywiewu 2 - bieg jałowy (A247)"
+        "name": "Bieg jałowy wentylatora wywiewu 2 (A247)"
       },
       "alarm_return_fan_inverter2_6416": {
-        "name": "Wentylator wywiewu 2 - zbyt małe obciążenie przemiennika (A248)"
+        "name": "Przekroczony limit prądu obciążenia wentylatora wywiewu 2 (A248)"
       },
       "alarm_return_fan_inverter2_641c": {
-        "name": "Wentylator wywiewu 2 - błąd uziemienia (A249)"
+        "name": "Doziemienie wentylatora wywiewu 2 (A249)"
       },
       "alarm_return_fan_inverter2_6425": {
-        "name": "Wentylator wywiewu 2 - błąd przegrzania silnika (A250)"
+        "name": "Błąd przetężenia wentylatora wywiewu 2 (A250)"
       },
       "alarm_return_fan_inverter2_6445": {
-        "name": "Wentylator wywiewu 2 - przetężenie prądowe (A251)"
+        "name": "Przetężenie silnika wentylatora wywiewu 2 (A251)"
       },
       "alarm_return_fan_inverter3_6404": {
-        "name": "Wentylator wywiewu 3 - przetężenie prądowe (A252)"
+        "name": "Przetężenie wentylatora wywiewu 3 (A252)"
       },
       "alarm_return_fan_inverter3_6405": {
-        "name": "Wentylator wywiewu 3 - przekroczenie napięcia DC (A253)"
+        "name": "Przepięcie DC wentylatora wywiewu 3 (A253)"
       },
       "alarm_return_fan_inverter3_6406": {
-        "name": "Wentylator wywiewu 3 - złe parametry napięcia zasilającego (A254)"
+        "name": "Nieprawidłowe napięcie zasilania wentylatora wywiewu 3 (A254)"
       },
       "alarm_return_fan_inverter3_6407": {
-        "name": "Wentylator wywiewu 3 - przeciążenie przemiennika (A255)"
+        "name": "Przegrzanie falownika wentylatora wywiewu 3 (A255)"
       },
       "alarm_return_fan_inverter3_6408": {
-        "name": "Wentylator wywiewu 3 - zbyt niskie napięcie (A256)"
+        "name": "Podnapięcie wentylatora wywiewu 3 (A256)"
       },
       "alarm_return_fan_inverter3_6409": {
-        "name": "Wentylator wywiewu 3 - przegrzanie (A257)"
+        "name": "Przeciążenie falownika wentylatora wywiewu 3 (A257)"
       },
       "alarm_return_fan_inverter3_640a": {
-        "name": "Wentylator wywiewu 3 - przeciążenie silnika (A258)"
+        "name": "Przegrzanie silnika wentylatora wywiewu 3 (A258)"
       },
       "alarm_return_fan_inverter3_640d": {
-        "name": "Wentylator wywiewu 3 - zewnętrzny błąd - ESTOP (A259)"
+        "name": "Brak fazy wyjściowej lub obciążenia wentylatora wywiewu 3 (A259)"
       },
       "alarm_return_fan_inverter3_6412": {
-        "name": "Wentylator wywiewu 3 - programowe przekroczenie prądu obciążenia (A260)"
+        "name": "Niedociążenie falownika wentylatora wywiewu 3 (A260)"
       },
       "alarm_return_fan_inverter3_6413": {
-        "name": "Wentylator wywiewu 3 - brak fazy wyjściowej lub brak obciążenia (A261)"
+        "name": "Przegrzanie wentylatora wywiewu 3 (A261)"
       },
       "alarm_return_fan_inverter3_6415": {
-        "name": "Wentylator wywiewu 3 - bieg jałowy (A262)"
+        "name": "Bieg jałowy wentylatora wywiewu 3 (A262)"
       },
       "alarm_return_fan_inverter3_6416": {
-        "name": "Wentylator wywiewu 3 - zbyt małe obciążenie przemiennika (A263)"
+        "name": "Przekroczony limit prądu obciążenia wentylatora wywiewu 3 (A263)"
       },
       "alarm_return_fan_inverter3_641c": {
-        "name": "Wentylator wywiewu 3 - błąd uziemienia (A264)"
+        "name": "Doziemienie wentylatora wywiewu 3 (A264)"
       },
       "alarm_return_fan_inverter3_6425": {
-        "name": "Wentylator wywiewu 3 - błąd przegrzania silnika (A265)"
+        "name": "Błąd przetężenia wentylatora wywiewu 3 (A265)"
       },
       "alarm_return_fan_inverter3_6445": {
-        "name": "Wentylator wywiewu 3 - przetężenie prądowe (A266)"
+        "name": "Przetężenie silnika wentylatora wywiewu 3 (A266)"
       },
       "alarm_return_fan_inverter4_6404": {
-        "name": "Wentylator wywiewu 4 - przetężenie prądowe (A267)"
+        "name": "Przetężenie wentylatora wywiewu 4 (A267)"
       },
       "alarm_return_fan_inverter4_6405": {
-        "name": "Wentylator wywiewu 4 - przekroczenie napięcia DC (A268)"
+        "name": "Przepięcie DC wentylatora wywiewu 4 (A268)"
       },
       "alarm_return_fan_inverter4_6406": {
-        "name": "Wentylator wywiewu 4 - złe parametry napięcia zasilającego (A269)"
+        "name": "Nieprawidłowe napięcie zasilania wentylatora wywiewu 4 (A269)"
       },
       "alarm_return_fan_inverter4_6407": {
-        "name": "Wentylator wywiewu 4 - przeciążenie przemiennika (A270)"
+        "name": "Przegrzanie falownika wentylatora wywiewu 4 (A270)"
       },
       "alarm_return_fan_inverter4_6408": {
-        "name": "Wentylator wywiewu 4 - zbyt niskie napięcie (A271)"
+        "name": "Podnapięcie wentylatora wywiewu 4 (A271)"
       },
       "alarm_return_fan_inverter4_6409": {
-        "name": "Wentylator wywiewu 4 - przegrzanie (A272)"
+        "name": "Przeciążenie falownika wentylatora wywiewu 4 (A272)"
       },
       "alarm_return_fan_inverter4_640a": {
-        "name": "Wentylator wywiewu 4 - przeciążenie silnika (A273)"
+        "name": "Przegrzanie silnika wentylatora wywiewu 4 (A273)"
       },
       "alarm_return_fan_inverter4_640d": {
-        "name": "Wentylator wywiewu 4 - zewnętrzny błąd - ESTOP (A274)"
+        "name": "Brak fazy wyjściowej lub obciążenia wentylatora wywiewu 4 (A274)"
       },
       "alarm_return_fan_inverter4_6412": {
-        "name": "Wentylator wywiewu 4 - programowe przekroczenie prądu obciążenia (A275)"
+        "name": "Niedociążenie falownika wentylatora wywiewu 4 (A275)"
       },
       "alarm_return_fan_inverter4_6413": {
-        "name": "Wentylator wywiewu 4 - brak fazy wyjściowej lub brak obciążenia (A276)"
+        "name": "Przegrzanie wentylatora wywiewu 4 (A276)"
       },
       "alarm_return_fan_inverter4_6415": {
-        "name": "Wentylator wywiewu 4 - bieg jałowy (A277)"
+        "name": "Bieg jałowy wentylatora wywiewu 4 (A277)"
       },
       "alarm_return_fan_inverter4_6416": {
-        "name": "Wentylator wywiewu 4 - zbyt małe obciążenie przemiennika (A278)"
+        "name": "Przekroczony limit prądu obciążenia wentylatora wywiewu 4 (A278)"
       },
       "alarm_return_fan_inverter4_641c": {
-        "name": "Wentylator wywiewu 4 - błąd uziemienia (A279)"
+        "name": "Doziemienie wentylatora wywiewu 4 (A279)"
       },
       "alarm_return_fan_inverter4_6425": {
-        "name": "Wentylator wywiewu 4 - błąd przegrzania silnika (A280)"
+        "name": "Błąd przetężenia wentylatora wywiewu 4 (A280)"
       },
       "alarm_return_fan_inverter4_6445": {
-        "name": "Wentylator wywiewu 4 - przetężenie prądowe (A281)"
+        "name": "Przetężenie silnika wentylatora wywiewu 4 (A281)"
       },
       "alarm_heat_exchanger_protect": {
-        "name": "Ochrona odzysku energii aktywna (A282)"
+        "name": "Aktywna ochrona odzysku ciepła (A282)"
       },
       "alarm_uv_lamp_work_hrs": {
-        "name": "Maksymalny czas pracy lampy UV (A283)"
+        "name": "Przekroczony czas pracy lampy UV (A283)"
       },
       "alarm_uv_lamp_fault": {
-        "name": "UV lamp awaria (A284)"
+        "name": "Awaria lampy UV (A284)"
       },
       "en_hum_reg_msk": {
-        "name": "Regulacja wilgotności aktywna"
+        "name": "Regulacja wilgotności włączona"
       },
       "en_mix_damp": {
-        "name": "En mix damp"
+        "name": "Przepustnica mieszająca włączona"
       },
       "en_heat_exchg": {
-        "name": "En heat exchg"
+        "name": "Odzysk ciepła włączony"
       },
       "en_cooler1": {
-        "name": "Chłodnica nr 1 aktywna"
+        "name": "Chłodnica 1 włączona"
       },
       "en_cooler2": {
-        "name": "Chłodnica nr 2 aktywna"
+        "name": "Chłodnica 2 włączona"
       },
       "en_cooler3": {
-        "name": "Chłodnica nr 3 aktywna"
+        "name": "Chłodnica 3 włączona"
       },
       "en_heater1": {
-        "name": "En heater1"
+        "name": "Nagrzewnica 1 włączona"
       },
       "en_heater2": {
-        "name": "En heater2"
+        "name": "Nagrzewnica 2 włączona"
       },
       "en_heater3": {
-        "name": "En heater3"
+        "name": "Nagrzewnica 3 włączona"
       },
       "en_heat_exchg_1016": {
-        "name": "En heat exchg"
+        "name": "Odzysk ciepła włączony (cewka 1016)"
       },
       "en_humidification": {
-        "name": "Nawilżacz aktywny"
+        "name": "Nawilżacz włączony"
       },
       "en_mix_damp_1018": {
-        "name": "En mix damp"
+        "name": "Przepustnica mieszająca włączona (cewka 1018)"
       },
       "en_pc1": {
-        "name": "Pompa ciepła nr 1 aktywna"
+        "name": "Pompa ciepła 1 włączona"
       },
       "en_pc1_1020": {
-        "name": "Pompa ciepła nr 1 aktywna"
+        "name": "Pompa ciepła 1 włączona (cewka 1020)"
       },
       "en_pc1_1021": {
-        "name": "Pompa ciepła nr 1 aktywna"
+        "name": "Pompa ciepła 1 włączona (cewka 1021)"
       },
       "en_pc2": {
-        "name": "Pompa ciepła nr 2 aktywna"
+        "name": "Pompa ciepła 2 włączona"
       },
       "en_pc2_1023": {
-        "name": "Pompa ciepła nr 2 aktywna"
+        "name": "Pompa ciepła 2 włączona (cewka 1023)"
       },
       "en_pc2_1024": {
-        "name": "Pompa ciepła nr 2 aktywna"
+        "name": "Pompa ciepła 2 włączona (cewka 1024)"
       },
       "en_return_fan": {
-        "name": "Wentylator wywiewu aktywny"
+        "name": "Wentylator wywiewu włączony"
       },
       "en_supply_fan": {
-        "name": "Wentylator nawiewu aktywny"
+        "name": "Wentylator nawiewu włączony"
       },
       "msk_cool_img": {
-        "name": "Sygnalizacja pracy chłodnic"
+        "name": "Chłodnice pracują"
       },
       "msk_heat_img": {
-        "name": "Msk heat img"
+        "name": "Nagrzewnice pracują"
       },
       "msk_hum_img": {
-        "name": "Sygnalizacja pracy nawilżacza"
+        "name": "Nawilżacz pracuje"
       },
       "msk_dehum_img": {
-        "name": "Msk dehum img"
+        "name": "Osuszanie pracuje"
       },
       "msk_heat_exchg_img": {
-        "name": "Sygnalizacja pracy odzysku energii"
+        "name": "Odzysk ciepła pracuje"
       },
       "msk_hum_ok": {
-        "name": "Sygnalizacja braku wysterowania regulatora wilgotności"
+        "name": "Brak wysterowania regulatora wilgotności"
       },
       "msk_temp_ok": {
-        "name": "Sygnalizacja braku wysterowania regulatora temperatury"
+        "name": "Brak wysterowania regulatora temperatury"
       },
       "msk_fan_ok": {
-        "name": "Sygnalizacja braku wysterowania wentylatorów"
+        "name": "Brak wysterowania wentylatorów"
       },
       "msk_heat_exchg_ok": {
-        "name": "Sygnalizacja braku wysterowania odzysku energii"
+        "name": "Brak wysterowania odzysku ciepła"
       },
       "msk_mix_damp_ok": {
-        "name": "Msk mix damp OK"
+        "name": "Brak wysterowania przepustnicy mieszającej"
       },
       "do_alarm_dout_val": {
-        "name": "Sygnalizacja alarmu krytycznego (zatrzymania centrali)"
+        "name": "Alarm krytyczny zatrzymujący centralę"
       },
       "en_heater4": {
-        "name": "En heater4"
+        "name": "Nagrzewnica 4 włączona"
       },
       "en_cooler4": {
-        "name": "Chłodnica nr 4 aktywna"
+        "name": "Chłodnica 4 włączona"
       },
       "en_pc3": {
-        "name": "Pompa ciepła nr 3 aktywna"
+        "name": "Pompa ciepła 3 włączona"
       },
       "en_pc3_1045": {
-        "name": "Pompa ciepła nr 3 aktywna"
+        "name": "Pompa ciepła 3 włączona (cewka 1045)"
       },
       "do_heater1_do1_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 1"
+        "name": "Wyjście cyfrowe 1 nagrzewnicy 1"
       },
       "do_heater1_do2_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 1"
+        "name": "Wyjście cyfrowe 2 nagrzewnicy 1"
       },
       "do_heater1_do3_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 1"
+        "name": "Wyjście cyfrowe 3 nagrzewnicy 1"
       },
       "do_heater1_do4_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 1"
+        "name": "Wyjście cyfrowe 4 nagrzewnicy 1"
       },
       "do_heater2_do1_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 2"
+        "name": "Wyjście cyfrowe 1 nagrzewnicy 2"
       },
       "do_heater2_do2_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 2"
+        "name": "Wyjście cyfrowe 2 nagrzewnicy 2"
       },
       "do_heater2_do3_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 2"
+        "name": "Wyjście cyfrowe 3 nagrzewnicy 2"
       },
       "do_heater2_do4_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 2"
+        "name": "Wyjście cyfrowe 4 nagrzewnicy 2"
       },
       "do_heater3_do1_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 3"
+        "name": "Wyjście cyfrowe 1 nagrzewnicy 3"
       },
       "do_heater3_do2_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 3"
+        "name": "Wyjście cyfrowe 2 nagrzewnicy 3"
       },
       "do_heater3_do3_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 3"
+        "name": "Wyjście cyfrowe 3 nagrzewnicy 3"
       },
       "do_heater3_do4_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 3"
+        "name": "Wyjście cyfrowe 4 nagrzewnicy 3"
       },
       "do_heater4_do1_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 4"
+        "name": "Wyjście cyfrowe 1 nagrzewnicy 4"
       },
       "do_heater4_do2_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 4"
+        "name": "Wyjście cyfrowe 2 nagrzewnicy 4"
       },
       "do_heater4_do3_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 4"
+        "name": "Wyjście cyfrowe 3 nagrzewnicy 4"
       },
       "do_heater4_do4_val": {
-        "name": "Wyjście sterujące nagrzewnicy nr 4"
+        "name": "Wyjście cyfrowe 4 nagrzewnicy 4"
       },
       "do_cooler1_do1_val": {
-        "name": "Wyjście sterujące chłodnicy nr 1"
+        "name": "Wyjście cyfrowe 1 chłodnicy 1"
       },
       "do_cooler1_do2_val": {
-        "name": "Wyjście sterujące chłodnicy nr 1"
+        "name": "Wyjście cyfrowe 2 chłodnicy 1"
       },
       "do_cooler1_do3_val": {
-        "name": "Wyjście sterujące chłodnicy nr 1"
+        "name": "Wyjście cyfrowe 3 chłodnicy 1"
       },
       "do_cooler2_do1_val": {
-        "name": "Wyjście sterujące chłodnicy nr 2"
+        "name": "Wyjście cyfrowe 1 chłodnicy 2"
       },
       "do_cooler2_do2_val": {
-        "name": "Wyjście sterujące chłodnicy nr 2"
+        "name": "Wyjście cyfrowe 2 chłodnicy 2"
       },
       "do_cooler2_do3_val": {
-        "name": "Wyjście sterujące chłodnicy nr 2"
+        "name": "Wyjście cyfrowe 3 chłodnicy 2"
       },
       "do_cooler3_do1_val": {
-        "name": "Wyjście sterujące chłodnicy nr 3"
+        "name": "Wyjście cyfrowe 1 chłodnicy 3"
       },
       "do_cooler3_do2_val": {
-        "name": "Wyjście sterujące chłodnicy nr 3"
+        "name": "Wyjście cyfrowe 2 chłodnicy 3"
       },
       "do_cooler3_do3_val": {
-        "name": "Wyjście sterujące chłodnicy nr 3"
+        "name": "Wyjście cyfrowe 3 chłodnicy 3"
       },
       "do_cooler4_do1_val": {
-        "name": "Wyjście sterujące chłodnicy nr 4"
+        "name": "Wyjście cyfrowe 1 chłodnicy 4"
       },
       "do_cooler4_do2_val": {
-        "name": "Wyjście sterujące chłodnicy nr 4"
+        "name": "Wyjście cyfrowe 2 chłodnicy 4"
       },
       "do_cooler4_do3_val": {
-        "name": "Wyjście sterujące chłodnicy nr 4"
+        "name": "Wyjście cyfrowe 3 chłodnicy 4"
       },
       "do_pc1_heat_dout_val": {
-        "name": "Pompa ciepła nr 1 - grzanie"
+        "name": "Wyjście grzania pompy ciepła 1"
       },
       "do_pc1_cool_dout_val": {
-        "name": "Pompa ciepła nr 1 - chłodzenie"
+        "name": "Wyjście chłodzenia pompy ciepła 1"
       },
       "do_pc1_com_dout_val": {
-        "name": "Pompa ciepła nr 1 - start"
+        "name": "Wyjście startu pompy ciepła 1"
       },
       "do_pc2_heat_dout_val": {
-        "name": "Pompa ciepła nr 2 - grzanie"
+        "name": "Wyjście grzania pompy ciepła 2"
       },
       "do_pc2_cool_dout_val": {
-        "name": "Pompa ciepła nr 2 - chłodzenie"
+        "name": "Wyjście chłodzenia pompy ciepła 2"
       },
       "do_pc2_com_dout_val": {
-        "name": "Pompa ciepła nr 2 - start"
+        "name": "Wyjście startu pompy ciepła 2"
       },
       "do_pc3_heat_dout_val": {
-        "name": "Pompa ciepła nr 3 - grzanie"
+        "name": "Wyjście grzania pompy ciepła 3"
       },
       "do_pc3_cool_dout_val": {
-        "name": "Pompa ciepła nr 3 - chłodzenie"
+        "name": "Wyjście chłodzenia pompy ciepła 3"
       },
       "do_pc3_com_dout_val": {
-        "name": "Pompa ciepła nr 3 - start"
+        "name": "Wyjście startu pompy ciepła 3"
       },
       "do_heat_exchg_do1_val": {
-        "name": "Wyjście sterujące odzysku energii"
+        "name": "Wyjście odzysku ciepła"
       },
       "do_mix_damp_do1_val": {
-        "name": "Wyjście sterujące komory mieszania"
+        "name": "Wyjście przepustnicy mieszającej"
       },
       "do_humidifier_do1_val": {
-        "name": "Start nawilżacza"
+        "name": "Wyjście startu nawilżacza"
       },
       "do_supply_fan_do1_val": {
-        "name": "Start wentylatorów nawiewu"
+        "name": "Wyjście startu wentylatorów nawiewu"
       },
       "do_return_fan_do1_val": {
-        "name": "Start wentylatorów wywiewu"
+        "name": "Wyjście startu wentylatorów wywiewu"
       },
       "do_on_off_damp_do1_val": {
-        "name": "Otwarcie przepustnic"
+        "name": "Wyjście otwarcia przepustnic"
       },
       "do_run_dout_val": {
-        "name": "Wyjście sygnalizaci pracy centrali"
+        "name": "Wyjście sygnalizacji pracy"
       },
       "do_filtr_dout_val": {
         "name": "Wyjście sygnalizacji zabrudzenia filtrów"
@@ -2712,271 +2795,271 @@
         "name": "Wyjście sygnalizacji alarmu"
       },
       "do_aux1_dout_val": {
-        "name": "Wyjscie sterujące dodatkowej pętli regulacji nr 1"
+        "name": "Wyjście dodatkowej pętli regulacji 1"
       },
       "do_aux2_dout_val": {
-        "name": "Wyjscie sterujące dodatkowej pętli regulacji nr 2"
+        "name": "Wyjście dodatkowej pętli regulacji 2"
       },
       "do_aux3_dout_val": {
-        "name": "Wyjscie sterujące dodatkowej pętli regulacji nr 3"
+        "name": "Wyjście dodatkowej pętli regulacji 3"
       },
       "do_aux4_dout_val": {
-        "name": "Wyjscie sterujące dodatkowej pętli regulacji nr 4"
+        "name": "Wyjście dodatkowej pętli regulacji 4"
       },
       "unit_cool_heat_mode": {
-        "name": "Tryb grzania i chłodzenia centrali"
+        "name": "Sezon zimowy aktywny"
       },
       "do_aux5_dout_val": {
-        "name": "Wyjscie sterujące dodatkowej pętli regulacji nr 5"
+        "name": "Wyjście dodatkowej pętli regulacji 5"
       },
       "do_aux6_dout_val": {
-        "name": "Wyjscie sterujące dodatkowej pętli regulacji nr 6"
+        "name": "Wyjście dodatkowej pętli regulacji 6"
       },
       "do_proport_setter1_val": {
-        "name": "Wyjscie sterujące zadawania zewnętrznego nr 1"
+        "name": "Wyjście zadawania zewnętrznego 1"
       },
       "do_proport_setter2_val": {
-        "name": "Wyjscie sterujące zadawania zewnętrznego nr 2"
+        "name": "Wyjście zadawania zewnętrznego 2"
       },
       "do_heat_cool_com_dout_val": {
-        "name": "Wyjscie sterujące nagrzewnico/chłodnicy - wspólne"
+        "name": "Wspólne wyjście chłodnico-nagrzewnicy"
       },
       "do_heat_cool_cool_dout_val": {
-        "name": "Wyjscie sterujące nagrzewnico/chłodnicy - chłodzenie"
+        "name": "Wyjście chłodzenia chłodnico-nagrzewnicy"
       },
       "do_heat_cool_heat_dout_val": {
-        "name": "Wyjscie sterujące nagrzewnico/chłodnicy - grzanie"
+        "name": "Wyjście grzania chłodnico-nagrzewnicy"
       },
       "do_mix_damp1_thr_val": {
-        "name": "Wyjscie sterujące 1 progu komory mieszania"
+        "name": "Wyjście progu 1 przepustnicy mieszającej"
       },
       "do_mix_damp2_thr_val": {
-        "name": "Wyjscie sterujące 2 progu komory mieszania"
+        "name": "Wyjście progu 2 przepustnicy mieszającej"
       },
       "do_mix_damp3_thr_val": {
-        "name": "Wyjscie sterujące 3 progu komory mieszania"
+        "name": "Wyjście progu 3 przepustnicy mieszającej"
       },
       "panel_heat_pump_alarm": {
-        "name": "Alarm pompy ciepła ON/OFF"
+        "name": "Panel: alarm pompy ciepła on/off"
       },
       "panel_heat_pump_high_pressure": {
-        "name": "Alarm wysokiego ciśnienia pompy ciepła"
+        "name": "Panel: alarm wysokiego ciśnienia pompy ciepła"
       },
       "panel_heat_pump_low_pressure_1": {
-        "name": "Alarm niskiego ciśnienia pompy ciepła SP1"
+        "name": "Panel: alarm niskiego ciśnienia pompy ciepła 1"
       },
       "panel_heat_pump_low_pressure_2": {
-        "name": "Alarm niskiego ciśnienia pompy ciepła SP2"
+        "name": "Panel: alarm niskiego ciśnienia pompy ciepła 2"
       },
       "panel_uv_alarm": {
-        "name": "Alarm lampy UV z panelu"
+        "name": "Panel: wejście alarmu lampy UV"
       },
       "panel_room_temperature_enabled": {
-        "name": "Włączony czujnik temperatury pomieszczenia"
+        "name": "Panel: czujnik temperatury pomieszczenia włączony"
       },
       "panel_room_humidity_enabled": {
-        "name": "Włączony czujnik wilgotności pomieszczenia"
+        "name": "Panel: czujnik wilgotności pomieszczenia włączony"
       },
       "panel_co2_enabled": {
-        "name": "Włączony czujnik CO₂"
+        "name": "Panel: czujnik CO₂ włączony"
       },
       "panel_work_permit": {
-        "name": "Zezwolenie na pracę centrali"
+        "name": "Panel: zezwolenie na pracę centrali"
       },
       "panel_humidity_control": {
-        "name": "Włączona regulacja wilgotności"
+        "name": "Panel: regulacja wilgotności włączona"
       },
       "panel_dehumidification_control": {
-        "name": "Włączona regulacja osuszania"
+        "name": "Panel: regulacja osuszania włączona"
       },
       "panel_supply_pressure_switch": {
-        "name": "Wejście presostatu nawiewu"
+        "name": "Panel: wejście presostatu wentylatora nawiewu"
       },
       "panel_return_pressure_switch": {
-        "name": "Wejście presostatu wywiewu"
+        "name": "Panel: wejście presostatu wentylatora wywiewu"
       },
       "panel_frost_thermostat": {
-        "name": "Wejście termostatu przeciwzamrożeniowego"
+        "name": "Panel: wejście termostatu przeciwzamrożeniowego"
       },
       "panel_heater_overload": {
-        "name": "Wejście przegrzania nagrzewnicy"
+        "name": "Panel: wejście przegrzania nagrzewnicy"
       },
       "panel_cooler_alarm": {
-        "name": "Wejście alarmu agregatu 1"
+        "name": "Panel: wejście alarmu chłodnicy 1"
       },
       "panel_fire_alarm": {
-        "name": "Wejście alarmu pożarowego"
+        "name": "Panel: wejście alarmu pożarowego"
       },
       "panel_supply_filter_1": {
-        "name": "Wejście filtra nawiewu 1"
+        "name": "Panel: wejście presostatu filtra nawiewu 1"
       },
       "panel_supply_filter_2": {
-        "name": "Wejście filtra nawiewu 2"
+        "name": "Panel: wejście presostatu filtra nawiewu 2"
       },
       "panel_return_filter_1": {
-        "name": "Wejście filtra wywiewu 1"
+        "name": "Panel: wejście presostatu filtra wywiewu 1"
       },
       "panel_return_filter_2": {
-        "name": "Wejście filtra wywiewu 2"
+        "name": "Panel: wejście presostatu filtra wywiewu 2"
       },
       "panel_hepa_filter_1": {
-        "name": "Wejście filtra HEPA 1"
+        "name": "Panel: wejście presostatu filtra HEPA 1"
       },
       "panel_hepa_filter_2": {
-        "name": "Wejście filtra HEPA 2"
+        "name": "Panel: wejście presostatu filtra HEPA 2"
       },
       "panel_hepa_filter_3": {
-        "name": "Wejście filtra HEPA 3"
+        "name": "Panel: wejście presostatu filtra HEPA 3"
       },
       "panel_hepa_filter_4": {
-        "name": "Wejście filtra HEPA 4"
+        "name": "Panel: wejście presostatu filtra HEPA 4"
       },
       "panel_hepa_filter_5": {
-        "name": "Wejście filtra HEPA 5"
+        "name": "Panel: wejście presostatu filtra HEPA 5"
       },
       "panel_hepa_filter_6": {
-        "name": "Wejście filtra HEPA 6"
+        "name": "Panel: wejście presostatu filtra HEPA 6"
       }
     },
     "switch": {
       "air_quality_fan_regulation_active": {
-        "name": "Regulacja wentylatorów według jakości powietrza aktywna"
+        "name": "Regulacja wentylatorów według CO₂"
       },
       "alarm_reset_by_bms": {
-        "name": "Reset alarmów",
+        "name": "Reset alarmów przez BMS",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "bms_unit_enable": {
-        "name": "Odblokowanie centrali przez BMS",
+        "name": "Zezwolenie na pracę przez BMS",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "controller_time_save": {
-        "name": "Zapis ustawień czasu sterownika",
+        "name": "Zapis ustawień zegara sterownika",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "a_freeze_low_supply_temperature_enable": {
-        "name": "Aktywacja zabezpieczenia przed zbyt niską temperaturą nawiewu",
+        "name": "Zabezpieczenie przed niską temperaturą nawiewu",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "a_freeze_low_water_temperature_enable": {
-        "name": "Aktywacja zabezpieczenia przed zbyt niską temperaturą wody",
+        "name": "Ochrona przeciwzamrożeniowa powrotu wody z nagrzewnicy",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "pre_heating_enable": {
-        "name": "Aktywacja wygrzewania",
+        "name": "Wygrzewanie",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_0_enabled": {
-        "name": "Aktywacja okresu wakacyjnego",
+        "name": "Włączenie okresu wakacyjnego 1",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_1_enabled": {
-        "name": "Aktywacja okresu wakacyjnego",
+        "name": "Włączenie okresu wakacyjnego 2",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_vacation_schedule_2_enabled": {
-        "name": "Aktywacja okresu wakacyjnego",
+        "name": "Włączenie okresu wakacyjnego 3",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_0_enabled": {
-        "name": "Aktywacja dnia specjalnego",
+        "name": "Włączenie dnia specjalnego 1",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_1_enabled": {
-        "name": "Aktywacja dnia specjalnego",
+        "name": "Włączenie dnia specjalnego 2",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_2_enabled": {
-        "name": "Aktywacja dnia specjalnego",
+        "name": "Włączenie dnia specjalnego 3",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_3_enabled": {
-        "name": "Aktywacja dnia specjalnego",
+        "name": "Włączenie dnia specjalnego 4",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_4_enabled": {
-        "name": "Aktywacja dnia specjalnego",
+        "name": "Włączenie dnia specjalnego 5",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_special_days_schedule_5_enabled": {
-        "name": "Aktywacja dnia specjalnego",
+        "name": "Włączenie dnia specjalnego 6",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_0_enabled": {
-        "name": "Aktywacja strefy dziennej  nr 1",
+        "name": "Włączenie przedziału harmonogramu 1",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_1_enabled": {
-        "name": "Aktywacja strefy dziennej  nr 2",
+        "name": "Włączenie przedziału harmonogramu 2",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_2_enabled": {
-        "name": "Aktywacja strefy dziennej  nr 3",
+        "name": "Włączenie przedziału harmonogramu 3",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "scheduler_on_off_unit_scheduler_1_event_msk_3_enabled": {
-        "name": "Aktywacja strefy dziennej  nr 4",
+        "name": "Włączenie przedziału harmonogramu 4",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "unit_season_transition_period_unlock": {
-        "name": "Aktywacja okresu przejściowego 1-Aktywny; 0-Nieaktywny",
+        "name": "Włączenie okresu przejściowego",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
@@ -2990,36 +3073,53 @@
         }
       },
       "auto_season": {
-        "name": "Automatyczne grzanie i chłodzenie",
+        "name": "Grzanie i chłodzenie niezależnie od sezonu",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
       "auto_humidity_dehum": {
-        "name": "Automatyczne osuszanie i nawilżanie",
+        "name": "Nawilżanie i osuszanie niezależnie od sezonu",
         "state": {
           "off": "Wyłączony",
           "on": "Włączony"
         }
       },
+      "intelligence": {
+        "name": "Intelligence"
+      },
+      "intelligence_use_wet_flow": {
+        "name": "HAI: pomiar wywiewu mokrego"
+      },
+      "intelligence_panel_diagnostics": {
+        "name": "HAI: diagnostyka panelu"
+      },
       "intelligence_heater_1": {
-        "name": "Zezwól Intelligence na regulację nagrzewnicy 1"
+        "name": "HAI: zezwolenie na nagrzewnicę 1"
       },
       "intelligence_heater_2": {
-        "name": "Zezwól Intelligence na regulację nagrzewnicy 2"
+        "name": "HAI: zezwolenie na nagrzewnicę 2"
       },
       "intelligence_heater_3": {
-        "name": "Zezwól Intelligence na regulację nagrzewnicy 3"
+        "name": "HAI: zezwolenie na nagrzewnicę 3"
       },
       "intelligence_heater_4": {
-        "name": "Zezwól Intelligence na regulację nagrzewnicy 4"
+        "name": "HAI: zezwolenie na nagrzewnicę 4"
       },
       "circadian_lighting": {
         "name": "Oświetlenie dobowe"
       },
       "adaptive_brightness": {
         "name": "Automatyczna jasność"
+      }
+    },
+    "text": {
+      "intelligence_supply_fan_curve": {
+        "name": "HAI: krzywa wentylatora nawiewu"
+      },
+      "intelligence_return_fan_curve": {
+        "name": "HAI: krzywa wentylatora wywiewu"
       }
     },
     "climate": {

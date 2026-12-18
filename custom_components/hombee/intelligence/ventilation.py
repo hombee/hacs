@@ -76,13 +76,8 @@ def profile_inputs(options, raw, profile, presence):
     people = PEOPLE[profile]
     if presence or (presence is None and "occupied_entity" in options):
         people = max(people, PEOPLE[PRESET_COMFORT])
-    selected = options.get("direct_outputs", ())
     rating = RATINGS.get(options.get("air_model"))
-    speeds = (
-        {gear: fan_commands(raw, gear, options) for gear in (1, 2, 3)}
-        if "fans" in selected
-        else {}
-    )
+    speeds = {gear: fan_commands(raw, gear, options) for gear in (1, 2, 3)}
 
     return {
         "people": people,
@@ -94,13 +89,11 @@ def profile_inputs(options, raw, profile, presence):
         "required_fresh_air_m3h": max(
             options.get("minimum_fresh_air_m3h", BASE_FLOW), PER_PERSON * people
         ),
-        "steam_control": "humidifier" in selected
-        and bool(raw.get("en_humidification"))
+        "steam_control": bool(raw.get("en_humidification"))
         and bool(raw.get("en_hum_reg_msk"))
         and not raw.get("msk_dehum_img"),
-        "mix_control": "mix_damper" in selected and bool(raw.get("en_mix_damp")),
-        "recovery_control": "heat_exchanger" in selected
-        and bool(raw.get("en_heat_exchg"))
+        "mix_control": bool(raw.get("en_mix_damp")),
+        "recovery_control": bool(raw.get("en_heat_exchg"))
         and bool(raw.get("do_heat_exchg_do1_val")),
         "damper_position": raw.get("mix_damper_request"),
         **{f"speed_{gear}": v["supply_fan"] for gear, v in speeds.items() if v},

@@ -4,7 +4,7 @@ from time import monotonic
 
 from ..registers import REGISTERS_BY_KEY
 from . import components, defrost
-from .options import bms_enabled
+from .options import bms_enabled, bms_policy, selected_outputs
 from .pump import command_step, live_demand
 from .ventilation import live_mix, supply_flow
 
@@ -20,7 +20,13 @@ AUTO_SEASON = "auto_season"
 TRANSITION = "unit_season_transition_period_unlock"
 EXTRA = (SOURCE, SEASON, AUTO_SEASON, TRANSITION, OUTPUT, "outdoor_temperature")
 POINTS = (*EXTRA, COIL, WINTER, START, HEAT, COOL)
-SELECTION = {SOURCE: range(5), SEASON: range(2)}
+SELECTION = {
+    SOURCE: range(5),
+    SEASON: range(2),
+    AUTO_SEASON: range(2),
+    TRANSITION: range(2),
+}
+_RESTORE_ORDER = (SOURCE, SEASON, AUTO_SEASON, TRANSITION)
 
 
 def neutral(raw):
@@ -37,19 +43,22 @@ def aligned(raw, heat):
     )
 
 
-def running(raw, heat):
+def running_in_direction(raw, heat):
     return (
         raw.get(START) == 1
         and raw.get(HEAT) == heat
         and raw.get(COOL) == (not heat)
-        and 0 < raw[OUTPUT] <= 1000
-        and 0 < raw[COIL] <= 100
+        and 0 < raw.get(OUTPUT, 0) <= 1000
     )
+
+
+def running(raw, heat):
+    return running_in_direction(raw, heat) and 0 < raw[COIL] <= 100
 
 
 def allowed(raw, options, heat):
     outdoor = raw["outdoor_temperature"] / 10
-    policy = options.get("bms_coil_mode")
+    policy = bms_policy(options)
     if heat:
         return policy in ("auto", "heat_only") and -25 <= outdoor <= 35
     return policy in ("auto", "cool_only") and (
@@ -59,7 +68,7 @@ def allowed(raw, options, heat):
 
 def demand(sample, plan, options, heat):
     outdoor = (
-        live_mix(sample, plan) if "mix_damper" in options["direct_outputs"] else None
+        live_mix(sample, plan) if "mix_damper" in selected_outputs(options) else None
     )
     load = live_demand(sample, plan, supply_flow(sample, plan["fan_gear"]), outdoor)
     if load is None:
@@ -89,13 +98,18 @@ class Changeover:
     def enabled(self):
         return (
             bms_enabled(self.options)
-            and "heating_cooling" in self.options.get("direct_outputs", ())
+            and "heating_cooling" in selected_outputs(self.options)
             and self.unit.heater_types.get(defrost.COIL) in defrost.PUMPS
         )
 
     def load(self, journal):
-        if not isinstance(journal, dict) or journal.keys() != SELECTION.keys():
+        if (
+            not isinstance(journal, dict)
+            or not journal
+            or not journal.keys() <= SELECTION.keys()
+        ):
             return
+        loaded = {}
         for key, values in journal.items():
             if (
                 not isinstance(values, list)
@@ -103,7 +117,8 @@ class Changeover:
                 or not all(type(v) is int and v in SELECTION[key] for v in values)
             ):
                 return
-        self.journal = {key: journal[key] for key in SELECTION}
+            loaded[key] = values
+        self.journal = loaded
 
     def snapshot(self):
         raw = self.feedback if self.journal else self.unit.raw()
@@ -136,23 +151,24 @@ class Changeover:
         return all(raw[k] in values[1:] for k, values in self.journal.items())
 
     async def select(self, key, value, writes, *, restoring=False):
-        """One narrow write path for HR100 and HR110, also during handback."""
+        """One narrow write path for BMS season and conflict registers."""
         if key not in SELECTION or value not in SELECTION[key]:
             raise ValueError("invalid_bms_selection")
-        old = self.journal[key]
+        old = self.journal.get(key, [int(self.feedback[key]), int(self.feedback[key])])
         self.journal[key] = [old[0], value, int(self.feedback[key])]
         await self.unit.save()
         fresh = await self.read()
-        if (
-            not neutral(fresh)
-            or not self.matches(fresh)
-            or fresh[key] != self.journal[key][2]
-        ):
+        if not neutral(fresh) or fresh[key] != self.journal[key][2]:
             raise ValueError("bms_not_neutral")
-        if not restoring and (
-            fresh[AUTO_SEASON]
-            or fresh[TRANSITION]
-            or not allowed(fresh, self.options, self.request == "heat")
+        if (
+            not restoring
+            and key in (SOURCE, SEASON)
+            and self.request in ("heat", "cool")
+            and (
+                fresh[AUTO_SEASON]
+                or fresh[TRANSITION]
+                or not allowed(fresh, self.options, self.request == "heat")
+            )
         ):
             raise ValueError("bms_season_inhibited")
         await self.unit.runtime.client.async_write(REGISTERS_BY_KEY[key], value)
@@ -165,38 +181,34 @@ class Changeover:
 
     async def stop(self, raw, writes):
         self.direction = self.run_since = self.off_since = None
-        if raw[COIL] == 0:
-            return
         unit = self.unit
-        prior = unit.owned.get(COIL, [components.AUTO, components.AUTO])
-        if raw[COIL] not in prior[1:]:
-            raise ValueError("bms_external_override")
-        unit.owned[COIL] = [components.AUTO, 0, raw[COIL]]
+        base = unit.owned[COIL][0] if COIL in unit.owned else int(raw[COIL])
+        if raw[COIL] == 0:
+            if COIL not in unit.owned:
+                unit.owned[COIL] = [base, 0]
+                await unit.save()
+            return
+        unit.owned[COIL] = [base, 0, int(raw[COIL])]
         await unit.save()
         if (await self.read())[COIL] != raw[COIL]:
             raise ValueError("bms_override_changed")
         await unit.write(COIL, 0)
         writes[COIL] = 0
-        unit.owned[COIL] = [components.AUTO, 0]
+        unit.owned[COIL] = [base, 0]
         await unit.save()
         await self.read()
 
     async def release(self, writes):
-        """Stop first, restore only our own selections, then allow HR425=101."""
+        """Stop first, restore pre-HAI season registers, then allow HR425 restore."""
         self.phase, self.request = "restoring", "off"
         raw = await self.read()
-        if raw[COIL] == components.AUTO or raw[COIL] not in self.unit.owned[COIL][1:]:
-            # An external operator or a reset has already taken the output.
-            self.journal = {}
-            self.phase = "external"
-            return
         await self.stop(raw, writes)
         if not neutral(self.feedback):
             raise ValueError("bms_stop_unconfirmed")
-        if self.matches(self.feedback):
-            for key, values in list(self.journal.items()):
-                if self.feedback[key] != values[0]:
-                    await self.select(key, values[0], writes, restoring=True)
+        for key in _RESTORE_ORDER:
+            values = self.journal.get(key)
+            if values is not None and self.feedback[key] != values[0]:
+                await self.select(key, values[0], writes, restoring=True)
         fresh = await self.read()
         if not neutral(fresh) or (
             fresh[SOURCE] == 1 and fresh[WINTER] != fresh[SEASON]
@@ -217,7 +229,15 @@ class Changeover:
             and allowed(raw, self.options, heat)
             and not raw.get("msk_cool_img" if heat else "msk_heat_img")
             and not raw.get("msk_dehum_img")
-            and (neutral(raw) or running(raw, heat))
+            and (
+                neutral(raw)
+                or running(raw, heat)
+                or (
+                    self.phase == "taking_over"
+                    and running_in_direction(raw, heat)
+                    and raw.get(COIL) == components.AUTO
+                )
+            )
         )
 
     def verify_start(self, fresh):
@@ -252,6 +272,23 @@ class Changeover:
         step = command_step(sample["coil_type"] == "air_to_water")
         return components.modulate(raw, OUTPUT, load, step)
 
+    async def _override_conflicts(self, raw, writes):
+        """Clear PLC season flags that conflict with HAI control while neutral."""
+        for key in (AUTO_SEASON, TRANSITION):
+            if raw[key] != 0:
+                self.phase = "changeover"
+                await self.select(key, 0, writes)
+                return True
+        if self.request == "off" and raw[SOURCE] != 1:
+            current_winter = int(bool(raw[WINTER]))
+            self.phase = "changeover"
+            if raw[SEASON] != current_winter:
+                await self.select(SEASON, current_winter, writes)
+            else:
+                await self.select(SOURCE, 1, writes)
+            return True
+        return False
+
     async def prepare(self, raw, now, writes):
         if not neutral(raw):
             self.off_since = None
@@ -259,6 +296,8 @@ class Changeover:
             return False
         if self.off_since is None:
             self.off_since = now
+        if await self._override_conflicts(raw, writes):
+            return False
         if self.request == "off":
             self.phase = "idle"
             return False
@@ -278,48 +317,69 @@ class Changeover:
             return False
         return True
 
-    async def take_over(self, raw, writes):
-        previous = self.unit.owned.get(COIL, [components.AUTO, components.AUTO])
-        if raw[COIL] not in previous[1:]:
-            raise ValueError("bms_external_override")
+    async def take_over(self, raw, sample, plan, writes):
         if any(raw[k] not in choices for k, choices in SELECTION.items()):
             raise ValueError("invalid_bms_configuration")
         self.journal = {k: [int(raw[k]), int(raw[k])] for k in SELECTION}
+        req = self.requested(raw, sample, plan)
+        heat = req == "heat"
+        if (
+            req in ("heat", "cool")
+            and aligned(raw, heat)
+            and running_in_direction(raw, heat)
+            and raw.get(COIL) == components.AUTO
+            and not sample.get("window_open")
+            and components.permitted(raw, self.unit.heaters)
+        ):
+            self.request = req
+            self.direction = heat
+            self.run_since = monotonic()
+            self.phase = "taking_over"
+            load = demand(sample, plan, self.options, heat)
+            step = command_step(sample["coil_type"] == "air_to_water")
+            value = components.modulate(raw, OUTPUT, load, step)
+            if value and value != raw[COIL]:
+                writes.update(await self.unit.apply(raw, {COIL: value}))
+            elif COIL not in self.unit.owned:
+                self.unit.owned[COIL] = [int(raw[COIL]), int(raw[COIL])]
+                await self.unit.save()
+            self.phase = "running"
+            return
         self.phase = "stopping"
         await self.stop(raw, writes)
         if COIL not in writes:
             await self.unit.save()
 
+    def _needs_stop(self, raw, sample):
+        return bool(raw[COIL]) and (
+            raw[AUTO_SEASON]
+            or raw[TRANSITION]
+            or raw[SOURCE] != 1
+            or not self.matches(raw)
+            or raw[WINTER] != sample["heating_season"]
+        )
+
     async def step(self, raw, sample, plan, writes):
         raw = {**raw, **await self.read()}
         if not self.journal:
-            await self.take_over(raw, writes)
+            await self.take_over(raw, sample, plan, writes)
             return
-        if (
-            raw[COIL] == components.AUTO
-            and COIL not in self.unit.owned
-            and self.matches(raw)
-        ):
-            # Some PLC restarts clear HR425 but keep the BMS selection.
-            # Preserve the original source for the eventual handback.
+        for key, choices in SELECTION.items():
+            if key not in self.journal and raw[key] in choices:
+                self.journal[key] = [int(raw[key]), int(raw[key])]
+        if COIL not in self.unit.owned or raw[COIL] not in self.unit.owned[COIL][1:]:
             self.phase = "stopping"
             await self.stop(raw, writes)
             return
-        if (
-            COIL not in self.unit.owned
-            or raw[COIL] not in self.unit.owned[COIL][1:]
-            or not self.matches(raw)
-        ):
-            raise ValueError("bms_external_selection")
         self.request = self.requested(raw, sample, plan)
-        if (
-            raw[AUTO_SEASON]
-            or raw[TRANSITION]
-            or sample.get("window_open")
-            or not components.permitted(raw, self.unit.heaters)
-            or raw[WINTER] != sample["heating_season"]
+        if sample.get("window_open") or not components.permitted(
+            raw, self.unit.heaters
         ):
             self.phase = "inhibited"
+            await self.stop(raw, writes)
+            return
+        if self._needs_stop(raw, sample):
+            self.phase = "stopping"
             await self.stop(raw, writes)
             return
         now = monotonic()
@@ -330,18 +390,21 @@ class Changeover:
             if raw[COIL]:
                 await self.stop(raw, writes)
         elif value != raw[COIL]:
-            writes.update(await self.unit.apply(raw, {COIL: value}))
-            fresh = await self.read()
-            # A PLC scan can lag HR425. Allow one scan for the expected
-            # contacts, never a scan with the opposite contact energized.
-            opposite = COOL if self.direction else HEAT
-            if (
-                not aligned(fresh, self.direction)
-                or fresh[opposite] != 0
-                or fresh[COIL] != value
-                or not allowed(fresh, self.options, self.direction)
-            ):
-                self.phase = "feedback_mismatch"
-                await self.stop(fresh, writes)
-            elif running(fresh, self.direction) and self.run_since is None:
-                self.run_since = now
+            await self._apply_modulation(raw, value, writes)
+
+    async def _apply_modulation(self, raw, value, writes):
+        writes.update(await self.unit.apply(raw, {COIL: value}))
+        fresh = await self.read()
+        # A PLC scan can lag HR425. Allow one scan for the expected
+        # contacts, never a scan with the opposite contact energized.
+        opposite = COOL if self.direction else HEAT
+        if (
+            not aligned(fresh, self.direction)
+            or fresh[opposite] != 0
+            or fresh[COIL] != value
+            or not allowed(fresh, self.options, self.direction)
+        ):
+            self.phase = "feedback_mismatch"
+            await self.stop(fresh, writes)
+        elif running(fresh, self.direction) and self.run_since is None:
+            self.run_since = monotonic()

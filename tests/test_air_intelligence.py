@@ -15,6 +15,7 @@ from test_climate import _setup_mock_client
 
 from custom_components.hombee.autopilot import Runner, linked
 from custom_components.hombee.autopilot.engine import Executor
+from custom_components.hombee.intelligence import components
 from custom_components.hombee.intelligence.inputs import ALARMS, OVERRIDES
 from custom_components.hombee.registers import REGISTERS_BY_KEY
 
@@ -209,7 +210,7 @@ async def test_real_mpc_sensor_choice_switch_and_handback(hass, unit):
     assert state.state == "off"
     assert state.name == "Hombee Air Intelligence"
     registered = er.async_get(hass).async_get(SWITCH)
-    assert registered.entity_category == "config"
+    assert registered.entity_category is None
     assert (
         registered.device_id
         == er.async_get(hass).async_get("climate.hombee_air").device_id
@@ -234,7 +235,7 @@ async def test_real_mpc_sensor_choice_switch_and_handback(hass, unit):
     [
         ("unit_status", 5, "unit_not_running"),
         ("fans_running", False, "unit_not_running"),
-        (OVERRIDES[0], 0, "service_override"),
+        ("heater_1_manual_override", 0, "service_override"),
         (ALARMS[0], True, "native_alarm"),
         ("temp_to_regulation", -32768, "invalid_temperature"),
     ],
@@ -250,26 +251,112 @@ async def test_interlocks(hass, unit, key, value, reason):
     assert not client.writes
 
 
-async def test_native_write_does_not_pause_supervision(hass, unit):
+async def test_plc_writes_blocked_while_hai_enabled_and_pre_hai_values_restored(
+    hass, unit
+):
     client, control = unit
+    client.raw[COIL] = 55
     await _switch(hass, True)
-    client.raw[FAN] = 1
-    await control.runtime.async_write(REGISTERS_BY_KEY[TEMP], 225)
-    assert COIL in control.owned
-    assert client.raw[TEMP] == 225
-    assert client.raw[FAN] == 1
+    assert COIL in control.owned and control.owned[COIL][0] == 55
     assert "manual_until" not in control.attributes
-    await control.run(force=True)
-    assert control.status == "active"
-    client.raw[COIL] = 50
+    writes_before = list(client.writes)
+    with pytest.raises(HomeAssistantError, match="Hombee Air Intelligence is enabled"):
+        await control.runtime.async_write(REGISTERS_BY_KEY[TEMP], 225)
+    assert client.writes == writes_before
+    # Service writes and climate turn_off are also blocked without touching Modbus.
+    with pytest.raises(HomeAssistantError, match="Hombee Air Intelligence is enabled"):
+        await hass.services.async_call(
+            "hombee",
+            "write_register",
+            {"installation_id": "test_unit", "key": TEMP, "value": 225},
+            blocking=True,
+        )
+    with pytest.raises(HomeAssistantError, match="Hombee Air Intelligence is enabled"):
+        await hass.services.async_call(
+            "climate",
+            "turn_off",
+            {"entity_id": "climate.hombee_air"},
+            blocking=True,
+        )
+    assert client.writes == writes_before
+    # Unpermitted heater override still holds for safety.
+    client.raw["heater_1_manual_override"] = 50
     await control.run(force=True)
     assert control.status == "hold" and control.reason == "service_override"
-    assert client.raw[COIL] == 50
-    client.raw[COIL] = 101
+    assert client.raw["heater_1_manual_override"] == 50
+    client.raw["heater_1_manual_override"] = 101
     await control.run(force=True)
     assert control.status == "active" and COIL in control.owned
+    # Disabling HAI restores the pre-HAI value (55) and unblocks PLC writes.
     await _switch(hass, False)
-    assert client.raw[TEMP] == 225 and client.raw[FAN] == 1
+    assert client.raw[COIL] == 55
+    await control.runtime.async_write(REGISTERS_BY_KEY[TEMP], 225)
+    assert client.raw[TEMP] == 225
+
+
+async def test_hai_config_entities_editable_on_and_off(hass, unit):
+    _client, control = unit
+    registry = er.async_get(hass)
+    band_id = registry.async_get_entity_id(
+        "number", "hombee", "hombee_test_unit_intelligence_comfort_band"
+    )
+    mode_id = registry.async_get_entity_id(
+        "select", "hombee", "hombee_test_unit_intelligence_bms_coil_mode"
+    )
+    curve_id = registry.async_get_entity_id(
+        "text", "hombee", "hombee_test_unit_intelligence_supply_fan_curve"
+    )
+    wet_id = registry.async_get_entity_id(
+        "switch", "hombee", "hombee_test_unit_intelligence_use_wet_flow"
+    )
+    status_id = registry.async_get_entity_id(
+        "sensor", "hombee", "hombee_test_unit_intelligence_status"
+    )
+    assert all((band_id, mode_id, curve_id, wet_id, status_id))
+    assert registry.async_get(band_id).entity_category == "config"
+    assert registry.async_get(status_id).entity_category == "diagnostic"
+    assert hass.states.get(status_id).state == "off"
+
+    # Editable while HAI is off
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": band_id, "value": 1.0}, blocking=True
+    )
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": mode_id, "option": "cool_only"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "text",
+        "set_value",
+        {"entity_id": curve_id, "value": "35,70,100"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": wet_id}, blocking=True
+    )
+    assert control.entry.options["comfort_band"] == 1.0
+    assert control.entry.options["bms_coil_mode"] == "cool_only"
+    assert control.entry.options["supply_fan_curve"] == "35,70,100"
+    assert control.entry.options["use_wet_flow"] is True
+
+    # Also editable while HAI is on (without blocking!)
+    await _switch(hass, True)
+    assert hass.states.get(status_id).state == "active"
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": band_id, "value": 0.6}, blocking=True
+    )
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": mode_id, "option": "auto"},
+        blocking=True,
+    )
+    assert control.entry.options["comfort_band"] == 0.6
+    assert control.entry.options["bms_coil_mode"] == "auto"
+    assert control.status == "active"
+    await _switch(hass, False)
 
 
 async def test_reconnect_retries_restore_after_explicit_disable(hass, unit):
@@ -467,13 +554,14 @@ async def test_local_climate_changes_persist_without_program_writes(hass, unit):
     assert hass.states.get(entity).attributes["fan_mode"] == "2"
 
 
-async def test_no_direct_groups_never_falls_back_to_program(hass, unit):
+async def test_default_options_take_full_control_without_editing_program(hass, unit):
     client, control = unit
     hass.config_entries.async_update_entry(control.entry, options={})
     await _switch(hass, True)
-    assert control.reason == "no_direct_outputs" and control.status == "hold"
+    assert control.status == "active" and COIL in control.owned
+    assert all(k in components.DIRECT for k, _ in client.writes)
     await _switch(hass, False)
-    assert not client.writes
+    assert client.raw[COIL] == 101
 
 
 async def test_writer_rejects_non_actuators_and_invalid_values(hass, unit):
@@ -706,7 +794,7 @@ async def test_air_admin_only_and_revision(
     assert not control.enabled and not client.writes
 
 
-async def test_air_api_patch_reload_and_local_operation(
+async def test_air_api_patch_and_local_operation(
     hass, unit, hass_ws_client, ws_gateway
 ):
     client, control = unit
@@ -714,38 +802,33 @@ async def test_air_api_patch_reload_and_local_operation(
         control.entry, options={"nominal_air_flow_m3h": 2700, "private": "keep"}
     )
     await _switch(hass, True)
-    assert control.reason == "no_direct_outputs"
+    assert control.status == "active"
     admin = await hass_ws_client(hass)
     before = (await _air_read(admin))["result"]["units"][0]
     assert "private" not in before["options"]
-    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
-        result = await _air_update(
-            admin,
-            2,
-            before,
-            options={
-                "direct_outputs": ["heating_cooling"],
-                "supply_fan_curve": "30,60,90",
-                "return_fan_curve": "35,65,95",
-                "power_entity": "sensor.power",
-            },
-        )
-        assert result["success"], result
-        active = result["result"]["units"][0]
-        assert control.entry.options["private"] == "keep"
-        assert active["options"]["nominal_air_flow_m3h"] == 2700
-        assert active["controlStatus"] == "active"
-        assert active["ownedOutputs"] == [COIL]
-        assert not active["autopilot"]
-        assert active == (await _air_read(admin, 3))["result"]["units"][0]
-        assert client.writes and all(key == COIL for key, _ in client.writes)
-        reset = await _air_update(
-            admin, 4, active, resetOptions=["power_entity", "direct_outputs"]
-        )
-        final = reset["result"]["units"][0]
-        assert final["reason"] == "no_direct_outputs"
-        assert not final["ownedOutputs"] and "power_entity" not in final["options"]
-        assert client.raw[COIL] == 101
+    result = await _air_update(
+        admin,
+        2,
+        before,
+        options={
+            "supply_fan_curve": "30,60,90",
+            "return_fan_curve": "35,65,95",
+            "power_entity": "sensor.power",
+        },
+    )
+    assert result["success"], result
+    active = result["result"]["units"][0]
+    assert control.entry.options["private"] == "keep"
+    assert active["options"]["nominal_air_flow_m3h"] == 2700
+    assert active["controlStatus"] == "active"
+    assert COIL in active["ownedOutputs"]
+    assert not active["autopilot"]
+    assert active == (await _air_read(admin, 3))["result"]["units"][0]
+    assert client.writes and all(key == COIL for key, _ in client.writes)
+    reset = await _air_update(admin, 4, active, resetOptions=["power_entity"])
+    final = reset["result"]["units"][0]
+    assert final["controlStatus"] == "active"
+    assert "power_entity" not in final["options"]
 
 
 async def test_air_api_rejects_bad_patch_without_writing(hass, unit, hass_ws_client):

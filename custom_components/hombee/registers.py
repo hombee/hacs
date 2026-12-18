@@ -223,7 +223,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="current_co2_setpoint",
-        name="Current CO2 setpoint",
+        name="Current CO₂ setpoint",
         address=252,
         kind="input_register",
         value_type="int",
@@ -297,7 +297,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="unit_status",
-        name="Unit status",
+        name="Operating status",
         address=255,
         kind="input_register",
         value_type="uint",
@@ -334,7 +334,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_request",
-        name="Supply fan request",
+        name="Supply fan output level",
         address=144,
         kind="input_register",
         value_type="real",
@@ -354,7 +354,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_request",
-        name="Return fan request",
+        name="Return fan output level",
         address=145,
         kind="input_register",
         value_type="real",
@@ -414,7 +414,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="manual_co2_setpoint",
-        name="Manual CO2 setpoint",
+        name="Manual CO₂ setpoint",
         address=22,
         kind="holding_register",
         value_type="real",
@@ -508,7 +508,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_airflow_regulation_active",
-        name="Return fan airflow regulation active",
+        name="Return fan airflow control active",
         address=1001,
         kind="coil",
         value_type="bool",
@@ -528,7 +528,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_pressure_regulation_active",
-        name="Return fan pressure regulation active",
+        name="Return fan pressure control active",
         address=1002,
         kind="coil",
         value_type="bool",
@@ -548,7 +548,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_speed_regulation_active",
-        name="Return fan speed regulation active",
+        name="Return fan speed control active",
         address=1003,
         kind="coil",
         value_type="bool",
@@ -568,7 +568,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_airflow_regulation_active",
-        name="Supply fan airflow regulation active",
+        name="Supply fan airflow control active",
         address=1004,
         kind="coil",
         value_type="bool",
@@ -588,7 +588,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_pressure_regulation_active",
-        name="Supply fan pressure regulation active",
+        name="Supply fan pressure control active",
         address=1005,
         kind="coil",
         value_type="bool",
@@ -608,7 +608,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_speed_regulation_active",
-        name="Supply fan speed regulation active",
+        name="Supply fan speed control active",
         address=1006,
         kind="coil",
         value_type="bool",
@@ -628,7 +628,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="air_quality_fan_regulation_active",
-        name="Air-quality fan regulation active",
+        name="CO₂-based fan control",
         address=1007,
         kind="coil",
         value_type="bool",
@@ -648,7 +648,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="fan_capacity_regulation_active",
-        name="Temperature-based fan capacity regulation status",
+        name="Temperature-based fan control active",
         address=1040,
         kind="coil",
         value_type="bool",
@@ -748,7 +748,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_request",
-        name="Mix damper request",
+        name="Mixing damper output level",
         address=142,
         kind="input_register",
         value_type="uint",
@@ -768,7 +768,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="humidifier_request",
-        name="Humidifier request",
+        name="Humidifier output level",
         address=143,
         kind="input_register",
         value_type="real",
@@ -788,7 +788,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_room_temp_prb",
-        name="Room temperature sensor alarm",
+        name="Room temperature sensor fault",
         address=100,
         kind="discrete_input",
         value_type="bool",
@@ -809,7 +809,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ret_temp_prb",
-        name="Return temperature sensor alarm",
+        name="Return temperature sensor fault",
         address=101,
         kind="discrete_input",
         value_type="bool",
@@ -830,7 +830,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_temp_prb",
-        name="Supply temperature sensor alarm",
+        name="Supply temperature sensor fault",
         address=102,
         kind="discrete_input",
         value_type="bool",
@@ -851,7 +851,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_exh_temp_prb",
-        name="Heat recovery outlet temperature sensor alarm",
+        name="Exhaust temperature sensor fault",
         address=103,
         kind="discrete_input",
         value_type="bool",
@@ -872,7 +872,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ext_temp_prb",
-        name="Outdoor temperature sensor alarm",
+        name="Outdoor temperature sensor fault",
         address=104,
         kind="discrete_input",
         value_type="bool",
@@ -893,7 +893,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_room_hum_prb",
-        name="Room humidity sensor alarm",
+        name="Room humidity sensor fault",
         address=105,
         kind="discrete_input",
         value_type="bool",
@@ -914,7 +914,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ret_hum_prb",
-        name="Return humidity sensor alarm",
+        name="Return humidity sensor fault",
         address=106,
         kind="discrete_input",
         value_type="bool",
@@ -935,7 +935,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_hum",
-        name="Supply humidity sensor alarm",
+        name="Supply humidity sensor fault",
         address=107,
         kind="discrete_input",
         value_type="bool",
@@ -956,7 +956,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ext_hum_prb",
-        name="Outdoor humidity sensor alarm",
+        name="Outdoor humidity sensor fault",
         address=108,
         kind="discrete_input",
         value_type="bool",
@@ -977,7 +977,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ret_air_co2_lev_prb",
-        name="CO2 transmitter alarm",
+        name="CO₂ transmitter fault",
         address=109,
         kind="discrete_input",
         value_type="bool",
@@ -998,7 +998,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_air_p_prb",
-        name="Supply pressure transmitter alarm",
+        name="Supply pressure transmitter fault",
         address=110,
         kind="discrete_input",
         value_type="bool",
@@ -1019,7 +1019,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ret_air_p_prb",
-        name="Return pressure transmitter alarm",
+        name="Return pressure transmitter fault",
         address=111,
         kind="discrete_input",
         value_type="bool",
@@ -1040,7 +1040,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_afreeze_temp_prb",
-        name="Return water temperature sensor alarm",
+        name="Return water temperature sensor fault",
         address=112,
         kind="discrete_input",
         value_type="bool",
@@ -1103,7 +1103,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_afreeze_signal",
-        name="Antifreeze thermostat alarm",
+        name="Frost protection thermostat tripped",
         address=115,
         kind="discrete_input",
         value_type="bool",
@@ -1124,7 +1124,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_afreeze_ret_wat_temp",
-        name="Antifreeze low medium temperature alarm",
+        name="Low return water temperature frost alarm",
         address=116,
         kind="discrete_input",
         value_type="bool",
@@ -1145,7 +1145,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_afreeze_low_supply_temp",
-        name="Antifreeze low supply temperature alarm",
+        name="Low supply temperature frost alarm",
         address=117,
         kind="discrete_input",
         value_type="bool",
@@ -1166,7 +1166,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heater_ovld",
-        name="Heater overheating thermostat",
+        name="Heater overheat thermostat tripped",
         address=118,
         kind="discrete_input",
         value_type="bool",
@@ -1187,7 +1187,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_fans_ovld",
-        name="Fan alarm summary",
+        name="Fan fault summary",
         address=119,
         kind="discrete_input",
         value_type="bool",
@@ -1208,7 +1208,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_ovld",
-        name="Supply fan alarm",
+        name="Supply fan fault",
         address=120,
         kind="discrete_input",
         value_type="bool",
@@ -1229,7 +1229,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ret_fan_ovld",
-        name="Return fan alarm",
+        name="Return fan fault",
         address=121,
         kind="discrete_input",
         value_type="bool",
@@ -1250,7 +1250,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_air_flw_sw",
-        name="Fan pressure loss summary",
+        name="Fan airflow loss summary",
         address=122,
         kind="discrete_input",
         value_type="bool",
@@ -1313,7 +1313,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heat_exchg_alrm",
-        name="Heat recovery alarm",
+        name="Heat recovery fault",
         address=125,
         kind="discrete_input",
         value_type="bool",
@@ -1334,7 +1334,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_pc1_defrost",
-        name="Heat pump PC1 defrost",
+        name="Heat pump 1 defrost",
         address=126,
         kind="discrete_input",
         value_type="bool",
@@ -1355,7 +1355,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_pc2_defrost",
-        name="Heat pump PC2 defrost",
+        name="Heat pump 2 defrost",
         address=127,
         kind="discrete_input",
         value_type="bool",
@@ -1544,7 +1544,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_filtr_work_hrs",
-        name="Maximum filter operating time",
+        name="Filter service hours reached",
         address=136,
         kind="discrete_input",
         value_type="bool",
@@ -1586,7 +1586,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_cooler1",
-        name="Cooling unit 1 alarm",
+        name="Cooling unit 1 fault",
         address=138,
         kind="discrete_input",
         value_type="bool",
@@ -1607,7 +1607,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_inv_supply1",
-        name="Supply inverter 1 alarm",
+        name="Supply fan inverter 1 fault",
         address=139,
         kind="discrete_input",
         value_type="bool",
@@ -1628,7 +1628,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_inv_return1",
-        name="Return inverter 1 alarm",
+        name="Return fan inverter 1 fault",
         address=140,
         kind="discrete_input",
         value_type="bool",
@@ -1649,7 +1649,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_inv_supply2",
-        name="Supply inverter 2 alarm",
+        name="Supply fan inverter 2 fault",
         address=141,
         kind="discrete_input",
         value_type="bool",
@@ -1670,7 +1670,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_inv_return2",
-        name="Return inverter 2 alarm",
+        name="Return fan inverter 2 fault",
         address=142,
         kind="discrete_input",
         value_type="bool",
@@ -1691,7 +1691,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_supply1",
-        name="Supply EC motor 1 alarm",
+        name="Supply fan 1 EC motor fault",
         address=143,
         kind="discrete_input",
         value_type="bool",
@@ -1712,7 +1712,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_return1",
-        name="Return EC motor 1 alarm",
+        name="Return fan 1 EC motor fault",
         address=144,
         kind="discrete_input",
         value_type="bool",
@@ -1733,7 +1733,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_supply2",
-        name="Supply EC motor 2 alarm",
+        name="Supply fan 2 EC motor fault",
         address=145,
         kind="discrete_input",
         value_type="bool",
@@ -1754,7 +1754,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_return2",
-        name="Return EC motor 2 alarm",
+        name="Return fan 2 EC motor fault",
         address=146,
         kind="discrete_input",
         value_type="bool",
@@ -1775,7 +1775,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_supply3",
-        name="Supply EC motor 3 alarm",
+        name="Supply fan 3 EC motor fault",
         address=147,
         kind="discrete_input",
         value_type="bool",
@@ -1796,7 +1796,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_return3",
-        name="Return EC motor 3 alarm",
+        name="Return fan 3 EC motor fault",
         address=148,
         kind="discrete_input",
         value_type="bool",
@@ -1817,7 +1817,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_supply4",
-        name="Supply EC motor 4 alarm",
+        name="Supply fan 4 EC motor fault",
         address=149,
         kind="discrete_input",
         value_type="bool",
@@ -1838,7 +1838,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_return4",
-        name="Return EC motor 4 alarm",
+        name="Return fan 4 EC motor fault",
         address=150,
         kind="discrete_input",
         value_type="bool",
@@ -1859,7 +1859,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_supply5",
-        name="Supply EC motor 5 alarm",
+        name="Supply fan 5 EC motor fault",
         address=151,
         kind="discrete_input",
         value_type="bool",
@@ -1880,7 +1880,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_return5",
-        name="Return EC motor 5 alarm",
+        name="Return fan 5 EC motor fault",
         address=152,
         kind="discrete_input",
         value_type="bool",
@@ -1901,7 +1901,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_supply6",
-        name="Supply EC motor 6 alarm",
+        name="Supply fan 6 EC motor fault",
         address=153,
         kind="discrete_input",
         value_type="bool",
@@ -1922,7 +1922,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_return6",
-        name="Return EC motor 6 alarm",
+        name="Return fan 6 EC motor fault",
         address=154,
         kind="discrete_input",
         value_type="bool",
@@ -1943,7 +1943,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_th_tune_temp_prb",
-        name="Th-Tune temperature sensor alarm",
+        name="Room panel th-Tune temperature sensor fault",
         address=155,
         kind="discrete_input",
         value_type="bool",
@@ -1964,7 +1964,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_th_tune_hum_prb",
-        name="Th-Tune humidity sensor alarm",
+        name="Room panel th-Tune humidity sensor fault",
         address=156,
         kind="discrete_input",
         value_type="bool",
@@ -1985,7 +1985,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_u_pc3_io_offline",
-        name="I/O extension offline",
+        name="I/O expansion module offline",
         address=157,
         kind="discrete_input",
         value_type="bool",
@@ -2468,7 +2468,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_return7",
-        name="Return EC motor 7 alarm",
+        name="Return fan 7 EC motor fault",
         address=180,
         kind="discrete_input",
         value_type="bool",
@@ -2489,7 +2489,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_return8",
-        name="Return EC motor 8 alarm",
+        name="Return fan 8 EC motor fault",
         address=181,
         kind="discrete_input",
         value_type="bool",
@@ -2510,7 +2510,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_supply7",
-        name="Supply EC motor 7 alarm",
+        name="Supply fan 7 EC motor fault",
         address=182,
         kind="discrete_input",
         value_type="bool",
@@ -2531,7 +2531,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_ec_supply8",
-        name="Supply EC motor 8 alarm",
+        name="Supply fan 8 EC motor fault",
         address=183,
         kind="discrete_input",
         value_type="bool",
@@ -2636,7 +2636,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_pc3_defrost",
-        name="Heat pump PC3 defrost",
+        name="Heat pump 3 defrost",
         address=188,
         kind="discrete_input",
         value_type="bool",
@@ -2657,7 +2657,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_work_hrs",
-        name="Maximum supply fan operating time",
+        name="Supply fan service hours reached",
         address=189,
         kind="discrete_input",
         value_type="bool",
@@ -2678,7 +2678,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_work_hrs",
-        name="Maximum return fan operating time",
+        name="Return fan service hours reached",
         address=190,
         kind="discrete_input",
         value_type="bool",
@@ -2699,7 +2699,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heater1_work_hrs",
-        name="Maximum heater 1 operating time",
+        name="Heater 1 service hours reached",
         address=191,
         kind="discrete_input",
         value_type="bool",
@@ -2720,7 +2720,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heater2_work_hrs",
-        name="Maximum heater 2 operating time",
+        name="Heater 2 service hours reached",
         address=192,
         kind="discrete_input",
         value_type="bool",
@@ -2741,7 +2741,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heater3_work_hrs",
-        name="Maximum heater 3 operating time",
+        name="Heater 3 service hours reached",
         address=193,
         kind="discrete_input",
         value_type="bool",
@@ -2762,7 +2762,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heater4_work_hrs",
-        name="Maximum heater 4 operating time",
+        name="Heater 4 service hours reached",
         address=194,
         kind="discrete_input",
         value_type="bool",
@@ -2783,7 +2783,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_cooler1_work_hrs",
-        name="Maximum cooler 1 operating time",
+        name="Cooler 1 service hours reached",
         address=195,
         kind="discrete_input",
         value_type="bool",
@@ -2804,7 +2804,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_cooler2_work_hrs",
-        name="Maximum cooler 2 operating time",
+        name="Cooler 2 service hours reached",
         address=196,
         kind="discrete_input",
         value_type="bool",
@@ -2825,7 +2825,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_cooler3_work_hrs",
-        name="Maximum cooler 3 operating time",
+        name="Cooler 3 service hours reached",
         address=197,
         kind="discrete_input",
         value_type="bool",
@@ -2846,7 +2846,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_cooler4_work_hrs",
-        name="Maximum cooler 4 operating time",
+        name="Cooler 4 service hours reached",
         address=198,
         kind="discrete_input",
         value_type="bool",
@@ -2867,7 +2867,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux1_prb",
-        name="Control loop 1 main sensor alarm",
+        name="Control loop 1 main sensor fault",
         address=199,
         kind="discrete_input",
         value_type="bool",
@@ -2888,7 +2888,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux1_prb_lim",
-        name="Control loop 1 auxiliary sensor alarm",
+        name="Control loop 1 auxiliary sensor fault",
         address=200,
         kind="discrete_input",
         value_type="bool",
@@ -2909,7 +2909,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux1_reg_din",
-        name="Control loop 1 alarm",
+        name="Control loop 1 fault",
         address=201,
         kind="discrete_input",
         value_type="bool",
@@ -2930,7 +2930,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux2_prb",
-        name="Control loop 2 main sensor alarm",
+        name="Control loop 2 main sensor fault",
         address=202,
         kind="discrete_input",
         value_type="bool",
@@ -2951,7 +2951,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux2_prb_lim",
-        name="Control loop 2 auxiliary sensor alarm",
+        name="Control loop 2 auxiliary sensor fault",
         address=203,
         kind="discrete_input",
         value_type="bool",
@@ -2972,7 +2972,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux2_reg_din",
-        name="Control loop 2 alarm",
+        name="Control loop 2 fault",
         address=204,
         kind="discrete_input",
         value_type="bool",
@@ -2993,7 +2993,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux3_prb",
-        name="Control loop 3 main sensor alarm",
+        name="Control loop 3 main sensor fault",
         address=205,
         kind="discrete_input",
         value_type="bool",
@@ -3014,7 +3014,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux3_prb_lim",
-        name="Control loop 3 auxiliary sensor alarm",
+        name="Control loop 3 auxiliary sensor fault",
         address=206,
         kind="discrete_input",
         value_type="bool",
@@ -3035,7 +3035,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux3_reg_din",
-        name="Control loop 3 alarm",
+        name="Control loop 3 fault",
         address=207,
         kind="discrete_input",
         value_type="bool",
@@ -3056,7 +3056,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux4_prb",
-        name="Control loop 4 main sensor alarm",
+        name="Control loop 4 main sensor fault",
         address=208,
         kind="discrete_input",
         value_type="bool",
@@ -3077,7 +3077,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux4_prb_lim",
-        name="Control loop 4 auxiliary sensor alarm",
+        name="Control loop 4 auxiliary sensor fault",
         address=209,
         kind="discrete_input",
         value_type="bool",
@@ -3098,7 +3098,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux4_reg_din",
-        name="Control loop 4 alarm",
+        name="Control loop 4 fault",
         address=210,
         kind="discrete_input",
         value_type="bool",
@@ -3119,7 +3119,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_cooler2",
-        name="Cooling unit 2 alarm",
+        name="Cooling unit 2 fault",
         address=211,
         kind="discrete_input",
         value_type="bool",
@@ -3140,7 +3140,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_cooler3",
-        name="Cooling unit 3 alarm",
+        name="Cooling unit 3 fault",
         address=212,
         kind="discrete_input",
         value_type="bool",
@@ -3161,7 +3161,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_dampers_work_hrs",
-        name="Maximum damper operating time",
+        name="Dampers service hours reached",
         address=213,
         kind="discrete_input",
         value_type="bool",
@@ -3182,7 +3182,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_emerson_pcalarm",
-        name="Heat pump controller alarm",
+        name="Heat pump controller fault",
         address=214,
         kind="discrete_input",
         value_type="bool",
@@ -3224,7 +3224,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heat_exchg_driver_alarm",
-        name="Rotary heat exchanger driver alarm",
+        name="Rotary heat exchanger controller fault",
         address=216,
         kind="discrete_input",
         value_type="bool",
@@ -3245,7 +3245,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heat_exchg_driver_offline",
-        name="Rotary heat exchanger driver offline",
+        name="Rotary heat exchanger controller offline",
         address=217,
         kind="discrete_input",
         value_type="bool",
@@ -3266,7 +3266,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heat_exchg_work_hrs",
-        name="Maximum heat recovery operating time",
+        name="Heat recovery service hours reached",
         address=218,
         kind="discrete_input",
         value_type="bool",
@@ -3287,7 +3287,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_humidifier",
-        name="Humidifier alarm",
+        name="Humidifier fault",
         address=219,
         kind="discrete_input",
         value_type="bool",
@@ -3308,7 +3308,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_humidifier_work_hrs",
-        name="Maximum humidifier operating time",
+        name="Humidifier service hours reached",
         address=220,
         kind="discrete_input",
         value_type="bool",
@@ -3329,7 +3329,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_inv_return3",
-        name="Return inverter 3 alarm",
+        name="Return fan inverter 3 fault",
         address=221,
         kind="discrete_input",
         value_type="bool",
@@ -3350,7 +3350,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_inv_return4",
-        name="Return inverter 4 alarm",
+        name="Return fan inverter 4 fault",
         address=222,
         kind="discrete_input",
         value_type="bool",
@@ -3371,7 +3371,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_inv_supply3",
-        name="Supply inverter 3 alarm",
+        name="Supply fan inverter 3 fault",
         address=223,
         kind="discrete_input",
         value_type="bool",
@@ -3392,7 +3392,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_inv_supply4",
-        name="Supply inverter 4 alarm",
+        name="Supply fan inverter 4 fault",
         address=224,
         kind="discrete_input",
         value_type="bool",
@@ -3413,7 +3413,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_main_temp_sens",
-        name="Main control sensor alarm",
+        name="Main control sensor fault",
         address=225,
         kind="discrete_input",
         value_type="bool",
@@ -3434,7 +3434,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_mix_damp_work_hrs",
-        name="Maximum mixing damper operating time",
+        name="Mixing damper service hours reached",
         address=226,
         kind="discrete_input",
         value_type="bool",
@@ -3455,7 +3455,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_pc1_work_hrs",
-        name="Maximum heat pump PC1 operating time",
+        name="Heat pump PC1 service hours reached",
         address=227,
         kind="discrete_input",
         value_type="bool",
@@ -3476,7 +3476,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_pc2_work_hrs",
-        name="Maximum heat pump PC2 operating time",
+        name="Heat pump PC2 service hours reached",
         address=228,
         kind="discrete_input",
         value_type="bool",
@@ -3497,7 +3497,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_pc3_work_hrs",
-        name="Maximum heat pump PC3 operating time",
+        name="Heat pump PC3 service hours reached",
         address=229,
         kind="discrete_input",
         value_type="bool",
@@ -3602,7 +3602,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_exh_temp_prb2",
-        name="Heat recovery outlet temperature sensor 2 alarm",
+        name="Heat recovery outlet temperature sensor 2 fault",
         address=234,
         kind="discrete_input",
         value_type="bool",
@@ -3623,7 +3623,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux5_reg_din",
-        name="Control loop 5 alarm",
+        name="Control loop 5 fault",
         address=235,
         kind="discrete_input",
         value_type="bool",
@@ -3644,7 +3644,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux6_reg_din",
-        name="Control loop 6 alarm",
+        name="Control loop 6 fault",
         address=236,
         kind="discrete_input",
         value_type="bool",
@@ -3665,7 +3665,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux5_prb",
-        name="Control loop 5 main sensor alarm",
+        name="Control loop 5 main sensor fault",
         address=237,
         kind="discrete_input",
         value_type="bool",
@@ -3686,7 +3686,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux5_prb_lim",
-        name="Control loop 5 auxiliary sensor alarm",
+        name="Control loop 5 auxiliary sensor fault",
         address=238,
         kind="discrete_input",
         value_type="bool",
@@ -3707,7 +3707,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux6_prb",
-        name="Control loop 6 main sensor alarm",
+        name="Control loop 6 main sensor fault",
         address=239,
         kind="discrete_input",
         value_type="bool",
@@ -3728,7 +3728,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_aux6_prb_lim",
-        name="Control loop 6 auxiliary sensor alarm",
+        name="Control loop 6 auxiliary sensor fault",
         address=240,
         kind="discrete_input",
         value_type="bool",
@@ -3770,7 +3770,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heat_cool_work_hrs",
-        name="Maximum heating-cooling coil operating time",
+        name="Reversible coil service hours reached",
         address=242,
         kind="discrete_input",
         value_type="bool",
@@ -3791,7 +3791,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_cooler4",
-        name="Cooling unit 4 alarm",
+        name="Cooling unit 4 fault",
         address=243,
         kind="discrete_input",
         value_type="bool",
@@ -3896,7 +3896,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_free_sensor1",
-        name="Additional sensor 1 alarm",
+        name="Additional sensor 1 fault",
         address=248,
         kind="discrete_input",
         value_type="bool",
@@ -3917,7 +3917,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_free_sensor2",
-        name="Additional sensor 2 alarm",
+        name="Additional sensor 2 fault",
         address=249,
         kind="discrete_input",
         value_type="bool",
@@ -3938,7 +3938,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_free_sensor3",
-        name="Additional sensor 3 alarm",
+        name="Additional sensor 3 fault",
         address=250,
         kind="discrete_input",
         value_type="bool",
@@ -3959,7 +3959,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heat_pump1",
-        name="Heat pump 1 alarm",
+        name="Heat pump 1 fault",
         address=251,
         kind="discrete_input",
         value_type="bool",
@@ -3980,7 +3980,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heat_pump2",
-        name="Heat pump 2 alarm",
+        name="Heat pump 2 fault",
         address=252,
         kind="discrete_input",
         value_type="bool",
@@ -4001,7 +4001,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_heat_pump3",
-        name="Heat pump 3 alarm",
+        name="Heat pump 3 fault",
         address=253,
         kind="discrete_input",
         value_type="bool",
@@ -4169,7 +4169,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6404",
-        name="Supply fan inverter 1 overcurrent",
+        name="Supply fan 1 overcurrent",
         address=261,
         kind="discrete_input",
         value_type="bool",
@@ -4190,7 +4190,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6405",
-        name="Supply fan inverter 1 DC overvoltage",
+        name="Supply fan 1 DC overvoltage",
         address=262,
         kind="discrete_input",
         value_type="bool",
@@ -4211,7 +4211,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6406",
-        name="Supply fan inverter 1 supply voltage fault",
+        name="Supply fan 1 supply voltage fault",
         address=263,
         kind="discrete_input",
         value_type="bool",
@@ -4232,7 +4232,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6407",
-        name="Supply fan inverter 1 inverter overload",
+        name="Supply fan 1 inverter overheating",
         address=264,
         kind="discrete_input",
         value_type="bool",
@@ -4253,7 +4253,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6408",
-        name="Supply fan inverter 1 undervoltage",
+        name="Supply fan 1 undervoltage",
         address=265,
         kind="discrete_input",
         value_type="bool",
@@ -4274,7 +4274,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6409",
-        name="Supply fan inverter 1 overheating",
+        name="Supply fan 1 inverter overload",
         address=266,
         kind="discrete_input",
         value_type="bool",
@@ -4295,7 +4295,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_640a",
-        name="Supply fan inverter 1 motor overload",
+        name="Supply fan 1 motor overheating",
         address=267,
         kind="discrete_input",
         value_type="bool",
@@ -4316,7 +4316,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_640d",
-        name="Supply fan inverter 1 external fault - ESTOP",
+        name="Supply fan 1 output phase loss or no load",
         address=268,
         kind="discrete_input",
         value_type="bool",
@@ -4337,7 +4337,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6412",
-        name="Supply fan inverter 1 programmed load current exceeded",
+        name="Supply fan 1 inverter underload",
         address=269,
         kind="discrete_input",
         value_type="bool",
@@ -4358,7 +4358,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6413",
-        name="Supply fan inverter 1 output phase loss or no load",
+        name="Supply fan 1 overheating",
         address=270,
         kind="discrete_input",
         value_type="bool",
@@ -4379,7 +4379,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6415",
-        name="Supply fan inverter 1 idle run",
+        name="Supply fan 1 idle running",
         address=271,
         kind="discrete_input",
         value_type="bool",
@@ -4400,7 +4400,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6416",
-        name="Supply fan inverter 1 inverter underload",
+        name="Supply fan 1 load current limit exceeded",
         address=272,
         kind="discrete_input",
         value_type="bool",
@@ -4421,7 +4421,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_641c",
-        name="Supply fan inverter 1 ground fault",
+        name="Supply fan 1 ground fault",
         address=273,
         kind="discrete_input",
         value_type="bool",
@@ -4442,7 +4442,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6425",
-        name="Supply fan inverter 1 motor overheating fault",
+        name="Supply fan 1 overcurrent fault",
         address=274,
         kind="discrete_input",
         value_type="bool",
@@ -4463,7 +4463,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter1_6445",
-        name="Supply fan inverter 1 overcurrent",
+        name="Supply fan 1 motor overcurrent",
         address=275,
         kind="discrete_input",
         value_type="bool",
@@ -4484,7 +4484,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6404",
-        name="Supply fan inverter 2 overcurrent",
+        name="Supply fan 2 overcurrent",
         address=276,
         kind="discrete_input",
         value_type="bool",
@@ -4505,7 +4505,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6405",
-        name="Supply fan inverter 2 DC overvoltage",
+        name="Supply fan 2 DC overvoltage",
         address=277,
         kind="discrete_input",
         value_type="bool",
@@ -4526,7 +4526,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6406",
-        name="Supply fan inverter 2 supply voltage fault",
+        name="Supply fan 2 supply voltage fault",
         address=278,
         kind="discrete_input",
         value_type="bool",
@@ -4547,7 +4547,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6407",
-        name="Supply fan inverter 2 inverter overload",
+        name="Supply fan 2 inverter overheating",
         address=279,
         kind="discrete_input",
         value_type="bool",
@@ -4568,7 +4568,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6408",
-        name="Supply fan inverter 2 undervoltage",
+        name="Supply fan 2 undervoltage",
         address=280,
         kind="discrete_input",
         value_type="bool",
@@ -4589,7 +4589,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6409",
-        name="Supply fan inverter 2 overheating",
+        name="Supply fan 2 inverter overload",
         address=281,
         kind="discrete_input",
         value_type="bool",
@@ -4610,7 +4610,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_640a",
-        name="Supply fan inverter 2 motor overload",
+        name="Supply fan 2 motor overheating",
         address=282,
         kind="discrete_input",
         value_type="bool",
@@ -4631,7 +4631,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_640d",
-        name="Supply fan inverter 2 external fault - ESTOP",
+        name="Supply fan 2 output phase loss or no load",
         address=283,
         kind="discrete_input",
         value_type="bool",
@@ -4652,7 +4652,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6412",
-        name="Supply fan inverter 2 programmed load current exceeded",
+        name="Supply fan 2 inverter underload",
         address=284,
         kind="discrete_input",
         value_type="bool",
@@ -4673,7 +4673,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6413",
-        name="Supply fan inverter 2 output phase loss or no load",
+        name="Supply fan 2 overheating",
         address=285,
         kind="discrete_input",
         value_type="bool",
@@ -4694,7 +4694,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6415",
-        name="Supply fan inverter 2 idle run",
+        name="Supply fan 2 idle running",
         address=286,
         kind="discrete_input",
         value_type="bool",
@@ -4715,7 +4715,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6416",
-        name="Supply fan inverter 2 inverter underload",
+        name="Supply fan 2 load current limit exceeded",
         address=287,
         kind="discrete_input",
         value_type="bool",
@@ -4736,7 +4736,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_641c",
-        name="Supply fan inverter 2 ground fault",
+        name="Supply fan 2 ground fault",
         address=288,
         kind="discrete_input",
         value_type="bool",
@@ -4757,7 +4757,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6425",
-        name="Supply fan inverter 2 motor overheating fault",
+        name="Supply fan 2 overcurrent fault",
         address=289,
         kind="discrete_input",
         value_type="bool",
@@ -4778,7 +4778,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter2_6445",
-        name="Supply fan inverter 2 overcurrent",
+        name="Supply fan 2 motor overcurrent",
         address=290,
         kind="discrete_input",
         value_type="bool",
@@ -4799,7 +4799,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6404",
-        name="Supply fan inverter 3 overcurrent",
+        name="Supply fan 3 overcurrent",
         address=291,
         kind="discrete_input",
         value_type="bool",
@@ -4820,7 +4820,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6405",
-        name="Supply fan inverter 3 DC overvoltage",
+        name="Supply fan 3 DC overvoltage",
         address=292,
         kind="discrete_input",
         value_type="bool",
@@ -4841,7 +4841,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6406",
-        name="Supply fan inverter 3 supply voltage fault",
+        name="Supply fan 3 supply voltage fault",
         address=293,
         kind="discrete_input",
         value_type="bool",
@@ -4862,7 +4862,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6407",
-        name="Supply fan inverter 3 inverter overload",
+        name="Supply fan 3 inverter overheating",
         address=294,
         kind="discrete_input",
         value_type="bool",
@@ -4883,7 +4883,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6408",
-        name="Supply fan inverter 3 undervoltage",
+        name="Supply fan 3 undervoltage",
         address=295,
         kind="discrete_input",
         value_type="bool",
@@ -4904,7 +4904,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6409",
-        name="Supply fan inverter 3 overheating",
+        name="Supply fan 3 inverter overload",
         address=296,
         kind="discrete_input",
         value_type="bool",
@@ -4925,7 +4925,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_640a",
-        name="Supply fan inverter 3 motor overload",
+        name="Supply fan 3 motor overheating",
         address=297,
         kind="discrete_input",
         value_type="bool",
@@ -4946,7 +4946,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_640d",
-        name="Supply fan inverter 3 external fault - ESTOP",
+        name="Supply fan 3 output phase loss or no load",
         address=298,
         kind="discrete_input",
         value_type="bool",
@@ -4967,7 +4967,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6412",
-        name="Supply fan inverter 3 programmed load current exceeded",
+        name="Supply fan 3 inverter underload",
         address=299,
         kind="discrete_input",
         value_type="bool",
@@ -4988,7 +4988,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6413",
-        name="Supply fan inverter 3 output phase loss or no load",
+        name="Supply fan 3 overheating",
         address=300,
         kind="discrete_input",
         value_type="bool",
@@ -5009,7 +5009,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6415",
-        name="Supply fan inverter 3 idle run",
+        name="Supply fan 3 idle running",
         address=301,
         kind="discrete_input",
         value_type="bool",
@@ -5030,7 +5030,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6416",
-        name="Supply fan inverter 3 inverter underload",
+        name="Supply fan 3 load current limit exceeded",
         address=302,
         kind="discrete_input",
         value_type="bool",
@@ -5051,7 +5051,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_641c",
-        name="Supply fan inverter 3 ground fault",
+        name="Supply fan 3 ground fault",
         address=303,
         kind="discrete_input",
         value_type="bool",
@@ -5072,7 +5072,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6425",
-        name="Supply fan inverter 3 motor overheating fault",
+        name="Supply fan 3 overcurrent fault",
         address=304,
         kind="discrete_input",
         value_type="bool",
@@ -5093,7 +5093,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter3_6445",
-        name="Supply fan inverter 3 overcurrent",
+        name="Supply fan 3 motor overcurrent",
         address=305,
         kind="discrete_input",
         value_type="bool",
@@ -5114,7 +5114,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6404",
-        name="Supply fan inverter 4 overcurrent",
+        name="Supply fan 4 overcurrent",
         address=306,
         kind="discrete_input",
         value_type="bool",
@@ -5135,7 +5135,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6405",
-        name="Supply fan inverter 4 DC overvoltage",
+        name="Supply fan 4 DC overvoltage",
         address=307,
         kind="discrete_input",
         value_type="bool",
@@ -5156,7 +5156,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6406",
-        name="Supply fan inverter 4 supply voltage fault",
+        name="Supply fan 4 supply voltage fault",
         address=308,
         kind="discrete_input",
         value_type="bool",
@@ -5177,7 +5177,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6407",
-        name="Supply fan inverter 4 inverter overload",
+        name="Supply fan 4 inverter overheating",
         address=309,
         kind="discrete_input",
         value_type="bool",
@@ -5198,7 +5198,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6408",
-        name="Supply fan inverter 4 undervoltage",
+        name="Supply fan 4 undervoltage",
         address=310,
         kind="discrete_input",
         value_type="bool",
@@ -5219,7 +5219,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6409",
-        name="Supply fan inverter 4 overheating",
+        name="Supply fan 4 inverter overload",
         address=311,
         kind="discrete_input",
         value_type="bool",
@@ -5240,7 +5240,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_640a",
-        name="Supply fan inverter 4 motor overload",
+        name="Supply fan 4 motor overheating",
         address=312,
         kind="discrete_input",
         value_type="bool",
@@ -5261,7 +5261,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_640d",
-        name="Supply fan inverter 4 external fault - ESTOP",
+        name="Supply fan 4 output phase loss or no load",
         address=313,
         kind="discrete_input",
         value_type="bool",
@@ -5282,7 +5282,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6412",
-        name="Supply fan inverter 4 programmed load current exceeded",
+        name="Supply fan 4 inverter underload",
         address=314,
         kind="discrete_input",
         value_type="bool",
@@ -5303,7 +5303,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6413",
-        name="Supply fan inverter 4 output phase loss or no load",
+        name="Supply fan 4 overheating",
         address=315,
         kind="discrete_input",
         value_type="bool",
@@ -5324,7 +5324,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6415",
-        name="Supply fan inverter 4 idle run",
+        name="Supply fan 4 idle running",
         address=316,
         kind="discrete_input",
         value_type="bool",
@@ -5345,7 +5345,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6416",
-        name="Supply fan inverter 4 inverter underload",
+        name="Supply fan 4 load current limit exceeded",
         address=317,
         kind="discrete_input",
         value_type="bool",
@@ -5366,7 +5366,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_641c",
-        name="Supply fan inverter 4 ground fault",
+        name="Supply fan 4 ground fault",
         address=318,
         kind="discrete_input",
         value_type="bool",
@@ -5387,7 +5387,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6425",
-        name="Supply fan inverter 4 motor overheating fault",
+        name="Supply fan 4 overcurrent fault",
         address=319,
         kind="discrete_input",
         value_type="bool",
@@ -5408,7 +5408,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_supply_fan_inverter4_6445",
-        name="Supply fan inverter 4 overcurrent",
+        name="Supply fan 4 motor overcurrent",
         address=320,
         kind="discrete_input",
         value_type="bool",
@@ -5429,7 +5429,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6404",
-        name="Return fan inverter 1 overcurrent",
+        name="Return fan 1 overcurrent",
         address=321,
         kind="discrete_input",
         value_type="bool",
@@ -5450,7 +5450,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6405",
-        name="Return fan inverter 1 DC overvoltage",
+        name="Return fan 1 DC overvoltage",
         address=322,
         kind="discrete_input",
         value_type="bool",
@@ -5471,7 +5471,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6406",
-        name="Return fan inverter 1 supply voltage fault",
+        name="Return fan 1 supply voltage fault",
         address=323,
         kind="discrete_input",
         value_type="bool",
@@ -5492,7 +5492,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6407",
-        name="Return fan inverter 1 inverter overload",
+        name="Return fan 1 inverter overheating",
         address=324,
         kind="discrete_input",
         value_type="bool",
@@ -5513,7 +5513,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6408",
-        name="Return fan inverter 1 undervoltage",
+        name="Return fan 1 undervoltage",
         address=325,
         kind="discrete_input",
         value_type="bool",
@@ -5534,7 +5534,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6409",
-        name="Return fan inverter 1 overheating",
+        name="Return fan 1 inverter overload",
         address=326,
         kind="discrete_input",
         value_type="bool",
@@ -5555,7 +5555,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_640a",
-        name="Return fan inverter 1 motor overload",
+        name="Return fan 1 motor overheating",
         address=327,
         kind="discrete_input",
         value_type="bool",
@@ -5576,7 +5576,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_640d",
-        name="Return fan inverter 1 external fault - ESTOP",
+        name="Return fan 1 output phase loss or no load",
         address=328,
         kind="discrete_input",
         value_type="bool",
@@ -5597,7 +5597,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6412",
-        name="Return fan inverter 1 programmed load current exceeded",
+        name="Return fan 1 inverter underload",
         address=329,
         kind="discrete_input",
         value_type="bool",
@@ -5618,7 +5618,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6413",
-        name="Return fan inverter 1 output phase loss or no load",
+        name="Return fan 1 overheating",
         address=330,
         kind="discrete_input",
         value_type="bool",
@@ -5639,7 +5639,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6415",
-        name="Return fan inverter 1 idle run",
+        name="Return fan 1 idle running",
         address=331,
         kind="discrete_input",
         value_type="bool",
@@ -5660,7 +5660,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6416",
-        name="Return fan inverter 1 inverter underload",
+        name="Return fan 1 load current limit exceeded",
         address=332,
         kind="discrete_input",
         value_type="bool",
@@ -5681,7 +5681,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_641c",
-        name="Return fan inverter 1 ground fault",
+        name="Return fan 1 ground fault",
         address=333,
         kind="discrete_input",
         value_type="bool",
@@ -5702,7 +5702,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6425",
-        name="Return fan inverter 1 motor overheating fault",
+        name="Return fan 1 overcurrent fault",
         address=334,
         kind="discrete_input",
         value_type="bool",
@@ -5723,7 +5723,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter1_6445",
-        name="Return fan inverter 1 overcurrent",
+        name="Return fan 1 motor overcurrent",
         address=335,
         kind="discrete_input",
         value_type="bool",
@@ -5744,7 +5744,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6404",
-        name="Return fan inverter 2 overcurrent",
+        name="Return fan 2 overcurrent",
         address=336,
         kind="discrete_input",
         value_type="bool",
@@ -5765,7 +5765,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6405",
-        name="Return fan inverter 2 DC overvoltage",
+        name="Return fan 2 DC overvoltage",
         address=337,
         kind="discrete_input",
         value_type="bool",
@@ -5786,7 +5786,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6406",
-        name="Return fan inverter 2 supply voltage fault",
+        name="Return fan 2 supply voltage fault",
         address=338,
         kind="discrete_input",
         value_type="bool",
@@ -5807,7 +5807,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6407",
-        name="Return fan inverter 2 inverter overload",
+        name="Return fan 2 inverter overheating",
         address=339,
         kind="discrete_input",
         value_type="bool",
@@ -5828,7 +5828,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6408",
-        name="Return fan inverter 2 undervoltage",
+        name="Return fan 2 undervoltage",
         address=340,
         kind="discrete_input",
         value_type="bool",
@@ -5849,7 +5849,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6409",
-        name="Return fan inverter 2 overheating",
+        name="Return fan 2 inverter overload",
         address=341,
         kind="discrete_input",
         value_type="bool",
@@ -5870,7 +5870,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_640a",
-        name="Return fan inverter 2 motor overload",
+        name="Return fan 2 motor overheating",
         address=342,
         kind="discrete_input",
         value_type="bool",
@@ -5891,7 +5891,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_640d",
-        name="Return fan inverter 2 external fault - ESTOP",
+        name="Return fan 2 output phase loss or no load",
         address=343,
         kind="discrete_input",
         value_type="bool",
@@ -5912,7 +5912,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6412",
-        name="Return fan inverter 2 programmed load current exceeded",
+        name="Return fan 2 inverter underload",
         address=344,
         kind="discrete_input",
         value_type="bool",
@@ -5933,7 +5933,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6413",
-        name="Return fan inverter 2 output phase loss or no load",
+        name="Return fan 2 overheating",
         address=345,
         kind="discrete_input",
         value_type="bool",
@@ -5954,7 +5954,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6415",
-        name="Return fan inverter 2 idle run",
+        name="Return fan 2 idle running",
         address=346,
         kind="discrete_input",
         value_type="bool",
@@ -5975,7 +5975,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6416",
-        name="Return fan inverter 2 inverter underload",
+        name="Return fan 2 load current limit exceeded",
         address=347,
         kind="discrete_input",
         value_type="bool",
@@ -5996,7 +5996,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_641c",
-        name="Return fan inverter 2 ground fault",
+        name="Return fan 2 ground fault",
         address=348,
         kind="discrete_input",
         value_type="bool",
@@ -6017,7 +6017,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6425",
-        name="Return fan inverter 2 motor overheating fault",
+        name="Return fan 2 overcurrent fault",
         address=349,
         kind="discrete_input",
         value_type="bool",
@@ -6038,7 +6038,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter2_6445",
-        name="Return fan inverter 2 overcurrent",
+        name="Return fan 2 motor overcurrent",
         address=350,
         kind="discrete_input",
         value_type="bool",
@@ -6059,7 +6059,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6404",
-        name="Return fan inverter 3 overcurrent",
+        name="Return fan 3 overcurrent",
         address=351,
         kind="discrete_input",
         value_type="bool",
@@ -6080,7 +6080,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6405",
-        name="Return fan inverter 3 DC overvoltage",
+        name="Return fan 3 DC overvoltage",
         address=352,
         kind="discrete_input",
         value_type="bool",
@@ -6101,7 +6101,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6406",
-        name="Return fan inverter 3 supply voltage fault",
+        name="Return fan 3 supply voltage fault",
         address=353,
         kind="discrete_input",
         value_type="bool",
@@ -6122,7 +6122,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6407",
-        name="Return fan inverter 3 inverter overload",
+        name="Return fan 3 inverter overheating",
         address=354,
         kind="discrete_input",
         value_type="bool",
@@ -6143,7 +6143,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6408",
-        name="Return fan inverter 3 undervoltage",
+        name="Return fan 3 undervoltage",
         address=355,
         kind="discrete_input",
         value_type="bool",
@@ -6164,7 +6164,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6409",
-        name="Return fan inverter 3 overheating",
+        name="Return fan 3 inverter overload",
         address=356,
         kind="discrete_input",
         value_type="bool",
@@ -6185,7 +6185,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_640a",
-        name="Return fan inverter 3 motor overload",
+        name="Return fan 3 motor overheating",
         address=357,
         kind="discrete_input",
         value_type="bool",
@@ -6206,7 +6206,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_640d",
-        name="Return fan inverter 3 external fault - ESTOP",
+        name="Return fan 3 output phase loss or no load",
         address=358,
         kind="discrete_input",
         value_type="bool",
@@ -6227,7 +6227,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6412",
-        name="Return fan inverter 3 programmed load current exceeded",
+        name="Return fan 3 inverter underload",
         address=359,
         kind="discrete_input",
         value_type="bool",
@@ -6248,7 +6248,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6413",
-        name="Return fan inverter 3 output phase loss or no load",
+        name="Return fan 3 overheating",
         address=360,
         kind="discrete_input",
         value_type="bool",
@@ -6269,7 +6269,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6415",
-        name="Return fan inverter 3 idle run",
+        name="Return fan 3 idle running",
         address=361,
         kind="discrete_input",
         value_type="bool",
@@ -6290,7 +6290,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6416",
-        name="Return fan inverter 3 inverter underload",
+        name="Return fan 3 load current limit exceeded",
         address=362,
         kind="discrete_input",
         value_type="bool",
@@ -6311,7 +6311,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_641c",
-        name="Return fan inverter 3 ground fault",
+        name="Return fan 3 ground fault",
         address=363,
         kind="discrete_input",
         value_type="bool",
@@ -6332,7 +6332,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6425",
-        name="Return fan inverter 3 motor overheating fault",
+        name="Return fan 3 overcurrent fault",
         address=364,
         kind="discrete_input",
         value_type="bool",
@@ -6353,7 +6353,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter3_6445",
-        name="Return fan inverter 3 overcurrent",
+        name="Return fan 3 motor overcurrent",
         address=365,
         kind="discrete_input",
         value_type="bool",
@@ -6374,7 +6374,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6404",
-        name="Return fan inverter 4 overcurrent",
+        name="Return fan 4 overcurrent",
         address=366,
         kind="discrete_input",
         value_type="bool",
@@ -6395,7 +6395,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6405",
-        name="Return fan inverter 4 DC overvoltage",
+        name="Return fan 4 DC overvoltage",
         address=367,
         kind="discrete_input",
         value_type="bool",
@@ -6416,7 +6416,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6406",
-        name="Return fan inverter 4 supply voltage fault",
+        name="Return fan 4 supply voltage fault",
         address=368,
         kind="discrete_input",
         value_type="bool",
@@ -6437,7 +6437,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6407",
-        name="Return fan inverter 4 inverter overload",
+        name="Return fan 4 inverter overheating",
         address=369,
         kind="discrete_input",
         value_type="bool",
@@ -6458,7 +6458,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6408",
-        name="Return fan inverter 4 undervoltage",
+        name="Return fan 4 undervoltage",
         address=370,
         kind="discrete_input",
         value_type="bool",
@@ -6479,7 +6479,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6409",
-        name="Return fan inverter 4 overheating",
+        name="Return fan 4 inverter overload",
         address=371,
         kind="discrete_input",
         value_type="bool",
@@ -6500,7 +6500,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_640a",
-        name="Return fan inverter 4 motor overload",
+        name="Return fan 4 motor overheating",
         address=372,
         kind="discrete_input",
         value_type="bool",
@@ -6521,7 +6521,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_640d",
-        name="Return fan inverter 4 external fault - ESTOP",
+        name="Return fan 4 output phase loss or no load",
         address=373,
         kind="discrete_input",
         value_type="bool",
@@ -6542,7 +6542,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6412",
-        name="Return fan inverter 4 programmed load current exceeded",
+        name="Return fan 4 inverter underload",
         address=374,
         kind="discrete_input",
         value_type="bool",
@@ -6563,7 +6563,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6413",
-        name="Return fan inverter 4 output phase loss or no load",
+        name="Return fan 4 overheating",
         address=375,
         kind="discrete_input",
         value_type="bool",
@@ -6584,7 +6584,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6415",
-        name="Return fan inverter 4 idle run",
+        name="Return fan 4 idle running",
         address=376,
         kind="discrete_input",
         value_type="bool",
@@ -6605,7 +6605,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6416",
-        name="Return fan inverter 4 inverter underload",
+        name="Return fan 4 load current limit exceeded",
         address=377,
         kind="discrete_input",
         value_type="bool",
@@ -6626,7 +6626,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_641c",
-        name="Return fan inverter 4 ground fault",
+        name="Return fan 4 ground fault",
         address=378,
         kind="discrete_input",
         value_type="bool",
@@ -6647,7 +6647,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6425",
-        name="Return fan inverter 4 motor overheating fault",
+        name="Return fan 4 overcurrent fault",
         address=379,
         kind="discrete_input",
         value_type="bool",
@@ -6668,7 +6668,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_return_fan_inverter4_6445",
-        name="Return fan inverter 4 overcurrent",
+        name="Return fan 4 motor overcurrent",
         address=380,
         kind="discrete_input",
         value_type="bool",
@@ -6710,7 +6710,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_uv_lamp_work_hrs",
-        name="Maximum UV lamp operating time",
+        name="UV lamp service hours reached",
         address=382,
         kind="discrete_input",
         value_type="bool",
@@ -6752,7 +6752,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="alarm_reset_by_bms",
-        name="Reset alarms",
+        name="Alarm reset by BMS",
         address=62,
         kind="holding_register",
         value_type="bool",
@@ -6776,7 +6776,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="bms_unit_enable",
-        name="BMS unit enable",
+        name="Operation enable by BMS",
         address=61,
         kind="holding_register",
         value_type="bool",
@@ -6800,7 +6800,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="season_source",
-        name="Season source",
+        name="Season selection source",
         address=100,
         kind="holding_register",
         value_type="uint",
@@ -6907,7 +6907,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="transition_weeks",
-        name="Transition weeks",
+        name="Transition period length in weeks",
         address=105,
         kind="holding_register",
         value_type="uint",
@@ -6927,7 +6927,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="transition_cooling_lock_temperature",
-        name="Cooling lock temperature",
+        name="Transition period cooling lock temperature",
         address=106,
         kind="holding_register",
         value_type="real",
@@ -6947,7 +6947,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="transition_heating_lock_temperature",
-        name="Heating lock temperature",
+        name="Transition period heating lock temperature",
         address=107,
         kind="holding_register",
         value_type="real",
@@ -6967,7 +6967,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="temperature_lead_sensor",
-        name="Temperature lead sensor",
+        name="Temperature control lead sensor",
         address=300,
         kind="holding_register",
         value_type="uint",
@@ -6992,7 +6992,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="humidity_lead_sensor",
-        name="Humidity lead sensor",
+        name="Humidity control lead sensor",
         address=305,
         kind="holding_register",
         value_type="uint",
@@ -7016,7 +7016,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="temperature_heat_pid_kp",
-        name="Temperature heat PID Kp",
+        name="Heating temperature PID proportional gain",
         address=200,
         kind="holding_register",
         value_type="real",
@@ -7036,7 +7036,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="temperature_heat_pid_ti",
-        name="Temperature heat PID Ti",
+        name="Heating temperature PID integral time",
         address=201,
         kind="holding_register",
         value_type="real",
@@ -7056,7 +7056,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="temperature_heat_pid_td",
-        name="Temperature heat PID Td",
+        name="Heating temperature PID derivative time",
         address=202,
         kind="holding_register",
         value_type="real",
@@ -7076,7 +7076,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="temperature_heat_deadband",
-        name="Temperature heat deadband",
+        name="Heating temperature deadband",
         address=203,
         kind="holding_register",
         value_type="real",
@@ -7096,7 +7096,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="humidity_pid_kp",
-        name="Humidity PID Kp",
+        name="Humidity PID proportional gain",
         address=204,
         kind="holding_register",
         value_type="real",
@@ -7116,7 +7116,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="humidity_pid_ti",
-        name="Humidity PID Ti",
+        name="Humidity PID integral time",
         address=205,
         kind="holding_register",
         value_type="real",
@@ -7136,7 +7136,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="humidity_pid_td",
-        name="Humidity PID Td",
+        name="Humidity PID derivative time",
         address=206,
         kind="holding_register",
         value_type="real",
@@ -7156,7 +7156,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="humidity_deadband",
-        name="Humidity deadband",
+        name="Humidity control deadband",
         address=207,
         kind="holding_register",
         value_type="real",
@@ -7176,7 +7176,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="air_quality_pid_kp",
-        name="Air quality PID Kp",
+        name="CO₂ control proportional gain",
         address=208,
         kind="holding_register",
         value_type="real",
@@ -7196,7 +7196,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="air_quality_pid_ti",
-        name="Air quality PID Ti",
+        name="CO₂ control integral time",
         address=209,
         kind="holding_register",
         value_type="real",
@@ -7216,7 +7216,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="air_quality_pid_td",
-        name="Air quality PID Td",
+        name="CO₂ control derivative time",
         address=210,
         kind="holding_register",
         value_type="real",
@@ -7236,7 +7236,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="air_quality_deadband",
-        name="Air quality deadband",
+        name="CO₂ control deadband",
         address=211,
         kind="holding_register",
         value_type="real",
@@ -7256,7 +7256,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_pressure_pid_kp",
-        name="Supply pressure PID Kp",
+        name="Supply pressure control proportional gain",
         address=212,
         kind="holding_register",
         value_type="real",
@@ -7276,7 +7276,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_pressure_pid_ti",
-        name="Supply pressure PID Ti",
+        name="Supply pressure control integral time",
         address=213,
         kind="holding_register",
         value_type="real",
@@ -7296,7 +7296,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_pressure_pid_td",
-        name="Supply pressure PID Td",
+        name="Supply pressure control derivative time",
         address=214,
         kind="holding_register",
         value_type="real",
@@ -7316,7 +7316,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_pressure_deadband",
-        name="Supply pressure deadband",
+        name="Supply pressure control deadband",
         address=215,
         kind="holding_register",
         value_type="real",
@@ -7396,7 +7396,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="controller_minute",
-        name="Controller minute",
+        name="Controller clock minute",
         address=1173,
         kind="holding_register",
         value_type="uint",
@@ -7416,7 +7416,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="controller_hour",
-        name="Controller hour",
+        name="Controller clock hour",
         address=1174,
         kind="holding_register",
         value_type="uint",
@@ -7436,7 +7436,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="controller_day",
-        name="Controller day",
+        name="Controller clock day of month",
         address=1175,
         kind="holding_register",
         value_type="uint",
@@ -7456,7 +7456,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="controller_month",
-        name="Controller month",
+        name="Controller clock month",
         address=1176,
         kind="holding_register",
         value_type="uint",
@@ -7476,7 +7476,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="controller_year",
-        name="Controller year",
+        name="Controller clock year (2 digits)",
         address=1177,
         kind="holding_register",
         value_type="uint",
@@ -7496,7 +7496,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="controller_time_save",
-        name="Save controller time",
+        name="Save controller clock settings",
         address=1178,
         kind="holding_register",
         value_type="bool",
@@ -7520,7 +7520,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="economy_heating_temperature_setpoint",
-        name="Economy heating temperature",
+        name="Economy winter temperature setpoint",
         address=0,
         kind="holding_register",
         value_type="real",
@@ -7540,7 +7540,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="economy_cooling_temperature_setpoint",
-        name="Economy cooling temperature",
+        name="Economy summer temperature setpoint",
         address=1,
         kind="holding_register",
         value_type="real",
@@ -7560,7 +7560,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_heating_temperature_setpoint",
-        name="Comfort heating temperature",
+        name="Comfort winter temperature setpoint",
         address=2,
         kind="holding_register",
         value_type="real",
@@ -7580,7 +7580,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_cooling_temperature_setpoint",
-        name="Comfort cooling temperature",
+        name="Comfort summer temperature setpoint",
         address=3,
         kind="holding_register",
         value_type="real",
@@ -7600,7 +7600,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_plus_heating_temperature_setpoint",
-        name="Comfort+ heating temperature",
+        name="Comfort+ winter temperature setpoint",
         address=4,
         kind="holding_register",
         value_type="real",
@@ -7620,7 +7620,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_plus_cooling_temperature_setpoint",
-        name="Comfort+ cooling temperature",
+        name="Comfort+ summer temperature setpoint",
         address=5,
         kind="holding_register",
         value_type="real",
@@ -7640,7 +7640,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="economy_heating_humidity_setpoint",
-        name="Economy heating humidity",
+        name="Economy winter humidity setpoint",
         address=6,
         kind="holding_register",
         value_type="real",
@@ -7660,7 +7660,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="economy_cooling_humidity_setpoint",
-        name="Economy cooling humidity",
+        name="Economy summer humidity setpoint",
         address=7,
         kind="holding_register",
         value_type="real",
@@ -7680,7 +7680,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_heating_humidity_setpoint",
-        name="Comfort heating humidity",
+        name="Comfort winter humidity setpoint",
         address=8,
         kind="holding_register",
         value_type="real",
@@ -7700,7 +7700,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_cooling_humidity_setpoint",
-        name="Comfort cooling humidity",
+        name="Comfort summer humidity setpoint",
         address=9,
         kind="holding_register",
         value_type="real",
@@ -7720,7 +7720,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_plus_heating_humidity_setpoint",
-        name="Comfort+ heating humidity",
+        name="Comfort+ winter humidity setpoint",
         address=10,
         kind="holding_register",
         value_type="real",
@@ -7740,7 +7740,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_plus_cooling_humidity_setpoint",
-        name="Comfort+ cooling humidity",
+        name="Comfort+ summer humidity setpoint",
         address=11,
         kind="holding_register",
         value_type="real",
@@ -7760,7 +7760,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="economy_co2_setpoint",
-        name="Economy CO2",
+        name="Economy CO₂ setpoint",
         address=12,
         kind="holding_register",
         value_type="real",
@@ -7780,7 +7780,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_co2_setpoint",
-        name="Comfort CO2",
+        name="Comfort CO₂ setpoint",
         address=13,
         kind="holding_register",
         value_type="real",
@@ -7800,7 +7800,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_plus_co2_setpoint",
-        name="Comfort+ CO2",
+        name="Comfort+ CO₂ setpoint",
         address=14,
         kind="holding_register",
         value_type="real",
@@ -7820,7 +7820,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="standby_heating_off_temperature",
-        name="Standby heating off temperature",
+        name="Standby winter switch-off temperature",
         address=15,
         kind="holding_register",
         value_type="real",
@@ -7840,7 +7840,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="standby_heating_on_temperature",
-        name="Standby heating on temperature",
+        name="Standby winter switch-on temperature",
         address=16,
         kind="holding_register",
         value_type="real",
@@ -7860,7 +7860,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="standby_cooling_off_temperature",
-        name="Standby cooling off temperature",
+        name="Standby summer switch-off temperature",
         address=17,
         kind="holding_register",
         value_type="real",
@@ -7880,7 +7880,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="standby_cooling_on_temperature",
-        name="Standby cooling on temperature",
+        name="Standby summer switch-on temperature",
         address=18,
         kind="holding_register",
         value_type="real",
@@ -7900,7 +7900,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="standby_direction",
-        name="Standby direction",
+        name="Standby program mode",
         address=19,
         kind="holding_register",
         value_type="uint",
@@ -7925,7 +7925,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_speed_gear_1",
-        name="Supply speed gear 1",
+        name="Supply fan speed for gear 1",
         address=23,
         kind="holding_register",
         value_type="int",
@@ -7945,7 +7945,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_speed_gear_2",
-        name="Supply speed gear 2",
+        name="Supply fan speed for gear 2",
         address=24,
         kind="holding_register",
         value_type="int",
@@ -7965,7 +7965,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_speed_gear_3",
-        name="Supply speed gear 3",
+        name="Supply fan speed for gear 3",
         address=25,
         kind="holding_register",
         value_type="int",
@@ -7985,7 +7985,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_speed_gear_1",
-        name="Return speed gear 1",
+        name="Return fan speed for gear 1",
         address=26,
         kind="holding_register",
         value_type="int",
@@ -8005,7 +8005,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_speed_gear_2",
-        name="Return speed gear 2",
+        name="Return fan speed for gear 2",
         address=27,
         kind="holding_register",
         value_type="int",
@@ -8025,7 +8025,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_speed_gear_3",
-        name="Return speed gear 3",
+        name="Return fan speed for gear 3",
         address=28,
         kind="holding_register",
         value_type="int",
@@ -8045,7 +8045,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_pressure_gear_1",
-        name="Supply pressure gear 1",
+        name="Supply pressure setpoint for gear 1",
         address=29,
         kind="holding_register",
         value_type="int",
@@ -8065,7 +8065,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_pressure_gear_2",
-        name="Supply pressure gear 2",
+        name="Supply pressure setpoint for gear 2",
         address=30,
         kind="holding_register",
         value_type="int",
@@ -8085,7 +8085,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_pressure_gear_3",
-        name="Supply pressure gear 3",
+        name="Supply pressure setpoint for gear 3",
         address=31,
         kind="holding_register",
         value_type="int",
@@ -8105,7 +8105,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_pressure_gear_1",
-        name="Return pressure gear 1",
+        name="Return pressure setpoint for gear 1",
         address=32,
         kind="holding_register",
         value_type="int",
@@ -8125,7 +8125,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_pressure_gear_2",
-        name="Return pressure gear 2",
+        name="Return pressure setpoint for gear 2",
         address=33,
         kind="holding_register",
         value_type="int",
@@ -8145,7 +8145,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_pressure_gear_3",
-        name="Return pressure gear 3",
+        name="Return pressure setpoint for gear 3",
         address=34,
         kind="holding_register",
         value_type="int",
@@ -8165,7 +8165,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_airflow_gear_1",
-        name="Supply airflow gear 1",
+        name="Supply airflow setpoint for gear 1",
         address=35,
         kind="holding_register",
         value_type="int",
@@ -8185,7 +8185,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_airflow_gear_2",
-        name="Supply airflow gear 2",
+        name="Supply airflow setpoint for gear 2",
         address=36,
         kind="holding_register",
         value_type="int",
@@ -8205,7 +8205,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_airflow_gear_3",
-        name="Supply airflow gear 3",
+        name="Supply airflow setpoint for gear 3",
         address=37,
         kind="holding_register",
         value_type="int",
@@ -8225,7 +8225,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_airflow_gear_1",
-        name="Return airflow gear 1",
+        name="Return airflow setpoint for gear 1",
         address=38,
         kind="holding_register",
         value_type="int",
@@ -8245,7 +8245,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_airflow_gear_2",
-        name="Return airflow gear 2",
+        name="Return airflow setpoint for gear 2",
         address=39,
         kind="holding_register",
         value_type="int",
@@ -8265,7 +8265,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_airflow_gear_3",
-        name="Return airflow gear 3",
+        name="Return airflow setpoint for gear 3",
         address=40,
         kind="holding_register",
         value_type="int",
@@ -8285,7 +8285,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="economy_program_fan_gear",
-        name="Economy fan gear",
+        name="Economy program fan gear",
         address=41,
         kind="holding_register",
         value_type="uint",
@@ -8310,7 +8310,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_program_fan_gear",
-        name="Comfort fan gear",
+        name="Comfort program fan gear",
         address=42,
         kind="holding_register",
         value_type="uint",
@@ -8335,7 +8335,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="comfort_plus_program_fan_gear",
-        name="Comfort+ fan gear",
+        name="Comfort+ program fan gear",
         address=43,
         kind="holding_register",
         value_type="uint",
@@ -8360,7 +8360,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="standby_program_fan_gear",
-        name="Standby fan gear",
+        name="Standby program fan gear",
         address=44,
         kind="holding_register",
         value_type="uint",
@@ -8385,7 +8385,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_hum_reg_msk",
-        name="En hum reg",
+        name="Humidity control enabled",
         address=1000,
         kind="coil",
         value_type="bool",
@@ -8405,7 +8405,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_mix_damp",
-        name="En mix damp",
+        name="Mixing damper enabled",
         address=1008,
         kind="coil",
         value_type="bool",
@@ -8425,7 +8425,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_heat_exchg",
-        name="En heat exchg",
+        name="Heat recovery enabled",
         address=1009,
         kind="coil",
         value_type="bool",
@@ -8445,7 +8445,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_cooler1",
-        name="En cooler1",
+        name="Cooler 1 enabled",
         address=1010,
         kind="coil",
         value_type="bool",
@@ -8465,7 +8465,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_cooler2",
-        name="En cooler2",
+        name="Cooler 2 enabled",
         address=1011,
         kind="coil",
         value_type="bool",
@@ -8485,7 +8485,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_cooler3",
-        name="En cooler3",
+        name="Cooler 3 enabled",
         address=1012,
         kind="coil",
         value_type="bool",
@@ -8505,7 +8505,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_heater1",
-        name="En heater1",
+        name="Heater 1 enabled",
         address=1013,
         kind="coil",
         value_type="bool",
@@ -8525,7 +8525,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_heater2",
-        name="En heater2",
+        name="Heater 2 enabled",
         address=1014,
         kind="coil",
         value_type="bool",
@@ -8545,7 +8545,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_heater3",
-        name="En heater3",
+        name="Heater 3 enabled",
         address=1015,
         kind="coil",
         value_type="bool",
@@ -8565,7 +8565,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_heat_exchg_1016",
-        name="En heat exchg",
+        name="Heat recovery enabled (coil 1016)",
         address=1016,
         kind="coil",
         value_type="bool",
@@ -8585,7 +8585,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_humidification",
-        name="En humidification",
+        name="Humidifier enabled",
         address=1017,
         kind="coil",
         value_type="bool",
@@ -8605,7 +8605,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_mix_damp_1018",
-        name="En mix damp",
+        name="Mixing damper enabled (coil 1018)",
         address=1018,
         kind="coil",
         value_type="bool",
@@ -8625,7 +8625,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_pc1",
-        name="En PC1",
+        name="Heat pump 1 enabled",
         address=1019,
         kind="coil",
         value_type="bool",
@@ -8645,7 +8645,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_pc1_1020",
-        name="En PC1",
+        name="Heat pump 1 enabled (coil 1020)",
         address=1020,
         kind="coil",
         value_type="bool",
@@ -8665,7 +8665,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_pc1_1021",
-        name="En PC1",
+        name="Heat pump 1 enabled (coil 1021)",
         address=1021,
         kind="coil",
         value_type="bool",
@@ -8685,7 +8685,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_pc2",
-        name="En PC2",
+        name="Heat pump 2 enabled",
         address=1022,
         kind="coil",
         value_type="bool",
@@ -8705,7 +8705,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_pc2_1023",
-        name="En PC2",
+        name="Heat pump 2 enabled (coil 1023)",
         address=1023,
         kind="coil",
         value_type="bool",
@@ -8725,7 +8725,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_pc2_1024",
-        name="En PC2",
+        name="Heat pump 2 enabled (coil 1024)",
         address=1024,
         kind="coil",
         value_type="bool",
@@ -8745,7 +8745,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_return_fan",
-        name="En return fan",
+        name="Return fan enabled",
         address=1025,
         kind="coil",
         value_type="bool",
@@ -8765,7 +8765,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_supply_fan",
-        name="En supply fan",
+        name="Supply fan enabled",
         address=1026,
         kind="coil",
         value_type="bool",
@@ -8785,7 +8785,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_cool_img",
-        name="Msk cool img",
+        name="Coolers running",
         address=1028,
         kind="coil",
         value_type="bool",
@@ -8805,7 +8805,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_heat_img",
-        name="Msk heat img",
+        name="Heaters running",
         address=1029,
         kind="coil",
         value_type="bool",
@@ -8825,7 +8825,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_hum_img",
-        name="Msk hum img",
+        name="Humidifier running",
         address=1030,
         kind="coil",
         value_type="bool",
@@ -8845,7 +8845,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_dehum_img",
-        name="Msk dehum img",
+        name="Dehumidification running",
         address=1031,
         kind="coil",
         value_type="bool",
@@ -8865,7 +8865,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_heat_exchg_img",
-        name="Msk heat exchg img",
+        name="Heat recovery running",
         address=1032,
         kind="coil",
         value_type="bool",
@@ -8885,7 +8885,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_hum_ok",
-        name="Msk hum ok",
+        name="Humidity controller idle",
         address=1033,
         kind="coil",
         value_type="bool",
@@ -8905,7 +8905,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_temp_ok",
-        name="Msk temp ok",
+        name="Temperature controller idle",
         address=1034,
         kind="coil",
         value_type="bool",
@@ -8925,7 +8925,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_fan_ok",
-        name="Msk fan ok",
+        name="Fans idle",
         address=1035,
         kind="coil",
         value_type="bool",
@@ -8945,7 +8945,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_heat_exchg_ok",
-        name="Msk heat exchg ok",
+        name="Heat recovery idle",
         address=1036,
         kind="coil",
         value_type="bool",
@@ -8965,7 +8965,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_mix_damp_ok",
-        name="Msk mix damp OK",
+        name="Mixing damper idle",
         address=1037,
         kind="coil",
         value_type="bool",
@@ -8985,7 +8985,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_alarm_dout_val",
-        name="DO alarm DOUT",
+        name="Critical alarm stopping the unit",
         address=1041,
         kind="coil",
         value_type="bool",
@@ -9005,7 +9005,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_heater4",
-        name="En heater4",
+        name="Heater 4 enabled",
         address=1042,
         kind="coil",
         value_type="bool",
@@ -9025,7 +9025,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_cooler4",
-        name="En cooler4",
+        name="Cooler 4 enabled",
         address=1043,
         kind="coil",
         value_type="bool",
@@ -9045,7 +9045,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_pc3",
-        name="En PC3",
+        name="Heat pump 3 enabled",
         address=1044,
         kind="coil",
         value_type="bool",
@@ -9065,7 +9065,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="en_pc3_1045",
-        name="En PC3",
+        name="Heat pump 3 enabled (coil 1045)",
         address=1045,
         kind="coil",
         value_type="bool",
@@ -9085,7 +9085,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater1_do1_val",
-        name="DO heater1 DO1",
+        name="Heater 1 digital output 1",
         address=0,
         kind="discrete_input",
         value_type="bool",
@@ -9105,7 +9105,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater1_do2_val",
-        name="DO heater1 DO2",
+        name="Heater 1 digital output 2",
         address=1,
         kind="discrete_input",
         value_type="bool",
@@ -9125,7 +9125,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater1_do3_val",
-        name="DO heater1 DO3",
+        name="Heater 1 digital output 3",
         address=2,
         kind="discrete_input",
         value_type="bool",
@@ -9145,7 +9145,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater1_do4_val",
-        name="DO heater1 DO4",
+        name="Heater 1 digital output 4",
         address=3,
         kind="discrete_input",
         value_type="bool",
@@ -9165,7 +9165,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater2_do1_val",
-        name="DO heater2 DO1",
+        name="Heater 2 digital output 1",
         address=4,
         kind="discrete_input",
         value_type="bool",
@@ -9185,7 +9185,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater2_do2_val",
-        name="DO heater2 DO2",
+        name="Heater 2 digital output 2",
         address=5,
         kind="discrete_input",
         value_type="bool",
@@ -9205,7 +9205,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater2_do3_val",
-        name="DO heater2 DO3",
+        name="Heater 2 digital output 3",
         address=6,
         kind="discrete_input",
         value_type="bool",
@@ -9225,7 +9225,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater2_do4_val",
-        name="DO heater2 DO4",
+        name="Heater 2 digital output 4",
         address=7,
         kind="discrete_input",
         value_type="bool",
@@ -9245,7 +9245,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater3_do1_val",
-        name="DO heater3 DO1",
+        name="Heater 3 digital output 1",
         address=8,
         kind="discrete_input",
         value_type="bool",
@@ -9265,7 +9265,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater3_do2_val",
-        name="DO heater3 DO2",
+        name="Heater 3 digital output 2",
         address=9,
         kind="discrete_input",
         value_type="bool",
@@ -9285,7 +9285,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater3_do3_val",
-        name="DO heater3 DO3",
+        name="Heater 3 digital output 3",
         address=10,
         kind="discrete_input",
         value_type="bool",
@@ -9305,7 +9305,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater3_do4_val",
-        name="DO heater3 DO4",
+        name="Heater 3 digital output 4",
         address=11,
         kind="discrete_input",
         value_type="bool",
@@ -9325,7 +9325,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater4_do1_val",
-        name="DO heater4 DO1",
+        name="Heater 4 digital output 1",
         address=12,
         kind="discrete_input",
         value_type="bool",
@@ -9345,7 +9345,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater4_do2_val",
-        name="DO heater4 DO2",
+        name="Heater 4 digital output 2",
         address=13,
         kind="discrete_input",
         value_type="bool",
@@ -9365,7 +9365,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater4_do3_val",
-        name="DO heater4 DO3",
+        name="Heater 4 digital output 3",
         address=14,
         kind="discrete_input",
         value_type="bool",
@@ -9385,7 +9385,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heater4_do4_val",
-        name="DO heater4 DO4",
+        name="Heater 4 digital output 4",
         address=15,
         kind="discrete_input",
         value_type="bool",
@@ -9405,7 +9405,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler1_do1_val",
-        name="DO cooler1 DO1",
+        name="Cooler 1 digital output 1",
         address=16,
         kind="discrete_input",
         value_type="bool",
@@ -9425,7 +9425,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler1_do2_val",
-        name="DO cooler1 DO2",
+        name="Cooler 1 digital output 2",
         address=17,
         kind="discrete_input",
         value_type="bool",
@@ -9445,7 +9445,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler1_do3_val",
-        name="DO cooler1 DO3",
+        name="Cooler 1 digital output 3",
         address=18,
         kind="discrete_input",
         value_type="bool",
@@ -9465,7 +9465,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler2_do1_val",
-        name="DO cooler2 DO1",
+        name="Cooler 2 digital output 1",
         address=19,
         kind="discrete_input",
         value_type="bool",
@@ -9485,7 +9485,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler2_do2_val",
-        name="DO cooler2 DO2",
+        name="Cooler 2 digital output 2",
         address=20,
         kind="discrete_input",
         value_type="bool",
@@ -9505,7 +9505,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler2_do3_val",
-        name="DO cooler2 DO3",
+        name="Cooler 2 digital output 3",
         address=21,
         kind="discrete_input",
         value_type="bool",
@@ -9525,7 +9525,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler3_do1_val",
-        name="DO cooler3 DO1",
+        name="Cooler 3 digital output 1",
         address=22,
         kind="discrete_input",
         value_type="bool",
@@ -9545,7 +9545,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler3_do2_val",
-        name="DO cooler3 DO2",
+        name="Cooler 3 digital output 2",
         address=23,
         kind="discrete_input",
         value_type="bool",
@@ -9565,7 +9565,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler3_do3_val",
-        name="DO cooler3 DO3",
+        name="Cooler 3 digital output 3",
         address=24,
         kind="discrete_input",
         value_type="bool",
@@ -9585,7 +9585,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler4_do1_val",
-        name="DO cooler4 DO1",
+        name="Cooler 4 digital output 1",
         address=25,
         kind="discrete_input",
         value_type="bool",
@@ -9605,7 +9605,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler4_do2_val",
-        name="DO cooler4 DO2",
+        name="Cooler 4 digital output 2",
         address=26,
         kind="discrete_input",
         value_type="bool",
@@ -9625,7 +9625,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_cooler4_do3_val",
-        name="DO cooler4 DO3",
+        name="Cooler 4 digital output 3",
         address=27,
         kind="discrete_input",
         value_type="bool",
@@ -9645,7 +9645,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc1_heat_dout_val",
-        name="DO PC1 heat DOUT",
+        name="Heat pump 1 heating output",
         address=28,
         kind="discrete_input",
         value_type="bool",
@@ -9665,7 +9665,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc1_cool_dout_val",
-        name="DO PC1 cool DOUT",
+        name="Heat pump 1 cooling output",
         address=29,
         kind="discrete_input",
         value_type="bool",
@@ -9685,7 +9685,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc1_com_dout_val",
-        name="DO PC1 com DOUT",
+        name="Heat pump 1 start output",
         address=30,
         kind="discrete_input",
         value_type="bool",
@@ -9705,7 +9705,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc2_heat_dout_val",
-        name="DO PC2 heat DOUT",
+        name="Heat pump 2 heating output",
         address=31,
         kind="discrete_input",
         value_type="bool",
@@ -9725,7 +9725,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc2_cool_dout_val",
-        name="DO PC2 cool DOUT",
+        name="Heat pump 2 cooling output",
         address=32,
         kind="discrete_input",
         value_type="bool",
@@ -9745,7 +9745,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc2_com_dout_val",
-        name="DO PC2 com DOUT",
+        name="Heat pump 2 start output",
         address=33,
         kind="discrete_input",
         value_type="bool",
@@ -9765,7 +9765,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc3_heat_dout_val",
-        name="DO PC3 heat DOUT",
+        name="Heat pump 3 heating output",
         address=34,
         kind="discrete_input",
         value_type="bool",
@@ -9785,7 +9785,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc3_cool_dout_val",
-        name="DO PC3 cool DOUT",
+        name="Heat pump 3 cooling output",
         address=35,
         kind="discrete_input",
         value_type="bool",
@@ -9805,7 +9805,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_pc3_com_dout_val",
-        name="DO PC3 com DOUT",
+        name="Heat pump 3 start output",
         address=36,
         kind="discrete_input",
         value_type="bool",
@@ -9825,7 +9825,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heat_exchg_do1_val",
-        name="DO heat exchg DO1",
+        name="Heat recovery output",
         address=37,
         kind="discrete_input",
         value_type="bool",
@@ -9845,7 +9845,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_mix_damp_do1_val",
-        name="DO mix damp DO1",
+        name="Mixing damper output",
         address=38,
         kind="discrete_input",
         value_type="bool",
@@ -9865,7 +9865,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_humidifier_do1_val",
-        name="DO humidifier DO1",
+        name="Humidifier start output",
         address=39,
         kind="discrete_input",
         value_type="bool",
@@ -9885,7 +9885,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_supply_fan_do1_val",
-        name="DO supply fan DO1",
+        name="Supply fans start output",
         address=40,
         kind="discrete_input",
         value_type="bool",
@@ -9905,7 +9905,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_return_fan_do1_val",
-        name="DO return fan DO1",
+        name="Return fans start output",
         address=41,
         kind="discrete_input",
         value_type="bool",
@@ -9925,7 +9925,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_on_off_damp_do1_val",
-        name="DO on off damp DO1",
+        name="Damper opening output",
         address=42,
         kind="discrete_input",
         value_type="bool",
@@ -9945,7 +9945,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_run_dout_val",
-        name="DO run DOUT",
+        name="Operation signal output",
         address=43,
         kind="discrete_input",
         value_type="bool",
@@ -9965,7 +9965,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_filtr_dout_val",
-        name="DO filtr DOUT",
+        name="Dirty filter signal output",
         address=44,
         kind="discrete_input",
         value_type="bool",
@@ -9985,7 +9985,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_alarm_dout_val_45",
-        name="DO alarm DOUT",
+        name="Alarm signal output",
         address=45,
         kind="discrete_input",
         value_type="bool",
@@ -10005,7 +10005,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_aux1_dout_val",
-        name="DO aux1 digital output",
+        name="Auxiliary control loop 1 output",
         address=46,
         kind="discrete_input",
         value_type="bool",
@@ -10025,7 +10025,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_aux2_dout_val",
-        name="DO aux2 digital output",
+        name="Auxiliary control loop 2 output",
         address=47,
         kind="discrete_input",
         value_type="bool",
@@ -10045,7 +10045,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_aux3_dout_val",
-        name="DO aux3 digital output",
+        name="Auxiliary control loop 3 output",
         address=48,
         kind="discrete_input",
         value_type="bool",
@@ -10065,7 +10065,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_aux4_dout_val",
-        name="DO aux4 digital output",
+        name="Auxiliary control loop 4 output",
         address=49,
         kind="discrete_input",
         value_type="bool",
@@ -10085,7 +10085,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="unit_cool_heat_mode",
-        name="Unit cool heat mode",
+        name="Winter season active",
         address=50,
         kind="discrete_input",
         value_type="bool",
@@ -10105,7 +10105,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_aux5_dout_val",
-        name="DO aux5 digital output",
+        name="Auxiliary control loop 5 output",
         address=51,
         kind="discrete_input",
         value_type="bool",
@@ -10125,7 +10125,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_aux6_dout_val",
-        name="DO aux6 digital output",
+        name="Auxiliary control loop 6 output",
         address=52,
         kind="discrete_input",
         value_type="bool",
@@ -10145,7 +10145,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_proport_setter1_val",
-        name="DO proport setter1",
+        name="External setpoint 1 output",
         address=53,
         kind="discrete_input",
         value_type="bool",
@@ -10165,7 +10165,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_proport_setter2_val",
-        name="DO proport setter2",
+        name="External setpoint 2 output",
         address=54,
         kind="discrete_input",
         value_type="bool",
@@ -10185,7 +10185,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heat_cool_com_dout_val",
-        name="DO heat cool com DOUT",
+        name="Reversible coil common output",
         address=55,
         kind="discrete_input",
         value_type="bool",
@@ -10205,7 +10205,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heat_cool_cool_dout_val",
-        name="DO heat cool cool DOUT",
+        name="Reversible coil cooling output",
         address=56,
         kind="discrete_input",
         value_type="bool",
@@ -10225,7 +10225,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_heat_cool_heat_dout_val",
-        name="DO heat cool heat DOUT",
+        name="Reversible coil heating output",
         address=57,
         kind="discrete_input",
         value_type="bool",
@@ -10245,7 +10245,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_mix_damp1_thr_val",
-        name="DO mix damp1 thr",
+        name="Mixing damper stage 1 output",
         address=58,
         kind="discrete_input",
         value_type="bool",
@@ -10265,7 +10265,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_mix_damp2_thr_val",
-        name="DO mix damp2 thr",
+        name="Mixing damper stage 2 output",
         address=59,
         kind="discrete_input",
         value_type="bool",
@@ -10285,7 +10285,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="do_mix_damp3_thr_val",
-        name="DO mix damp3 thr",
+        name="Mixing damper stage 3 output",
         address=60,
         kind="discrete_input",
         value_type="bool",
@@ -10305,7 +10305,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_room_temp_val",
-        name="AIN room temp",
+        name="Room temperature input",
         address=0,
         kind="input_register",
         value_type="real",
@@ -10325,7 +10325,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_afreeze_ret_wat_sens_val",
-        name="AIN afreeze return wat sens",
+        name="Heater return water temperature",
         address=5,
         kind="input_register",
         value_type="real",
@@ -10345,7 +10345,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_ext_hum_val",
-        name="AIN outdoor hum",
+        name="Outdoor relative humidity input",
         address=9,
         kind="input_register",
         value_type="real",
@@ -10365,7 +10365,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="room_hum_absolute",
-        name="Room hum absolute",
+        name="Room absolute humidity",
         address=10,
         kind="input_register",
         value_type="real",
@@ -10385,7 +10385,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ret_hum_absolute",
-        name="Return hum absolute",
+        name="Return absolute humidity",
         address=11,
         kind="input_register",
         value_type="real",
@@ -10405,7 +10405,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_hum_absolute",
-        name="Supply hum absolute",
+        name="Supply absolute humidity",
         address=12,
         kind="input_register",
         value_type="real",
@@ -10425,7 +10425,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ext_hum_absolute",
-        name="Outdoor hum absolute",
+        name="Outdoor absolute humidity",
         address=13,
         kind="input_register",
         value_type="real",
@@ -10445,7 +10445,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ret_air_co2_lev_mdb",
-        name="Return air CO2 lev",
+        name="Return air CO₂ level",
         address=14,
         kind="input_register",
         value_type="int",
@@ -10465,7 +10465,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_air_pval_mdb",
-        name="Supply air pval",
+        name="Supply air pressure",
         address=15,
         kind="input_register",
         value_type="int",
@@ -10485,7 +10485,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_air_pval_mdb",
-        name="Return air pval",
+        name="Return air pressure",
         address=16,
         kind="input_register",
         value_type="int",
@@ -10505,7 +10505,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_air_flow_val_mdb",
-        name="Supply air flow value",
+        name="Supply airflow",
         address=17,
         kind="input_register",
         value_type="int",
@@ -10525,7 +10525,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_air_flow_val_mdb",
-        name="Return air flow value",
+        name="Return airflow",
         address=18,
         kind="input_register",
         value_type="int",
@@ -10545,7 +10545,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux1_prb_val",
-        name="AIN aux1 probe",
+        name="Auxiliary control loop 1 main sensor",
         address=19,
         kind="input_register",
         value_type="real",
@@ -10565,7 +10565,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux1_prb_lim_val",
-        name="AIN aux1 probe lim",
+        name="Auxiliary control loop 1 secondary sensor",
         address=20,
         kind="input_register",
         value_type="real",
@@ -10585,7 +10585,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux2_prb_val",
-        name="AIN aux2 probe",
+        name="Auxiliary control loop 2 main sensor",
         address=21,
         kind="input_register",
         value_type="real",
@@ -10605,7 +10605,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux2_prb_lim_val",
-        name="AIN aux2 probe lim",
+        name="Auxiliary control loop 2 secondary sensor",
         address=22,
         kind="input_register",
         value_type="real",
@@ -10625,7 +10625,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux3_prb_val",
-        name="AIN aux3 probe",
+        name="Auxiliary control loop 3 main sensor",
         address=23,
         kind="input_register",
         value_type="real",
@@ -10645,7 +10645,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux3_prb_lim_val",
-        name="AIN aux3 probe lim",
+        name="Auxiliary control loop 3 secondary sensor",
         address=24,
         kind="input_register",
         value_type="real",
@@ -10665,7 +10665,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux4_prb_val",
-        name="AIN aux4 probe",
+        name="Auxiliary control loop 4 main sensor",
         address=25,
         kind="input_register",
         value_type="real",
@@ -10685,7 +10685,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux4_prb_lim_val",
-        name="AIN aux4 probe lim",
+        name="Auxiliary control loop 4 secondary sensor",
         address=26,
         kind="input_register",
         value_type="real",
@@ -10705,7 +10705,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_exh_temp2_val",
-        name="AIN exhaust temp2",
+        name="Exhaust temperature 2",
         address=27,
         kind="input_register",
         value_type="real",
@@ -10725,7 +10725,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux5_prb_val",
-        name="AIN aux5 probe",
+        name="Auxiliary control loop 5 main sensor",
         address=28,
         kind="input_register",
         value_type="real",
@@ -10745,7 +10745,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux5_prb_lim_val",
-        name="AIN aux5 probe lim",
+        name="Auxiliary control loop 5 secondary sensor",
         address=29,
         kind="input_register",
         value_type="real",
@@ -10765,7 +10765,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux6_prb_val",
-        name="AIN aux6 probe",
+        name="Auxiliary control loop 6 main sensor",
         address=30,
         kind="input_register",
         value_type="real",
@@ -10785,7 +10785,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_aux6_prb_lim_val",
-        name="AIN aux6 probe lim",
+        name="Auxiliary control loop 6 secondary sensor",
         address=31,
         kind="input_register",
         value_type="real",
@@ -10805,7 +10805,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ain_heat_cool_supply_sens_val",
-        name="AIN heat cool supply sens",
+        name="Reversible coil supply temperature",
         address=32,
         kind="input_register",
         value_type="real",
@@ -10825,7 +10825,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heater1_req_final",
-        name="Heater1 request final",
+        name="Heater 1 output level",
         address=127,
         kind="input_register",
         value_type="real",
@@ -10845,7 +10845,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heater2_req_final",
-        name="Heater2 request final",
+        name="Heater 2 output level",
         address=128,
         kind="input_register",
         value_type="real",
@@ -10865,7 +10865,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heater3_req_final",
-        name="Heater3 request final",
+        name="Heater 3 output level",
         address=129,
         kind="input_register",
         value_type="real",
@@ -10885,7 +10885,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heater4_req_final",
-        name="Heater4 request final",
+        name="Heater 4 output level",
         address=130,
         kind="input_register",
         value_type="real",
@@ -10905,7 +10905,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="cooler1_req_final",
-        name="Cooler1 request final",
+        name="Cooler 1 output level",
         address=131,
         kind="input_register",
         value_type="real",
@@ -10925,7 +10925,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="cooler2_req_final",
-        name="Cooler2 request final",
+        name="Cooler 2 output level",
         address=132,
         kind="input_register",
         value_type="real",
@@ -10945,7 +10945,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="cooler3_req_final",
-        name="Cooler3 request final",
+        name="Cooler 3 output level",
         address=133,
         kind="input_register",
         value_type="real",
@@ -10965,7 +10965,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="cooler4_req_final",
-        name="Cooler4 request final",
+        name="Cooler 4 output level",
         address=134,
         kind="input_register",
         value_type="real",
@@ -10985,7 +10985,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pc1_cool_req_final",
-        name="PC1 cool request final",
+        name="Heat pump 1 cooling output level",
         address=135,
         kind="input_register",
         value_type="real",
@@ -11005,7 +11005,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pc1_heat_req_final",
-        name="PC1 heat request final",
+        name="Heat pump 1 heating output level",
         address=136,
         kind="input_register",
         value_type="real",
@@ -11025,7 +11025,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pc2_cool_req_final",
-        name="PC2 cool request final",
+        name="Heat pump 2 cooling output level",
         address=137,
         kind="input_register",
         value_type="real",
@@ -11045,7 +11045,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pc2_heat_req_final",
-        name="PC2 heat request final",
+        name="Heat pump 2 heating output level",
         address=138,
         kind="input_register",
         value_type="real",
@@ -11065,7 +11065,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pc3_cool_req_final",
-        name="PC3 cool request final",
+        name="Heat pump 3 cooling output level",
         address=139,
         kind="input_register",
         value_type="real",
@@ -11085,7 +11085,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pc3_heat_req_final",
-        name="PC3 heat request final",
+        name="Heat pump 3 heating output level",
         address=140,
         kind="input_register",
         value_type="real",
@@ -11105,7 +11105,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heat_exchg_req_final",
-        name="Heat exchg request final",
+        name="Heat recovery output level",
         address=141,
         kind="input_register",
         value_type="real",
@@ -11125,7 +11125,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_aux1_yout_val",
-        name="AO aux1 yout",
+        name="Auxiliary control loop 1 output level",
         address=146,
         kind="input_register",
         value_type="real",
@@ -11145,7 +11145,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_aux2_yout_val",
-        name="AO aux2 yout",
+        name="Auxiliary control loop 2 output level",
         address=147,
         kind="input_register",
         value_type="real",
@@ -11165,7 +11165,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_aux3_yout_val",
-        name="AO aux3 yout",
+        name="Auxiliary control loop 3 output level",
         address=148,
         kind="input_register",
         value_type="real",
@@ -11185,7 +11185,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_aux4_yout_val",
-        name="AO aux4 yout",
+        name="Auxiliary control loop 4 output level",
         address=149,
         kind="input_register",
         value_type="real",
@@ -11205,7 +11205,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_aux5_yout_val",
-        name="AO aux5 yout",
+        name="Auxiliary control loop 5 output level",
         address=150,
         kind="input_register",
         value_type="real",
@@ -11225,7 +11225,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_aux6_yout_val",
-        name="AO aux6 yout",
+        name="Auxiliary control loop 6 output level",
         address=151,
         kind="input_register",
         value_type="real",
@@ -11245,7 +11245,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_proport_setter1_val",
-        name="AO proport setter1",
+        name="External setter 1 output level",
         address=152,
         kind="input_register",
         value_type="real",
@@ -11265,7 +11265,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_proport_setter2_val",
-        name="AO proport setter2",
+        name="External setter 2 output level",
         address=153,
         kind="input_register",
         value_type="real",
@@ -11285,7 +11285,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_air_diffuser_yout_val",
-        name="AO air diffuser yout",
+        name="Directional diffusers output level",
         address=154,
         kind="input_register",
         value_type="real",
@@ -11305,7 +11305,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="ao_heat_cool_aout_val",
-        name="AO heat cool AOUT",
+        name="Reversible coil output level",
         address=155,
         kind="input_register",
         value_type="real",
@@ -11325,7 +11325,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="temp_to_regulation",
-        name="Temp to regulation",
+        name="Temperature used for control",
         address=256,
         kind="input_register",
         value_type="real",
@@ -11345,7 +11345,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="hum_to_regulation",
-        name="Hum to regulation",
+        name="Humidity used for control",
         address=257,
         kind="input_register",
         value_type="real",
@@ -11365,7 +11365,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_fans_req_val",
-        name="Msk fans request value",
+        name="Fan demand value",
         address=1000,
         kind="input_register",
         value_type="uint",
@@ -11385,7 +11385,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_heat_exchg_req_val",
-        name="Msk heat exchg request value",
+        name="Heat recovery demand value",
         address=1001,
         kind="input_register",
         value_type="uint",
@@ -11405,7 +11405,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_hum_req_val",
-        name="Msk hum request value",
+        name="Humidification demand value",
         address=1002,
         kind="input_register",
         value_type="uint",
@@ -11425,7 +11425,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_mix_damp_req_val",
-        name="Msk mix damp request value",
+        name="Mixing damper demand value",
         address=1003,
         kind="input_register",
         value_type="uint",
@@ -11445,7 +11445,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="msk_temp_req_val",
-        name="Msk temp request value",
+        name="Temperature demand value",
         address=1004,
         kind="input_register",
         value_type="uint",
@@ -11465,7 +11465,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heating_levels_active",
-        name="Heating levels active",
+        name="Active heating stages",
         address=1005,
         kind="input_register",
         value_type="uint",
@@ -11485,7 +11485,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="cooling_levels_active",
-        name="Cooling levels active",
+        name="Active cooling stages",
         address=1006,
         kind="input_register",
         value_type="uint",
@@ -11505,7 +11505,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="p_lan_info_2",
-        name="P lan info[2]",
+        name="Controller pLAN information 2",
         address=1500,
         kind="input_register",
         value_type="uint32",
@@ -11525,7 +11525,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="p_lan_info_3",
-        name="P lan info[3]",
+        name="Controller pLAN information 3",
         address=1502,
         kind="input_register",
         value_type="uint32",
@@ -11545,7 +11545,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="work_counter1_work_hrs",
-        name="Work counter1 work hrs",
+        name="Operating hours counter 1",
         address=1504,
         kind="input_register",
         value_type="uint32",
@@ -11565,7 +11565,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="work_counter2_work_hrs",
-        name="Work counter2 work hrs",
+        name="Operating hours counter 2",
         address=1506,
         kind="input_register",
         value_type="uint32",
@@ -11585,7 +11585,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="work_counter3_work_hrs",
-        name="Work counter3 work hrs",
+        name="Operating hours counter 3",
         address=1508,
         kind="input_register",
         value_type="uint32",
@@ -11605,7 +11605,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_air_flow_reg_deadband",
-        name="Supply air flow reg deadband",
+        name="Supply airflow control deadband",
         address=216,
         kind="holding_register",
         value_type="real",
@@ -11625,7 +11625,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pid_return_fan_pressure_kp",
-        name="PID return fan pressure Kp",
+        name="Return pressure control proportional gain",
         address=217,
         kind="holding_register",
         value_type="real",
@@ -11645,7 +11645,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pid_return_fan_pressure_ti",
-        name="PID return fan pressure Ti",
+        name="Return pressure control integral time",
         address=218,
         kind="holding_register",
         value_type="real",
@@ -11665,7 +11665,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pid_return_fan_pressure_td",
-        name="PID return fan pressure Td",
+        name="Return pressure PID derivative time",
         address=219,
         kind="holding_register",
         value_type="real",
@@ -11685,7 +11685,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_pressure_reg_deadband",
-        name="Return pressure reg deadband",
+        name="Return pressure control deadband",
         address=220,
         kind="holding_register",
         value_type="real",
@@ -11705,7 +11705,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_air_flow_reg_deadband",
-        name="Return air flow reg deadband",
+        name="Return airflow control deadband",
         address=221,
         kind="holding_register",
         value_type="real",
@@ -11725,7 +11725,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pid_temperature_cooling_kp",
-        name="PID temperature cooling Kp",
+        name="Cooling temperature PID proportional gain",
         address=222,
         kind="holding_register",
         value_type="real",
@@ -11745,7 +11745,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pid_temperature_cooling_ti",
-        name="PID temperature cooling Ti",
+        name="Cooling temperature PID integral time",
         address=223,
         kind="holding_register",
         value_type="real",
@@ -11765,7 +11765,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pid_temperature_cooling_td",
-        name="PID temperature cooling Td",
+        name="Cooling temperature PID derivative time",
         address=224,
         kind="holding_register",
         value_type="real",
@@ -11785,7 +11785,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="temperature_reg_cooling_deadband",
-        name="Temperature reg cooling deadband",
+        name="Cooling temperature control deadband",
         address=225,
         kind="holding_register",
         value_type="real",
@@ -11805,7 +11805,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="winter_min_duct_temperature",
-        name="Winter min duct temperature",
+        name="Minimum supply temperature in winter",
         address=301,
         kind="holding_register",
         value_type="real",
@@ -11825,7 +11825,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="winter_max_duct_temperature",
-        name="Winter max duct temperature",
+        name="Maximum supply temperature in winter",
         address=302,
         kind="holding_register",
         value_type="real",
@@ -11845,7 +11845,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="summer_min_duct_temperature",
-        name="Summer min duct temperature",
+        name="Minimum supply temperature in summer",
         address=303,
         kind="holding_register",
         value_type="real",
@@ -11865,7 +11865,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="summer_max_duct_temperature",
-        name="Summer max duct temperature",
+        name="Maximum supply temperature in summer",
         address=304,
         kind="holding_register",
         value_type="real",
@@ -11885,7 +11885,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="winter_min_duct_humidity",
-        name="Winter min duct humidity",
+        name="Minimum supply humidity in winter",
         address=306,
         kind="holding_register",
         value_type="real",
@@ -11905,7 +11905,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="winter_max_duct_humidity",
-        name="Winter max duct humidity",
+        name="Maximum supply humidity in winter",
         address=307,
         kind="holding_register",
         value_type="real",
@@ -11925,7 +11925,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="summer_min_duct_humidity",
-        name="Summer min duct humidity",
+        name="Minimum supply humidity in summer",
         address=308,
         kind="holding_register",
         value_type="real",
@@ -11945,7 +11945,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="summer_max_duct_humidity",
-        name="Summer max duct humidity",
+        name="Maximum supply humidity in summer",
         address=309,
         kind="holding_register",
         value_type="real",
@@ -11965,7 +11965,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="min_set_temperature_winter",
-        name="Min set temperature winter",
+        name="Minimum temperature setpoint in winter",
         address=310,
         kind="holding_register",
         value_type="real",
@@ -11985,7 +11985,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="max_set_temperature_winter",
-        name="Max set temperature winter",
+        name="Maximum temperature setpoint in winter",
         address=311,
         kind="holding_register",
         value_type="real",
@@ -12005,7 +12005,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="min_set_temperature_summer",
-        name="Min set temperature summer",
+        name="Minimum temperature setpoint in summer",
         address=312,
         kind="holding_register",
         value_type="real",
@@ -12025,7 +12025,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="max_set_temperature_summer",
-        name="Max set temperature summer",
+        name="Maximum temperature setpoint in summer",
         address=313,
         kind="holding_register",
         value_type="real",
@@ -12045,7 +12045,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="min_supply_fan_set_value",
-        name="Min supply fan set value",
+        name="Minimum supply fan output",
         address=314,
         kind="holding_register",
         value_type="int",
@@ -12065,7 +12065,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="max_supply_fan_set_value",
-        name="Max supply fan set value",
+        name="Maximum supply fan output",
         address=315,
         kind="holding_register",
         value_type="int",
@@ -12085,7 +12085,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="min_return_fan_set_value",
-        name="Min return fan set value",
+        name="Minimum return fan output",
         address=316,
         kind="holding_register",
         value_type="int",
@@ -12105,7 +12105,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="max_return_fan_set_value",
-        name="Max return fan set value",
+        name="Maximum return fan output",
         address=317,
         kind="holding_register",
         value_type="int",
@@ -12125,7 +12125,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="supply_fan_start_delay",
-        name="Supply fan start delay",
+        name="Supply fan start delay after dampers open",
         address=318,
         kind="holding_register",
         value_type="uint",
@@ -12145,7 +12145,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="return_fan_start_delay",
-        name="Return fan start delay",
+        name="Return fan start delay after dampers open",
         address=319,
         kind="holding_register",
         value_type="uint",
@@ -12165,7 +12165,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="fans_off_delay",
-        name="Fans off delay",
+        name="Fans stop delay",
         address=320,
         kind="holding_register",
         value_type="uint",
@@ -12185,7 +12185,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="air_flow_sw_run_alarm_delay",
-        name="Air flow sw run alarm delay",
+        name="Fan airflow detection delay",
         address=321,
         kind="holding_register",
         value_type="uint",
@@ -12205,7 +12205,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heating_reg_split_ratio",
-        name="Heating reg split ratio",
+        name="Heating split between heat recovery and heater",
         address=322,
         kind="holding_register",
         value_type="uint",
@@ -12225,7 +12225,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="cooling_reg_split_ratio",
-        name="Cooling reg split ratio",
+        name="Cooling split between heat recovery and cooler",
         address=323,
         kind="holding_register",
         value_type="uint",
@@ -12245,7 +12245,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="humid_reg_split_ratio",
-        name="Humid reg split ratio",
+        name="Humidification split between recovery and humidifier",
         address=324,
         kind="holding_register",
         value_type="uint",
@@ -12265,7 +12265,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="dehumid_reg_split_ratio",
-        name="Dehumid reg split ratio",
+        name="Dehumidification split ratio with heat recovery",
         address=325,
         kind="holding_register",
         value_type="uint",
@@ -12285,7 +12285,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="h_ex_delta_temperature",
-        name="H ex delta temperature",
+        name="Heat recovery activation temperature difference",
         address=326,
         kind="holding_register",
         value_type="real",
@@ -12305,7 +12305,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="h_ex_hister_temperature",
-        name="H ex hister temperature",
+        name="Heat recovery deactivation hysteresis",
         address=327,
         kind="holding_register",
         value_type="real",
@@ -12325,7 +12325,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_delta_temperature",
-        name="Mix damper delta temperature",
+        name="Mixing damper activation temperature difference",
         address=328,
         kind="holding_register",
         value_type="real",
@@ -12345,7 +12345,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_hister_temperature",
-        name="Mix damper hister temperature",
+        name="Mixing damper deactivation hysteresis",
         address=329,
         kind="holding_register",
         value_type="real",
@@ -12365,7 +12365,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_low_supply_temperature_enable",
-        name="A freeze low supply temperature enable",
+        name="Low supply temperature protection",
         address=330,
         kind="holding_register",
         value_type="bool",
@@ -12389,7 +12389,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_low_supply_temperature",
-        name="A freeze low supply temperature",
+        name="Low supply temperature protection threshold",
         address=331,
         kind="holding_register",
         value_type="real",
@@ -12409,7 +12409,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_low_supply_temperature_alarm_delay",
-        name="A freeze low supply temperature alarm delay",
+        name="Low supply temperature protection delay",
         address=332,
         kind="holding_register",
         value_type="uint",
@@ -12429,7 +12429,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_low_supply_temperature_hister",
-        name="A freeze low supply temperature hister",
+        name="Low supply temperature protection hysteresis",
         address=333,
         kind="holding_register",
         value_type="real",
@@ -12449,7 +12449,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_low_water_temperature_enable",
-        name="A freeze low water temperature enable",
+        name="Heater return water frost protection",
         address=334,
         kind="holding_register",
         value_type="bool",
@@ -12473,7 +12473,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_return_water_min_temperature",
-        name="A freeze return water min temperature",
+        name="Heater return water minimum temperature",
         address=335,
         kind="holding_register",
         value_type="real",
@@ -12493,7 +12493,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_return_water_alarm_delay",
-        name="A freeze return water alarm delay",
+        name="Heater return water frost protection delay",
         address=336,
         kind="holding_register",
         value_type="uint",
@@ -12513,7 +12513,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_return_water_min_temperature_hister",
-        name="A freeze return water min temperature hister",
+        name="Heater return water frost protection hysteresis",
         address=337,
         kind="holding_register",
         value_type="real",
@@ -12533,7 +12533,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pre_heating_enable",
-        name="Pre heating enable",
+        name="Preheating",
         address=338,
         kind="holding_register",
         value_type="bool",
@@ -12557,7 +12557,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pre_heating_time_curve_t_0",
-        name="Pre heating time curve t 0",
+        name="Preheating curve low temperature",
         address=339,
         kind="holding_register",
         value_type="real",
@@ -12577,7 +12577,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pre_heating_time_curve_y_0",
-        name="Pre heating time curve y 0",
+        name="Preheating curve low output",
         address=340,
         kind="holding_register",
         value_type="real",
@@ -12597,7 +12597,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pre_heating_time_curve_t_1",
-        name="Pre heating time curve t 1",
+        name="Preheating curve high temperature",
         address=341,
         kind="holding_register",
         value_type="real",
@@ -12617,7 +12617,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="pre_heating_time_curve_y_1",
-        name="Pre heating time curve y 1",
+        name="Preheating curve high output",
         address=342,
         kind="holding_register",
         value_type="real",
@@ -12637,7 +12637,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_min_valve_open_curve_t_0",
-        name="A freeze min valve open curve t 0",
+        name="Heater valve minimum opening curve low temperature",
         address=343,
         kind="holding_register",
         value_type="real",
@@ -12657,7 +12657,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_min_valve_open_curve_y_0",
-        name="A freeze min valve open curve y 0",
+        name="Heater valve minimum opening curve low output",
         address=344,
         kind="holding_register",
         value_type="real",
@@ -12677,7 +12677,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_min_valve_open_curve_t_1",
-        name="A freeze min valve open curve t 1",
+        name="Heater valve minimum opening curve high temperature",
         address=345,
         kind="holding_register",
         value_type="real",
@@ -12697,7 +12697,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="a_freeze_min_valve_open_curve_y_1",
-        name="A freeze min valve open curve y 1",
+        name="Heater valve minimum opening curve high output",
         address=346,
         kind="holding_register",
         value_type="real",
@@ -12717,7 +12717,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_0_start_day",
-        name="Scheduler on off unit scheduler 1 vacation schedule 0 start day",
+        name="Vacation period 1 start day",
         address=1112,
         kind="holding_register",
         value_type="uint",
@@ -12737,7 +12737,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_0_start_month",
-        name="Scheduler on off unit scheduler 1 vacation schedule 0 start month",
+        name="Vacation period 1 start month",
         address=1113,
         kind="holding_register",
         value_type="uint",
@@ -12757,7 +12757,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_0_end_day",
-        name="Scheduler on off unit scheduler 1 vacation schedule 0 end day",
+        name="Vacation period 1 end day",
         address=1114,
         kind="holding_register",
         value_type="uint",
@@ -12777,7 +12777,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_0_end_month",
-        name="Scheduler on off unit scheduler 1 vacation schedule 0 end month",
+        name="Vacation period 1 end month",
         address=1115,
         kind="holding_register",
         value_type="uint",
@@ -12797,7 +12797,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_0_unit_status",
-        name="Scheduler on off unit scheduler 1 vacation schedule 0 unit status",
+        name="Vacation period 1 program",
         address=1116,
         kind="holding_register",
         value_type="uint",
@@ -12826,7 +12826,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_0_enabled",
-        name="Scheduler on off unit scheduler 1 vacation schedule 0 enabled",
+        name="Enable vacation period 1",
         address=1117,
         kind="holding_register",
         value_type="bool",
@@ -12850,7 +12850,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_1_start_day",
-        name="Scheduler on off unit scheduler 1 vacation schedule 1 start day",
+        name="Vacation period 2 start day",
         address=1118,
         kind="holding_register",
         value_type="uint",
@@ -12870,7 +12870,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_1_start_month",
-        name="Scheduler on off unit scheduler 1 vacation schedule 1 start month",
+        name="Vacation period 2 start month",
         address=1119,
         kind="holding_register",
         value_type="uint",
@@ -12890,7 +12890,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_1_end_day",
-        name="Scheduler on off unit scheduler 1 vacation schedule 1 end day",
+        name="Vacation period 2 end day",
         address=1120,
         kind="holding_register",
         value_type="uint",
@@ -12910,7 +12910,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_1_end_month",
-        name="Scheduler on off unit scheduler 1 vacation schedule 1 end month",
+        name="Vacation period 2 end month",
         address=1121,
         kind="holding_register",
         value_type="uint",
@@ -12930,7 +12930,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_1_unit_status",
-        name="Scheduler on off unit scheduler 1 vacation schedule 1 unit status",
+        name="Vacation period 2 program",
         address=1122,
         kind="holding_register",
         value_type="uint",
@@ -12959,7 +12959,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_1_enabled",
-        name="Scheduler on off unit scheduler 1 vacation schedule 1 enabled",
+        name="Enable vacation period 2",
         address=1123,
         kind="holding_register",
         value_type="bool",
@@ -12983,7 +12983,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_2_start_day",
-        name="Scheduler on off unit scheduler 1 vacation schedule 2 start day",
+        name="Vacation period 3 start day",
         address=1124,
         kind="holding_register",
         value_type="uint",
@@ -13003,7 +13003,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_2_start_month",
-        name="Scheduler on off unit scheduler 1 vacation schedule 2 start month",
+        name="Vacation period 3 start month",
         address=1125,
         kind="holding_register",
         value_type="uint",
@@ -13023,7 +13023,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_2_end_day",
-        name="Scheduler on off unit scheduler 1 vacation schedule 2 end day",
+        name="Vacation period 3 end day",
         address=1126,
         kind="holding_register",
         value_type="uint",
@@ -13043,7 +13043,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_2_end_month",
-        name="Scheduler on off unit scheduler 1 vacation schedule 2 end month",
+        name="Vacation period 3 end month",
         address=1127,
         kind="holding_register",
         value_type="uint",
@@ -13063,7 +13063,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_2_unit_status",
-        name="Scheduler on off unit scheduler 1 vacation schedule 2 unit status",
+        name="Vacation period 3 program",
         address=1128,
         kind="holding_register",
         value_type="uint",
@@ -13092,7 +13092,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_vacation_schedule_2_enabled",
-        name="Scheduler on off unit scheduler 1 vacation schedule 2 enabled",
+        name="Enable vacation period 3",
         address=1129,
         kind="holding_register",
         value_type="bool",
@@ -13116,7 +13116,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_0_special_day",
-        name="Scheduler on off unit scheduler 1 special days schedule 0 special day",
+        name="Special day 1 day of month",
         address=1130,
         kind="holding_register",
         value_type="uint",
@@ -13136,7 +13136,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_0_special_month",
-        name="Scheduler on off unit scheduler 1 special days schedule 0 special month",
+        name="Special day 1 month",
         address=1131,
         kind="holding_register",
         value_type="uint",
@@ -13156,7 +13156,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_0_unit_status",
-        name="Scheduler on off unit scheduler 1 special days schedule 0 unit status",
+        name="Special day 1 program",
         address=1132,
         kind="holding_register",
         value_type="uint",
@@ -13185,7 +13185,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_0_enabled",
-        name="Scheduler on off unit scheduler 1 special days schedule 0 enabled",
+        name="Enable special day 1",
         address=1133,
         kind="holding_register",
         value_type="bool",
@@ -13209,7 +13209,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_1_special_day",
-        name="Scheduler on off unit scheduler 1 special days schedule 1 special day",
+        name="Special day 2 day of month",
         address=1134,
         kind="holding_register",
         value_type="uint",
@@ -13229,7 +13229,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_1_special_month",
-        name="Scheduler on off unit scheduler 1 special days schedule 1 special month",
+        name="Special day 2 month",
         address=1135,
         kind="holding_register",
         value_type="uint",
@@ -13249,7 +13249,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_1_unit_status",
-        name="Scheduler on off unit scheduler 1 special days schedule 1 unit status",
+        name="Special day 2 program",
         address=1136,
         kind="holding_register",
         value_type="uint",
@@ -13278,7 +13278,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_1_enabled",
-        name="Scheduler on off unit scheduler 1 special days schedule 1 enabled",
+        name="Enable special day 2",
         address=1137,
         kind="holding_register",
         value_type="bool",
@@ -13302,7 +13302,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_2_special_day",
-        name="Scheduler on off unit scheduler 1 special days schedule 2 special day",
+        name="Special day 3 day of month",
         address=1138,
         kind="holding_register",
         value_type="uint",
@@ -13322,7 +13322,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_2_special_month",
-        name="Scheduler on off unit scheduler 1 special days schedule 2 special month",
+        name="Special day 3 month",
         address=1139,
         kind="holding_register",
         value_type="uint",
@@ -13342,7 +13342,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_2_unit_status",
-        name="Scheduler on off unit scheduler 1 special days schedule 2 unit status",
+        name="Special day 3 program",
         address=1140,
         kind="holding_register",
         value_type="uint",
@@ -13371,7 +13371,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_2_enabled",
-        name="Scheduler on off unit scheduler 1 special days schedule 2 enabled",
+        name="Enable special day 3",
         address=1141,
         kind="holding_register",
         value_type="bool",
@@ -13395,7 +13395,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_3_special_day",
-        name="Scheduler on off unit scheduler 1 special days schedule 3 special day",
+        name="Special day 4 day of month",
         address=1142,
         kind="holding_register",
         value_type="uint",
@@ -13415,7 +13415,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_3_special_month",
-        name="Scheduler on off unit scheduler 1 special days schedule 3 special month",
+        name="Special day 4 month",
         address=1143,
         kind="holding_register",
         value_type="uint",
@@ -13435,7 +13435,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_3_unit_status",
-        name="Scheduler on off unit scheduler 1 special days schedule 3 unit status",
+        name="Special day 4 program",
         address=1144,
         kind="holding_register",
         value_type="uint",
@@ -13464,7 +13464,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_3_enabled",
-        name="Scheduler on off unit scheduler 1 special days schedule 3 enabled",
+        name="Enable special day 4",
         address=1145,
         kind="holding_register",
         value_type="bool",
@@ -13488,7 +13488,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_4_special_day",
-        name="Scheduler on off unit scheduler 1 special days schedule 4 special day",
+        name="Special day 5 day of month",
         address=1146,
         kind="holding_register",
         value_type="uint",
@@ -13508,7 +13508,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_4_special_month",
-        name="Scheduler on off unit scheduler 1 special days schedule 4 special month",
+        name="Special day 5 month",
         address=1147,
         kind="holding_register",
         value_type="uint",
@@ -13528,7 +13528,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_4_unit_status",
-        name="Scheduler on off unit scheduler 1 special days schedule 4 unit status",
+        name="Special day 5 program",
         address=1148,
         kind="holding_register",
         value_type="uint",
@@ -13557,7 +13557,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_4_enabled",
-        name="Scheduler on off unit scheduler 1 special days schedule 4 enabled",
+        name="Enable special day 5",
         address=1149,
         kind="holding_register",
         value_type="bool",
@@ -13581,7 +13581,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_5_special_day",
-        name="Scheduler on off unit scheduler 1 special days schedule 5 special day",
+        name="Special day 6 day of month",
         address=1150,
         kind="holding_register",
         value_type="uint",
@@ -13601,7 +13601,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_5_special_month",
-        name="Scheduler on off unit scheduler 1 special days schedule 5 special month",
+        name="Special day 6 month",
         address=1151,
         kind="holding_register",
         value_type="uint",
@@ -13621,7 +13621,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_5_unit_status",
-        name="Scheduler on off unit scheduler 1 special days schedule 5 unit status",
+        name="Special day 6 program",
         address=1152,
         kind="holding_register",
         value_type="uint",
@@ -13650,7 +13650,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_special_days_schedule_5_enabled",
-        name="Scheduler on off unit scheduler 1 special days schedule 5 enabled",
+        name="Enable special day 6",
         address=1153,
         kind="holding_register",
         value_type="bool",
@@ -13674,7 +13674,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_0_hours",
-        name="Scheduler on off unit scheduler 1 event msk 0 hours",
+        name="Schedule slot 1 start hour",
         address=1154,
         kind="holding_register",
         value_type="uint",
@@ -13694,7 +13694,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_0_minutes",
-        name="Scheduler on off unit scheduler 1 event msk 0 minutes",
+        name="Schedule slot 1 start minute",
         address=1155,
         kind="holding_register",
         value_type="uint",
@@ -13714,7 +13714,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_0_unit_status",
-        name="Scheduler on off unit scheduler 1 event msk 0 unit status",
+        name="Schedule slot 1 program",
         address=1156,
         kind="holding_register",
         value_type="uint",
@@ -13743,7 +13743,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_0_enabled",
-        name="Scheduler on off unit scheduler 1 event msk 0 enabled",
+        name="Enable schedule slot 1",
         address=1157,
         kind="holding_register",
         value_type="bool",
@@ -13767,7 +13767,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_1_hours",
-        name="Scheduler on off unit scheduler 1 event msk 1 hours",
+        name="Schedule slot 2 start hour",
         address=1158,
         kind="holding_register",
         value_type="uint",
@@ -13787,7 +13787,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_1_minutes",
-        name="Scheduler on off unit scheduler 1 event msk 1 minutes",
+        name="Schedule slot 2 start minute",
         address=1159,
         kind="holding_register",
         value_type="uint",
@@ -13807,7 +13807,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_1_unit_status",
-        name="Scheduler on off unit scheduler 1 event msk 1 unit status",
+        name="Schedule slot 2 program",
         address=1160,
         kind="holding_register",
         value_type="uint",
@@ -13836,7 +13836,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_1_enabled",
-        name="Scheduler on off unit scheduler 1 event msk 1 enabled",
+        name="Enable schedule slot 2",
         address=1161,
         kind="holding_register",
         value_type="bool",
@@ -13860,7 +13860,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_2_hours",
-        name="Scheduler on off unit scheduler 1 event msk 2 hours",
+        name="Schedule slot 3 start hour",
         address=1162,
         kind="holding_register",
         value_type="uint",
@@ -13880,7 +13880,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_2_minutes",
-        name="Scheduler on off unit scheduler 1 event msk 2 minutes",
+        name="Schedule slot 3 start minute",
         address=1163,
         kind="holding_register",
         value_type="uint",
@@ -13900,7 +13900,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_2_unit_status",
-        name="Scheduler on off unit scheduler 1 event msk 2 unit status",
+        name="Schedule slot 3 program",
         address=1164,
         kind="holding_register",
         value_type="uint",
@@ -13929,7 +13929,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_2_enabled",
-        name="Scheduler on off unit scheduler 1 event msk 2 enabled",
+        name="Enable schedule slot 3",
         address=1165,
         kind="holding_register",
         value_type="bool",
@@ -13953,7 +13953,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_3_hours",
-        name="Scheduler on off unit scheduler 1 event msk 3 hours",
+        name="Schedule slot 4 start hour",
         address=1166,
         kind="holding_register",
         value_type="uint",
@@ -13973,7 +13973,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_3_minutes",
-        name="Scheduler on off unit scheduler 1 event msk 3 minutes",
+        name="Schedule slot 4 start minute",
         address=1167,
         kind="holding_register",
         value_type="uint",
@@ -13993,7 +13993,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_3_unit_status",
-        name="Scheduler on off unit scheduler 1 event msk 3 unit status",
+        name="Schedule slot 4 program",
         address=1168,
         kind="holding_register",
         value_type="uint",
@@ -14022,7 +14022,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_event_msk_3_enabled",
-        name="Scheduler on off unit scheduler 1 event msk 3 enabled",
+        name="Enable schedule slot 4",
         address=1169,
         kind="holding_register",
         value_type="bool",
@@ -14046,7 +14046,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_save_data",
-        name="Scheduler on off unit scheduler 1 save data",
+        name="Save schedule settings",
         address=1170,
         kind="holding_register",
         value_type="uint",
@@ -14066,7 +14066,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="scheduler_on_off_unit_scheduler_1_day",
-        name="Scheduler on off unit scheduler 1 day",
+        name="Weekday to save schedule to",
         address=1171,
         kind="holding_register",
         value_type="int",
@@ -14095,7 +14095,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_cooling_economy",
-        name="Mix damper preset cooling economy",
+        name="Mixing damper level for cooling in economy mode",
         address=46,
         kind="holding_register",
         value_type="uint",
@@ -14115,7 +14115,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_cooling_precomfort",
-        name="Mix damper preset cooling precomfort",
+        name="Mixing damper level for cooling in precomfort mode",
         address=47,
         kind="holding_register",
         value_type="uint",
@@ -14135,7 +14135,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_cooling_comfort",
-        name="Mix damper preset cooling comfort",
+        name="Mixing damper level for cooling in comfort mode",
         address=48,
         kind="holding_register",
         value_type="uint",
@@ -14155,7 +14155,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_cooling_standby",
-        name="Mix damper preset cooling standby",
+        name="Mixing damper level for cooling in standby mode",
         address=49,
         kind="holding_register",
         value_type="uint",
@@ -14175,7 +14175,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_cooling_manual",
-        name="Mix damper preset cooling manual",
+        name="Mixing damper level for cooling in manual mode",
         address=50,
         kind="holding_register",
         value_type="uint",
@@ -14195,7 +14195,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_heating_economy",
-        name="Mix damper preset heating economy",
+        name="Mixing damper level for heating in economy mode",
         address=51,
         kind="holding_register",
         value_type="uint",
@@ -14215,7 +14215,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_heating_precomfort",
-        name="Mix damper preset heating precomfort",
+        name="Mixing damper level for heating in precomfort mode",
         address=52,
         kind="holding_register",
         value_type="uint",
@@ -14235,7 +14235,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_heating_comfort",
-        name="Mix damper preset heating comfort",
+        name="Mixing damper level for heating in comfort mode",
         address=53,
         kind="holding_register",
         value_type="uint",
@@ -14255,7 +14255,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_heating_standby",
-        name="Mix damper preset heating standby",
+        name="Mixing damper level for heating in standby mode",
         address=54,
         kind="holding_register",
         value_type="uint",
@@ -14275,7 +14275,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_preset_heating_manual",
-        name="Mix damper preset heating manual",
+        name="Mixing damper level for heating in manual mode",
         address=55,
         kind="holding_register",
         value_type="uint",
@@ -14295,7 +14295,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_regulator_1_setpoint",
-        name="Aux regulator 1 setpoint",
+        name="Auxiliary control loop 1 setpoint",
         address=56,
         kind="holding_register",
         value_type="real",
@@ -14315,7 +14315,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_regulator_2_setpoint",
-        name="Aux regulator 2 setpoint",
+        name="Auxiliary control loop 2 setpoint",
         address=57,
         kind="holding_register",
         value_type="real",
@@ -14335,7 +14335,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_regulator_3_setpoint",
-        name="Aux regulator 3 setpoint",
+        name="Auxiliary control loop 3 setpoint",
         address=58,
         kind="holding_register",
         value_type="real",
@@ -14355,7 +14355,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_regulator_4_setpoint",
-        name="Aux regulator 4 setpoint",
+        name="Auxiliary control loop 4 setpoint",
         address=59,
         kind="holding_register",
         value_type="real",
@@ -14375,7 +14375,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_regulator_5_setpoint",
-        name="Aux regulator 5 setpoint",
+        name="Auxiliary control loop 5 setpoint",
         address=63,
         kind="holding_register",
         value_type="real",
@@ -14395,7 +14395,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_regulator_6_setpoint",
-        name="Aux regulator 6 setpoint",
+        name="Auxiliary control loop 6 setpoint",
         address=64,
         kind="holding_register",
         value_type="real",
@@ -14415,7 +14415,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="unit_season_transition_period_delay",
-        name="Unit season transition period delay",
+        name="Season changeover delay in transition period",
         address=108,
         kind="holding_register",
         value_type="uint",
@@ -14435,7 +14435,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="unit_season_transition_period_unlock",
-        name="Unit season transition period unlock",
+        name="Transition period enable",
         address=109,
         kind="holding_register",
         value_type="bool",
@@ -14459,7 +14459,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="unit_season_bms",
-        name="Unit season BMS",
+        name="Season selection by BMS",
         address=110,
         kind="holding_register",
         value_type="bool",
@@ -14483,7 +14483,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="auto_season",
-        name="Auto season",
+        name="Heating and cooling regardless of season",
         address=111,
         kind="holding_register",
         value_type="bool",
@@ -14507,7 +14507,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="auto_humidity_dehum",
-        name="Auto humidity dehum",
+        name="Humidifying and dehumidifying regardless of season",
         address=112,
         kind="holding_register",
         value_type="bool",
@@ -14811,7 +14811,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="mix_damper_manual_override",
-        name="Mix damper manual override",
+        name="Mixing damper manual override",
         address=414,
         kind="holding_register",
         value_type="uint",
@@ -14831,7 +14831,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heat_exchanger_manual_override",
-        name="Heat exchanger manual override",
+        name="Heat recovery manual override",
         address=415,
         kind="holding_register",
         value_type="uint",
@@ -14851,7 +14851,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_reg_1_manual_override",
-        name="Aux reg 1 manual override",
+        name="Auxiliary control loop 1 manual override",
         address=419,
         kind="holding_register",
         value_type="uint",
@@ -14871,7 +14871,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_reg_2_manual_override",
-        name="Aux reg 2 manual override",
+        name="Auxiliary control loop 2 manual override",
         address=420,
         kind="holding_register",
         value_type="uint",
@@ -14891,7 +14891,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_reg_3_manual_override",
-        name="Aux reg 3 manual override",
+        name="Auxiliary control loop 3 manual override",
         address=421,
         kind="holding_register",
         value_type="uint",
@@ -14911,7 +14911,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_reg_4_manual_override",
-        name="Aux reg 4 manual override",
+        name="Auxiliary control loop 4 manual override",
         address=422,
         kind="holding_register",
         value_type="uint",
@@ -14931,7 +14931,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_reg_5_manual_override",
-        name="Aux reg 5 manual override",
+        name="Auxiliary control loop 5 manual override",
         address=423,
         kind="holding_register",
         value_type="uint",
@@ -14951,7 +14951,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="aux_reg_6_manual_override",
-        name="Aux reg 6 manual override",
+        name="Auxiliary control loop 6 manual override",
         address=424,
         kind="holding_register",
         value_type="uint",
@@ -14971,7 +14971,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="heating_cooling_manual_override",
-        name="Heating cooling manual override",
+        name="Reversible coil manual override",
         address=425,
         kind="holding_register",
         value_type="uint",
@@ -14991,7 +14991,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="air_diffuser_manual_override",
-        name="Air diffuser manual override",
+        name="Directional diffusers manual override",
         address=426,
         kind="holding_register",
         value_type="uint",
@@ -15011,7 +15011,7 @@ REGISTERS: tuple[HombeeAirRegister, ...] = (
     ),
     HombeeAirRegister(
         key="on_off_damper_manual_override",
-        name="On off damper manual override",
+        name="Isolation dampers manual override",
         address=427,
         kind="holding_register",
         value_type="uint",

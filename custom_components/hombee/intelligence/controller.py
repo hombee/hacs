@@ -18,6 +18,7 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.storage import Store
 
 from ..autopilot import linked
+from ..const import CONF_PANEL_DIAGNOSTICS
 from ..modbus_client import HombeeAirModbusError, build_read_plan
 from ..registers import REGISTERS_BY_KEY
 from . import bms, components, defrost
@@ -32,13 +33,13 @@ from .inputs import (
 )
 from .meters import read_meters
 from .optimizer import decide, sample_fault
+from .options import OPTION_KEYS, curve_errors, option_schema
 from .telemetry import Telemetry
 from .ventilation import (
     MAX_OPENING,
     MIXER,
     PEOPLE,
     PLAN_SECONDS,
-    fan_curve,
     flow_diagnostics,
     profile_for,
     ventilation_changed,
@@ -227,7 +228,6 @@ class AirIntelligence:
                 key in components.DIRECT
                 and isinstance(values, list)
                 and len(values) in (2, 3)
-                and values[0] == components.AUTO
                 and all(type(v) is int and 0 <= v <= components.AUTO for v in values)
             ):
                 self.owned[key] = values
@@ -371,6 +371,60 @@ class AirIntelligence:
     @property
     def direct_configured(self):
         return bool(self.heaters) or components.configured(self.entry.options)
+
+    @property
+    def managed_overrides(self):
+        keys = {
+            f"{name}_manual_override"
+            for names in components.GROUPS.values()
+            for name in names
+        }
+        keys.update(
+            f"{name}_manual_override"
+            for name in components.MAPPED
+            if self.entry.options.get(name + "_entity")
+        )
+        keys.update(k for k, n in components.HEATERS.items() if n in self.heaters)
+        return keys
+
+    async def async_set_option(self, key, value):
+        """Update one HAI configuration option, editable whether HAI is on or off."""
+        if key not in OPTION_KEYS:
+            raise HomeAssistantError(f"Unknown Air option: {key}")
+        reload_entry = False
+        async with self.lock:
+            if self.closed:
+                raise HomeAssistantError("Air controller is closing")
+            current = dict(self.entry.options)
+            merged = {k: v for k, v in current.items() if k in OPTION_KEYS}
+            if value is None or value == "":
+                merged.pop(key, None)
+                updated = {k: v for k, v in current.items() if k != key}
+            else:
+                merged[key] = value
+                try:
+                    parsed = option_schema({})(merged)
+                except Exception as err:
+                    raise HomeAssistantError(str(err)) from err
+                if curve_errors(parsed):
+                    raise HomeAssistantError(
+                        "Enter three nondecreasing integers from 1 to 100 "
+                        "separated by commas."
+                    )
+                updated = {**current, key: parsed[key]}
+            if not self.hass.config_entries.async_update_entry(
+                self.entry, options=updated
+            ):
+                self.notify()
+                return
+            if key == CONF_PANEL_DIAGNOSTICS:
+                reload_entry = True
+            elif self.enabled:
+                self.next_cycle = 0
+                await self._process(True)
+            self.notify()
+        if reload_entry:
+            await self.hass.config_entries.async_reload(self.entry.entry_id)
 
     @property
     def resistive(self):
@@ -576,10 +630,11 @@ class AirIntelligence:
                 if key == bms.COIL and self.bms.journal:
                     await self.bms.release(writes)
                 values = self.owned[key]
+                base = values[0]
                 actual = (await self.read([key]))[key]
-                if actual != components.AUTO and actual in values[1:]:
-                    await self.write(key, components.AUTO)
-                    writes[key] = components.AUTO
+                if actual != base and actual in values[1:]:
+                    await self.write(key, base)
+                    writes[key] = base
                 del self.owned[key]
                 if key == bms.COIL:
                     self.bms.journal = {}
@@ -617,11 +672,9 @@ class AirIntelligence:
         return {
             **raw,
             **dict.fromkeys(signals, 0),
-            **{
-                k: components.AUTO
-                for k, v in self.owned.items()
-                if k in components.DIRECT and raw.get(k) == v[1]
-            },
+            **dict.fromkeys(
+                self.managed_overrides | self.owned.keys(), components.AUTO
+            ),
         }
 
     def check(self, raw, now):
@@ -634,11 +687,6 @@ class AirIntelligence:
             return "manual"
         if not self.direct_configured:
             return "no_direct_outputs"
-        if "fans" in self.entry.options.get("direct_outputs", ()) and any(
-            not fan_curve(self.entry.options.get(key))
-            for key in ("supply_fan_curve", "return_fan_curve")
-        ):
-            return "fan_curves_missing"
         return guard(self.native_view(raw, defrost_only=self.defrost_active(raw, now)))
 
     async def verify(self, raw, key, value):
@@ -691,10 +739,10 @@ class AirIntelligence:
         if self.hint and self.hint["expires_at"] <= time():
             raise ValueError("expired_plan")
 
-    async def apply(self, raw, changes):
+    async def apply(self, raw, changes, *, release=frozenset()):
         writes = {}
         try:
-            await self.write_changes(raw, changes, writes)
+            await self.write_changes(raw, changes, writes, release=release)
         except _ERRORS:
             if writes:
                 await self.record(
@@ -703,17 +751,21 @@ class AirIntelligence:
             raise
         return writes
 
-    async def write_changes(self, raw, changes, writes):
+    async def write_changes(self, raw, changes, writes, *, release=frozenset()):
         if any(not _allowed(k, v) for k, v in changes.items()):
             raise ValueError("invalid_actuator_command")
         snapshot = raw.copy()
         for key, value in changes.items():
             if raw[key] == value:
+                if key in release and key in self.owned:
+                    del self.owned[key]
+                    await self.save()
+                elif key not in release and key not in self.owned:
+                    self.owned[key] = [int(raw[key]), value]
+                    await self.save()
                 continue
-            if key not in self.owned and raw[key] != components.AUTO:
-                raise ValueError("service_override")
             await self.verify(snapshot, key, value)
-            base = components.AUTO
+            base = self.owned[key][0] if key in self.owned else int(raw[key])
             # Journal both sides of an ambiguous write before touching Modbus.
             self.owned[key] = [base, value, raw[key]]
             await self.save()
@@ -725,7 +777,7 @@ class AirIntelligence:
                 self.bms.verify_start(live)
             await self.write(key, value)
             writes[key] = snapshot[key] = value
-            if value == base:
+            if key in release:
                 del self.owned[key]
             else:
                 self.owned[key] = [base, value]
@@ -842,9 +894,7 @@ class AirIntelligence:
         return raw, self.check(raw, now), planning
 
     def reconcile(self, raw, resume):
-        outputs = self.owned.keys() & components.DIRECT
-        released = {k for k in outputs if raw[k] == components.AUTO}
-        if resume or self.status == "off" or released:
+        if resume or self.status == "off":
             for key, values in list(self.owned.items()):
                 if raw[key] == values[0]:
                     del self.owned[key]
@@ -999,7 +1049,7 @@ class AirIntelligence:
         if managed:
             direct.pop(bms.COIL, None)
         release = {
-            k: components.AUTO
+            k: self.owned[k][0]
             for k in self.owned
             if k in components.DIRECT
             and k not in direct
@@ -1021,7 +1071,9 @@ class AirIntelligence:
             **diagnostics,
         }
         self.last_decision = decision
-        writes = await self.apply(raw, {**off, **release, **direct})
+        writes = await self.apply(
+            raw, {**off, **release, **direct}, release=frozenset(release)
+        )
         if managed:
             if active or not self.bms.enabled:
                 if bms.COIL in self.owned:
