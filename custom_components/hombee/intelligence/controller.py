@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from time import time
+from time import monotonic, time
 
+from homeassistant.components.climate import HVACMode
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
@@ -18,7 +19,15 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.storage import Store
 
 from ..autopilot import linked
-from ..const import CONF_PANEL_DIAGNOSTICS
+from ..const import (
+    CONF_PANEL_DIAGNOSTICS,
+    FAN_AUTO,
+    FAN_MODE_TO_GEAR,
+    GEAR_TO_FAN_MODE,
+    KEY_PROGRAM_MODE,
+    PROGRAM_COMFORT,
+    PROGRAM_OFF,
+)
 from ..modbus_client import HombeeAirModbusError, build_read_plan
 from ..registers import REGISTERS_BY_KEY
 from . import bms, components, defrost
@@ -33,7 +42,7 @@ from .inputs import (
 )
 from .meters import read_meters
 from .optimizer import decide, sample_fault
-from .options import OPTION_KEYS, curve_errors, option_schema
+from .options import OPTION_KEYS, airflow_errors, option_schema
 from .telemetry import Telemetry
 from .ventilation import (
     MAX_OPENING,
@@ -79,17 +88,44 @@ def _allowed(key, value):
 def _validate_plan(sample, plan):
     """Bound the optimizer independently before translating to percentages."""
     gear = plan["fan_gear"]
+    auto_fan = sample.get("fan_mode") == FAN_AUTO
+    if sample.get("hvac_mode") == HVACMode.HEAT_COOL:
+        temp_ok = (
+            sample["target_temperature_low"] - sample["comfort_band"] - 1e-6
+            <= plan["temperature"]
+            <= sample["target_temperature_high"] + sample["comfort_band"] + 1e-6
+        )
+    else:
+        temp_ok = (
+            abs(plan["temperature"] - sample["target_temperature"])
+            <= sample["comfort_band"] + 1e-6
+        )
     if (
         not valid_target("target_temperature", plan["temperature"])
-        or abs(plan["temperature"] - sample["target_temperature"])
-        > sample["comfort_band"] + 1e-6
-        or not 20 <= plan["humidity"] <= 80
+        or not temp_ok
+        or not 0 <= plan["humidity"] <= 80
         or abs(plan["humidity"] - sample["target_humidity"]) > 3
         or not valid_target("fan_gear", gear)
-        or gear < sample["min_gear"]
-        or abs(gear - sample["previous_gear"]) > 1
+        or (not auto_fan and gear < sample["min_gear"])
+        or (not auto_fan and abs(gear - sample["previous_gear"]) > 1)
     ):
         raise ValueError("outside_local_limits")
+    if auto_fan:
+        for speed_key, low_key, high_key in (
+            ("supply_speed", "supply_fan_min", "supply_fan_max"),
+            ("return_speed", "return_fan_min", "return_fan_max"),
+        ):
+            speed = plan.get(speed_key)
+            if speed is not None:
+                low, high = sample.get(low_key), sample.get(high_key)
+                if (
+                    low is None
+                    or high is None
+                    or not isinstance(speed, int)
+                    or not low <= speed <= high
+                ):
+                    raise ValueError("outside_local_limits")
+        return
     if gear < sample["fan_gear"] and not (
         sample["ventilation_calibrated"]
         and sample["occupied"] is False
@@ -117,6 +153,7 @@ class AirIntelligence:
         self.next_cycle = 0
         self.targets = DEFAULT_TARGETS.copy()
         self.profile = None
+        self.pre_off_program = None
         self.lock = asyncio.Lock()
         self.closed = False
         self.applied_plan = None
@@ -186,12 +223,36 @@ class AirIntelligence:
                 "model": self.model,
                 "targets": self.targets,
                 "profile": self.profile,
+                "pre_off_program": self.pre_off_program,
                 "bms": self.bms.journal,
                 "outputs": {
                     k: v for k, v in self.owned.items() if k in components.DIRECT
                 },
             }
         )
+
+    def _restore_saved_targets(self, state):
+        profile = state.get("profile")
+        if isinstance(profile, str) and profile in PEOPLE:
+            self.profile = profile
+        pre_off = state.get("pre_off_program")
+        if type(pre_off) is int and 1 <= pre_off <= 6:
+            self.pre_off_program = pre_off
+        targets = state.get("targets")
+        if isinstance(targets, dict):
+            self.targets.update(
+                {k: v for k, v in targets.items() if valid_target(k, v)}
+            )
+            if (
+                self.targets["target_temperature_low"]
+                > self.targets["target_temperature_high"]
+            ):
+                self.targets["target_temperature_low"] = DEFAULT_TARGETS[
+                    "target_temperature_low"
+                ]
+                self.targets["target_temperature_high"] = DEFAULT_TARGETS[
+                    "target_temperature_high"
+                ]
 
     async def async_start(self):
         state = await self.store.async_load() or {}
@@ -214,14 +275,7 @@ class AirIntelligence:
             )
         self.model = state.get("model", {})
         # Never replay a previous version's program journal, even on disable.
-        profile = state.get("profile")
-        if isinstance(profile, str) and profile in PEOPLE:
-            self.profile = profile
-        targets = state.get("targets")
-        if isinstance(targets, dict):
-            self.targets.update(
-                {k: v for k, v in targets.items() if valid_target(k, v)}
-            )
+        self._restore_saved_targets(state)
         outputs = state.get("outputs")
         for key, values in (outputs if isinstance(outputs, dict) else {}).items():
             if (
@@ -328,6 +382,7 @@ class AirIntelligence:
             else:
                 self.clear_hint()
                 await self.handback("native")
+                await self._restore_pre_off_program()
                 await self.telemetry.async_disable()
                 self.previous = {}
             self.notify()
@@ -338,10 +393,123 @@ class AirIntelligence:
     def current_profile(self):
         return self.profile or profile_for(self.runtime.raw_value("unit_status"))
 
+    async def _write_program_mode(self, program: int) -> None:
+        """Write program_mode directly through HAI's single-writer path."""
+        await self.runtime.client.async_write(
+            REGISTERS_BY_KEY[KEY_PROGRAM_MODE], program
+        )
+        if (await self.read([KEY_PROGRAM_MODE]))[KEY_PROGRAM_MODE] != program:
+            raise HombeeAirModbusError("Unconfirmed program_mode write")
+        await self.runtime.slow.async_refresh()
+
+    async def _restore_pre_off_program(self) -> None:
+        """Restore PLC program_mode if HAI turned the unit off."""
+        if self.pre_off_program is None:
+            return
+        restore_program = self.pre_off_program
+        self.pre_off_program = None
+        await self.save()
+        try:
+            await self._write_program_mode(restore_program)
+        except _ERRORS:
+            _LOGGER.warning(
+                "Could not restore pre-off program_mode %s",
+                restore_program,
+                exc_info=True,
+            )
+
+    async def _apply_hvac_off(self) -> None:
+        """Safely release actuators and command PLC program_mode=OFF."""
+        current_program = self.raw().get(KEY_PROGRAM_MODE)
+        if (
+            self.pre_off_program is None
+            and isinstance(current_program, int)
+            and current_program != PROGRAM_OFF
+        ):
+            self.pre_off_program = current_program
+            await self.save()
+        self.clear_hint()
+        if self.owned:
+            await self.handback("hvac_off")
+        self.status = "off"
+        self.reason = "hvac_off"
+        if (
+            self.runtime.slow.last_update_success
+            and self.raw().get(KEY_PROGRAM_MODE) != PROGRAM_OFF
+        ):
+            await self._write_program_mode(PROGRAM_OFF)
+
+    async def async_set_temperature_range(
+        self, low, high, *, check=None, allow_inactive=False
+    ):
+        """Atomically update heat_cool lower and upper temperature bounds."""
+        async with self.edit(check):
+            if (
+                self.closed
+                or (not self.enabled and not allow_inactive)
+                or not valid_target("target_temperature_low", low)
+                or not valid_target("target_temperature_high", high)
+                or round(low, 1) > round(high, 1)
+            ):
+                raise HomeAssistantError("Invalid or inactive Air Intelligence target")
+            old = self.targets
+            self.targets = {
+                **old,
+                "target_temperature_low": round(low, 1),
+                "target_temperature_high": round(high, 1),
+            }
+            try:
+                await self.save()
+            except _ERRORS:
+                self.targets = old
+                raise
+            self.clear_hint()
+            self.last_decision = {}
+            if self.enabled:
+                await self._process(True)
+            self.notify()
+
+    def _updated_targets(self, old, key, value):
+        if key == "hvac_mode":
+            return {**old, "hvac_mode": value}
+        if key == "fan_mode":
+            updated = {**old, "fan_mode": value}
+            if value in FAN_MODE_TO_GEAR:
+                updated["fan_gear"] = FAN_MODE_TO_GEAR[value]
+            return updated
+        if key == "fan_gear":
+            gear_val = int(value)
+            return {
+                **old,
+                "fan_gear": gear_val,
+                "fan_mode": GEAR_TO_FAN_MODE[gear_val],
+            }
+        if key in ("target_temperature_low", "target_temperature_high"):
+            rounded = round(value, 1)
+            low = (
+                rounded
+                if key == "target_temperature_low"
+                else old["target_temperature_low"]
+            )
+            high = (
+                rounded
+                if key == "target_temperature_high"
+                else old["target_temperature_high"]
+            )
+            if low > high:
+                raise HomeAssistantError("Invalid or inactive Air Intelligence target")
+            return {**old, key: rounded}
+        return {
+            **old,
+            key: round(value, 1) if key == "target_temperature" else int(value),
+        }
+
     async def async_set_target(self, key, value, *, check=None, allow_inactive=False):
         """Edit HA-local objectives without changing any controller program."""
         async with self.edit(check):
             is_profile = key == "profile"
+            if key == "hvac_mode" and isinstance(value, HVACMode):
+                value = value.value
             valid = (
                 (value is None or value in PEOPLE)
                 if is_profile
@@ -353,10 +521,7 @@ class AirIntelligence:
             if is_profile:
                 self.profile = value
             else:
-                self.targets = {
-                    **old,
-                    key: round(value, 1) if key == "target_temperature" else int(value),
-                }
+                self.targets = self._updated_targets(old, key, value)
             try:
                 await self.save()
             except _ERRORS:
@@ -365,7 +530,19 @@ class AirIntelligence:
             self.clear_hint()
             self.last_decision = {}
             if self.enabled:
-                await self._process(True)
+                if key == "hvac_mode" and value == HVACMode.OFF:
+                    await self._apply_hvac_off()
+                else:
+                    if key == "hvac_mode" and (
+                        self.pre_off_program is not None
+                        or self.raw().get(KEY_PROGRAM_MODE) == PROGRAM_OFF
+                    ):
+                        restore_program = self.pre_off_program or PROGRAM_COMFORT
+                        self.pre_off_program = None
+                        await self.save()
+                        await self._write_program_mode(restore_program)
+                        await self.runtime.fast.async_refresh()
+                    await self._process(True)
             self.notify()
 
     @property
@@ -406,10 +583,9 @@ class AirIntelligence:
                     parsed = option_schema({})(merged)
                 except Exception as err:
                     raise HomeAssistantError(str(err)) from err
-                if curve_errors(parsed):
+                if airflow_errors(parsed):
                     raise HomeAssistantError(
-                        "Enter three nondecreasing integers from 1 to 100 "
-                        "separated by commas."
+                        "Maximum airflow cannot exceed nominal airflow."
                     )
                 updated = {**current, key: parsed[key]}
             if not self.hass.config_entries.async_update_entry(
@@ -524,16 +700,25 @@ class AirIntelligence:
         """Accept only a bounded local objective for an active thermal output."""
         async with self.lock:
             now = time()
+            hvac_mode = self.targets.get("hvac_mode", HVACMode.AUTO.value)
+            band = self.entry.options.get("comfort_band", 0.5)
+            within_band = (
+                self.targets["target_temperature_low"] - band
+                <= value
+                <= self.targets["target_temperature_high"] + band
+                if hvac_mode == HVACMode.HEAT_COOL
+                else abs(value - self.targets["target_temperature"]) <= band
+            )
             if (
                 not self.enabled
                 or self.closed
+                or hvac_mode in (HVACMode.OFF, HVACMode.FAN_ONLY)
                 or now >= expires
                 or self.check(self.raw(), now)
                 or self.status != "active"
                 or not self.thermal_control
                 or not valid_target("target_temperature", value)
-                or abs(value - self.targets["target_temperature"])
-                > self.entry.options.get("comfort_band", 0.5)
+                or not within_band
             ):
                 return None, False
             if self.source and self.source != (engine, mapping.device_id):
@@ -952,6 +1137,10 @@ class AirIntelligence:
         return await self.solve(sample, linked_plan)
 
     async def cycle(self, force):
+        if self.targets.get("hvac_mode") == HVACMode.OFF:
+            await self._apply_hvac_off()
+            self.next_cycle = time() + 60
+            return
         now = time()
         force = self.expire_hint(now) or force
         linked_plan = linked.current(self.hass)
@@ -979,6 +1168,10 @@ class AirIntelligence:
             hint={**self.hint, **linked_plan.advice()} if linked_plan else self.hint,
             forecast=self.forecast(linked_plan, now),
         )
+        if self.bms.enabled:
+            mono = monotonic()
+            sample["pump_min_run_remaining_s"] = self.bms.remaining_min_run(mono)
+            sample["pump_min_off_remaining_s"] = self.bms.remaining_min_off(mono)
         planning = planning or ventilation_changed(sample, self.last_decision)
         if "window_entity" in self.entry.options and sample["window_open"] is None:
             reason = reason or "window_unavailable"
@@ -1041,7 +1234,13 @@ class AirIntelligence:
         backup, diagnostics = self.backup(raw, sample["now"], active)
         if not active:
             diagnostics.update(
-                flow_diagnostics(sample, decision["fan_gear"], direct.get(MIXER))
+                flow_diagnostics(
+                    sample,
+                    decision["fan_gear"],
+                    direct.get(MIXER),
+                    supply_speed=decision.get("supply_speed"),
+                    wet_speed=decision.get("return_speed"),
+                )
             )
         off = {k: 0 for k, v in backup.items() if not v}
         direct.update(backup)
@@ -1062,6 +1261,9 @@ class AirIntelligence:
                     "temperature",
                     "humidity",
                     "fan_gear",
+                    "supply_speed",
+                    "return_speed",
+                    "pump_on",
                     "reason",
                     "diagnostics",
                 )

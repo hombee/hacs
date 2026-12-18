@@ -1,14 +1,25 @@
-"""Single-zone outdoor air balance and mixed-air conditioning demand."""
+"""Single-zone outdoor air balance, continuous fan control, and mixed-air demand."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil, floor
 
-from ..const import PRESET_COMFORT, PRESET_COMFORT_PLUS, PRESET_ECONOMY
+from ..const import FAN_AUTO, PRESET_COMFORT, PRESET_COMFORT_PLUS, PRESET_ECONOMY
 from .model import clamp, valid
-from .plant import MAX_OPENING, RATINGS, Air, Flow, capacity_flow, mix_streams
+from .plant import (
+    CP,
+    DENSITY,
+    MAX_OPENING,
+    RATINGS,
+    Air,
+    Flow,
+    capacity_flow,
+    fan_power,
+    mix_streams,
+)
 from .psychrometrics import humidity_ratio
+from .pump import configured_pump
 
 PLAN_SECONDS = 300
 MIXER = "mix_damper_manual_override"
@@ -17,15 +28,21 @@ PEOPLE = {PRESET_ECONOMY: 0, PRESET_COMFORT: 3, PRESET_COMFORT_PLUS: 10}
 BASE_FLOW = 30
 PER_PERSON = 20
 RECOVERY_EFFECTIVENESS = 0.75
+AUTO_FAN_SLEW_STEP = 5
+AUTO_FAN_SAFETY_STEP = 15
+# Fixed low/medium/high fan fractions of maximum building airflow (2.4 / 4.5 / 6.0 ACH).
+GEAR_FRACTIONS = (0.40, 0.75, 1.00)
 
 
 def ventilation_changed(sample, previous):
-    """Refresh the plan when occupancy, sensor availability or boost hold changes."""
+    """Refresh when occupancy, sensor availability, mode, or boost hold changes."""
     diag = previous.get("diagnostics", {})
     available = sample["co2"] is not None
     return (
         diag.get("people", sample["people"]) != sample["people"]
         or diag.get("co2_available", available) != available
+        or diag.get("fan_mode", sample.get("fan_mode")) != sample.get("fan_mode")
+        or diag.get("hvac_mode", sample.get("hvac_mode")) != sample.get("hvac_mode")
         or (diag.get("mode") == "co2_boost_hold" and not sample["co2_boost_until"])
     )
 
@@ -34,40 +51,408 @@ def profile_for(status):
     return {12: PRESET_ECONOMY, 14: PRESET_COMFORT_PLUS}.get(status, PRESET_COMFORT)
 
 
-def fan_curve(value):
-    """Three commissioned percentages, independent of PLC program speeds."""
-    try:
-        curve = tuple(int(v) for v in value.split(","))
-    except ValueError, AttributeError:
+def airflow_limits(options):
+    """Return (nominal_m3h, maximum_m3h, speed_ratio) from unit & building flow."""
+    rating = RATINGS.get(options.get("air_model")) if options else None
+    nominal_opt = (options or {}).get("nominal_air_flow_m3h")
+    if valid(nominal_opt, 1, 100000):
+        nominal = float(nominal_opt)
+    elif rating:
+        nominal = float(rating.supply)
+    else:
+        nominal = None
+    maximum_opt = (options or {}).get("maximum_air_flow_m3h")
+    if valid(maximum_opt, 1, 100000):
+        maximum = float(maximum_opt)
+        if nominal is None:
+            nominal = maximum
+        else:
+            maximum = min(maximum, nominal)
+    else:
+        maximum = nominal
+    ratio = (
+        clamp(maximum / nominal, 0.01, 1.0)
+        if nominal is not None and maximum is not None
+        else 1.0
+    )
+    return nominal, maximum, ratio
+
+
+def gear_speeds(low, high):
+    """Derive low/medium/high (%) from PLC floor and maximum building airflow cap."""
+    return tuple(
+        int(clamp(round(high * fraction), low, high)) for fraction in GEAR_FRACTIONS
+    )
+
+
+def _effective_max_flow(sample, nominal):
+    maximum = sample.get("maximum_air_flow_m3h")
+    if valid(maximum, 1, 100000):
+        return min(float(maximum), float(nominal))
+    return float(nominal)
+
+
+def _fan_permitted(raw, name):
+    return (
+        not raw.get("air_quality_fan_regulation_active")
+        and bool(raw.get(f"en_{name}"))
+        and bool(raw.get(f"do_{name}_do1_val"))
+        and bool(raw.get(f"{name}_speed_regulation_active"))
+        and not raw.get(f"{name}_pressure_regulation_active")
+        and not raw.get(f"{name}_airflow_regulation_active")
+    )
+
+
+def fan_bounds(raw, name, options=None):
+    """Return (min_pct, max_pct) from PLC limits and nominal/maximum airflow."""
+    if not _fan_permitted(raw, name):
         return None
-    if len(curve) == 3 and 0 < curve[0] <= curve[1] <= curve[2] <= 100:
-        return curve
-    return None
+    low = raw.get(f"min_{name}_set_value", 0)
+    high = raw.get(f"max_{name}_set_value", 0)
+    if not (isinstance(low, int) and isinstance(high, int) and 0 < low <= high <= 100):
+        return None
+    _, _, ratio = airflow_limits(options)
+    high = max(low, min(high, round(100.0 * ratio)))
+    if options and "min_gear" in options:
+        min_gear = options["min_gear"]
+        if isinstance(min_gear, int) and 1 <= min_gear <= 3:
+            low = gear_speeds(low, high)[min_gear - 1]
+    return low, high
 
 
-def fan_commands(raw, gear, options):
-    result = {}
-    if raw.get("air_quality_fan_regulation_active"):
-        return result
-    for name in ("supply_fan", "return_fan"):
-        curve = fan_curve(options.get(name + "_curve"))
-        if curve is None:
-            return {}
-        speed = curve[int(gear) - 1]
-        if not (
-            raw.get(f"en_{name}")
-            and raw.get(f"do_{name}_do1_val")
-            and raw.get(f"{name}_speed_regulation_active")
-            and not raw.get(f"{name}_pressure_regulation_active")
-            and not raw.get(f"{name}_airflow_regulation_active")
-            and 0
-            < raw.get(f"min_{name}_set_value", 0)
-            <= speed
-            <= raw.get(f"max_{name}_set_value", 0)
-            <= 100
+def fan_power_kw(sample, supply_speed, wet_speed=None, gear=2):
+    """Cubic fan affinity power estimate (kW) for continuous or fixed speeds."""
+    rating = RATINGS.get(sample.get("air_model"))
+    wet = supply_speed if wet_speed is None else wet_speed
+    if rating and valid(supply_speed, 1, 100) and valid(wet, 1, 100):
+        return fan_power(rating, supply_speed, wet)
+    if valid(supply_speed, 1, 100):
+        return 0.315 * (supply_speed / 100) ** 3
+    return 0.035 * int(gear) ** 2
+
+
+def nearest_gear(speed, sample):
+    """Map a continuous supply speed percentage to the closest legacy gear (1..3)."""
+    speeds = [
+        (gear, sample.get(f"speed_{gear}"))
+        for gear in (1, 2, 3)
+        if valid(sample.get(f"speed_{gear}"), 1, 100)
+    ]
+    if not speeds or not valid(speed, 1, 100):
+        return int(sample.get("fan_gear", 2))
+    return min(speeds, key=lambda pair: abs(pair[1] - speed))[0]
+
+
+def _slew_fan(
+    raw,
+    feedback_key,
+    target,
+    low,
+    high,
+    *,
+    up_step=AUTO_FAN_SLEW_STEP,
+    down_step=AUTO_FAN_SLEW_STEP,
+):
+    current_raw = raw.get(feedback_key)
+    if isinstance(current_raw, int) and 0 <= current_raw <= 1000:
+        current = current_raw / 10.0
+        if low <= current <= high:
+            target = round(max(current - down_step, min(current + up_step, target)))
+    return int(clamp(round(target), low, high))
+
+
+def _iaq_co2_floor(sample, s_min, s_max):
+    """Compute IAQ preset floor and continuous proportional CO2 DCV speed."""
+    required = sample.get("required_fresh_air_m3h", BASE_FLOW)
+    nominal = sample.get("nominal_air_flow_m3h")
+    s_iaq = s_min
+    if valid(nominal, 1, 100000):
+        target_oa = min(required, _effective_max_flow(sample, nominal) / 6.0)
+        s_iaq = ceil(target_oa * 10000.0 / (nominal * MAX_OPENING))
+        measured_oa = sample.get("fresh_air_m3h")
+        damper = sample.get("damper_position")
+        curr_spd = sample.get("supply_speed")
+        if (
+            valid(measured_oa, 1, 100000)
+            and valid(damper, 1, MAX_OPENING)
+            and valid(curr_spd, 1, 100)
         ):
+            max_oa_per_speed = (measured_oa / damper) * MAX_OPENING / curr_spd
+            if max_oa_per_speed > 0:
+                s_iaq = max(s_iaq, ceil(target_oa / max_oa_per_speed))
+    s_floor = int(clamp(s_iaq, s_min, s_max))
+
+    co2 = sample.get("co2")
+    co2_target = sample.get("co2_target", 900)
+    hint = (sample.get("autopilot") or {}).get("co2")
+    if valid(hint, 400, co2_target):
+        co2_target = hint
+    co2_active = False
+    if valid(co2, 300, 20000):
+        if co2 > co2_target - 50:
+            alpha = clamp((co2 - (co2_target - 50.0)) / 400.0, 0.0, 1.0)
+            s_floor = max(s_floor, round(s_floor + alpha * (s_max - s_floor)))
+            co2_active = co2 > co2_target + 50
+    elif sample.get("co2_boost_until"):
+        prev_s = sample.get("previous_supply_speed")
+        s_floor = max(s_floor, int(prev_s) if valid(prev_s, s_min, s_max) else s_max)
+        co2_active = True
+    return s_floor, co2_active
+
+
+def _balanced_return_speed(sample, s_floor, co2_active, r_min, r_max):
+    """Match wet-extract flow to outdoor intake to cut infiltration & cubic power."""
+    required = sample.get("required_fresh_air_m3h", BASE_FLOW)
+    nominal = sample.get("nominal_air_flow_m3h")
+    if co2_active and valid(nominal, 1, 100000):
+        target_intake = min(
+            _effective_max_flow(sample, nominal) / 6.0,
+            nominal * (s_floor / 100.0) * (MAX_OPENING / 100.0),
+        )
+    else:
+        target_intake = required
+    measured_wet = sample.get("wet_flow_m3h")
+    curr_wet_spd = sample.get("wet_speed")
+    rating = RATINGS.get(sample.get("air_model"))
+    if valid(measured_wet, 1, 100000) and valid(curr_wet_spd, 1, 100):
+        wet_full = measured_wet * 100.0 / curr_wet_spd
+    elif rating:
+        wet_full = float(rating.exhaust)
+    else:
+        wet_full = None
+    if wet_full and wet_full > 0:
+        return int(clamp(round(target_intake * 100.0 / wet_full), r_min, r_max))
+    return int(clamp(s_floor, r_min, r_max))
+
+
+def _pump_on_supply_speed(sample, *, s_min, s_floor, s_max, r_target, pump, outdoor_rh):
+    """Minimize P_fan(s) + P_comp(s) subject to psychrometric duct safety limits."""
+    eff_pump = pump or configured_pump(sample, supply_flow(sample, 2, s_max))
+    if eff_pump is None:
+        s_opt = max(s_floor, round(s_min + 0.5 * (s_max - s_min)))
+        supply_t = sample.get("supply_temperature")
+        duct_max, duct_min = sample.get("duct_max"), sample.get("duct_min")
+        heating = sample.get("heating_season")
+        if (
+            heating is True
+            and valid(supply_t, -20, 70)
+            and valid(duct_max, 10, 80)
+            and supply_t >= duct_max - 3.0
+        ) or (
+            heating is False
+            and valid(supply_t, -20, 70)
+            and valid(duct_min, 0, 50)
+            and supply_t <= duct_min + 3.0
+        ):
+            return s_max
+        return s_opt
+    outside = sample["outdoor_temperature"]
+    mixed = Air.from_rh(sample["temperature"], sample.get("humidity", 45))
+    safe_margin = eff_pump.duct_margin
+    best_safe = best_fallback = None
+    for s in range(s_floor, s_max + 1):
+        flow = supply_flow(sample, 2, s)
+        if not flow:
+            continue
+        p_s = replace(eff_pump, flow=flow)
+        leaving = p_s.leaving(mixed, 1.0)
+        headroom = (
+            (p_s.high - safe_margin) - leaving.t
+            if p_s.heating
+            else leaving.t - (p_s.low + safe_margin)
+        )
+        total_kw = fan_power_kw(sample, s, r_target) + p_s.electric_kw(
+            outside, 1.0, outdoor_rh=outdoor_rh
+        )
+        if headroom >= 0:
+            cand = (total_kw, s)
+            if best_safe is None or cand < best_safe:
+                best_safe = cand
+        else:
+            cand_fb = (-headroom, total_kw, s)
+            if best_fallback is None or cand_fb < best_fallback:
+                best_fallback = cand_fb
+    if best_safe is not None:
+        return best_safe[1]
+    return best_fallback[2] if best_fallback is not None else s_floor
+
+
+def _pump_off_supply_speed(
+    sample, *, s_min, s_floor, s_max, r_target, pump, outdoor_rh, target_temp
+):
+    """Use minimum IAQ floor, economizer free-air boost, or hydronic coast harvest."""
+    s_opt = s_floor
+    hvac_mode = sample.get("hvac_mode", "auto")
+    nominal = sample.get("nominal_air_flow_m3h")
+    air_t = sample.get("temperature")
+    outside = sample.get("outdoor_temperature")
+    goal = (
+        target_temp if valid(target_temp, 5, 35) else sample.get("target_temperature")
+    )
+    allow_economizer = hvac_mode not in ("off", "fan_only")
+    if hvac_mode == "heat_cool" and valid(air_t, 2, 45):
+        low_t = sample.get("target_temperature_low")
+        high_t = sample.get("target_temperature_high")
+        if valid(low_t, 5, 35) and valid(high_t, low_t, 35):
+            if low_t <= air_t <= high_t:
+                allow_economizer = False
+            else:
+                goal = low_t if air_t < low_t else high_t
+    if (
+        allow_economizer
+        and sample.get("mix_control")
+        and valid(nominal, 1, 100000)
+        and valid(air_t, 2, 45)
+        and valid(outside, -60, 65)
+        and valid(goal, 5, 35)
+        and abs(goal - air_t) >= 0.3
+        and (outside - air_t) * (goal - air_t) > 0
+        and not (hvac_mode == "heat" and goal < air_t)
+        and not (hvac_mode == "cool" and goal > air_t)
+    ):
+        eff_pump = pump or configured_pump(sample, supply_flow(sample, 2, s_max))
+        if eff_pump is not None:
+            on_el = eff_pump.electric_kw(
+                outside, 1.0, outdoor_rh=outdoor_rh
+            ) + fan_power_kw(sample, 80, r_target)
+            cop_ref = max(1.2, eff_pump.capacity / on_el)
+        else:
+            cop_ref = 2.5
+        dt_free = abs(outside - air_t)
+        best_econ = None
+        for s in range(s_floor, s_max + 1):
+            flow = supply_flow(sample, 2, s)
+            if not flow:
+                continue
+            oa_free = min(
+                _effective_max_flow(sample, nominal) / 6.0,
+                flow * (MAX_OPENING / 100.0),
+            )
+            q_free_kw = oa_free * (DENSITY * CP / 3600.0) * dt_free
+            cand = (fan_power_kw(sample, s, r_target) - q_free_kw / cop_ref, s)
+            if best_econ is None or cand < best_econ:
+                best_econ = cand
+        if best_econ is not None:
+            s_opt = best_econ[1]
+    coil_pct = sample.get("coil_percent")
+    if sample.get("coil_type") == "air_to_water" and valid(coil_pct, 20, 100):
+        harvest = round(s_floor + 0.35 * (s_max - s_floor) * (coil_pct / 100.0))
+        s_opt = max(s_opt, int(clamp(harvest, s_min, s_max)))
+    return s_opt
+
+
+def _duct_overrun_floor(sample, target_s, low, high):
+    """Protect supply duct limits during hydronic coast-down after 100 -> 0 stop."""
+    supply_t = sample.get("supply_temperature")
+    if not valid(supply_t, -20, 70):
+        return target_s
+    duct_min, duct_max = sample.get("duct_min"), sample.get("duct_max")
+    near_high = valid(duct_max, 10, 80) and supply_t >= duct_max - 2.2
+    near_low = valid(duct_min, 0, 50) and supply_t <= duct_min + 2.2
+    if not (near_high or near_low):
+        return target_s
+    curr_spd = sample.get("supply_speed")
+    hold = int(curr_spd) if valid(curr_spd, low, high) else target_s
+    urgent = (near_high and supply_t >= duct_max - 1.4) or (
+        near_low and supply_t <= duct_min + 1.4
+    )
+    return min(high, max(target_s, hold + (10 if urgent else 0)))
+
+
+def continuous_fan_speeds(
+    sample, *, pump_on=False, pump=None, outdoor_rh=None, target_temp=None
+):
+    """Compute energy-optimal continuous (supply_pct, return_pct) for HAI auto mode."""
+    s_min, s_max = sample.get("supply_fan_min"), sample.get("supply_fan_max")
+    r_min, r_max = sample.get("return_fan_min"), sample.get("return_fan_max")
+    if not (
+        valid(s_min, 1, 100)
+        and valid(s_max, s_min, 100)
+        and valid(r_min, 1, 100)
+        and valid(r_max, r_min, 100)
+    ):
+        return None, None
+    s_min, s_max, r_min, r_max = int(s_min), int(s_max), int(r_min), int(r_max)
+    s_floor, co2_active = _iaq_co2_floor(sample, s_min, s_max)
+    r_target = _balanced_return_speed(sample, s_floor, co2_active, r_min, r_max)
+    if pump_on:
+        s_opt = _pump_on_supply_speed(
+            sample,
+            s_min=s_min,
+            s_floor=s_floor,
+            s_max=s_max,
+            r_target=r_target,
+            pump=pump,
+            outdoor_rh=outdoor_rh,
+        )
+    else:
+        s_opt = _pump_off_supply_speed(
+            sample,
+            s_min=s_min,
+            s_floor=s_floor,
+            s_max=s_max,
+            r_target=r_target,
+            pump=pump,
+            outdoor_rh=outdoor_rh,
+            target_temp=target_temp,
+        )
+    s_opt = _duct_overrun_floor(sample, s_opt, s_min, s_max)
+    return int(clamp(s_opt, s_min, s_max)), int(clamp(r_target, r_min, r_max))
+
+
+def _auto_fan_commands(raw, options, sample, plan, pump_on):
+    s_bounds = fan_bounds(raw, "supply_fan", options)
+    r_bounds = fan_bounds(raw, "return_fan", options)
+    if s_bounds is None or r_bounds is None:
+        return {}
+    target_s = plan.get("supply_speed") if plan else None
+    target_r = plan.get("return_speed") if plan else None
+    if not valid(target_s, 1, 100) or not valid(target_r, 1, 100):
+        target_s, target_r = continuous_fan_speeds(
+            sample,
+            pump_on=pump_on,
+            outdoor_rh=sample.get("outdoor_humidity"),
+            target_temp=plan.get("temperature") if plan else None,
+        )
+    if target_s is None or target_r is None:
+        return {}
+    target_s = _duct_overrun_floor(sample, target_s, s_bounds[0], s_bounds[1])
+    curr_spd = sample.get("supply_speed")
+    up_step = (
+        AUTO_FAN_SAFETY_STEP
+        if (pump_on or target_s > (curr_spd or 0) + 5)
+        else AUTO_FAN_SLEW_STEP
+    )
+    return {
+        "supply_fan": _slew_fan(
+            raw,
+            "supply_fan_request",
+            target_s,
+            s_bounds[0],
+            s_bounds[1],
+            up_step=up_step,
+            down_step=AUTO_FAN_SLEW_STEP,
+        ),
+        "return_fan": _slew_fan(
+            raw, "return_fan_request", target_r, r_bounds[0], r_bounds[1]
+        ),
+    }
+
+
+def fan_commands(raw, gear, options, *, sample=None, plan=None, pump_on=False):
+    """Return supply and return fan percentage targets for auto or fixed gear mode."""
+    if raw.get("air_quality_fan_regulation_active"):
+        return {}
+    if sample is not None and sample.get("fan_mode") == FAN_AUTO:
+        return _auto_fan_commands(raw, options, sample, plan, pump_on)
+    result = {}
+    for name in ("supply_fan", "return_fan"):
+        bounds = fan_bounds(raw, name, options)
+        if bounds is None:
             return {}
-        result[name] = speed
+        low, high = bounds
+        raw_low = raw.get(f"min_{name}_set_value", low)
+        result[name] = max(low, gear_speeds(raw_low, high)[int(gear) - 1])
     return result
 
 
@@ -76,16 +461,15 @@ def profile_inputs(options, raw, profile, presence):
     people = PEOPLE[profile]
     if presence or (presence is None and "occupied_entity" in options):
         people = max(people, PEOPLE[PRESET_COMFORT])
-    rating = RATINGS.get(options.get("air_model"))
+    nominal, maximum, _ = airflow_limits(options)
     speeds = {gear: fan_commands(raw, gear, options) for gear in (1, 2, 3)}
 
     return {
         "people": people,
         "occupied": bool(people),
         "air_model": options.get("air_model"),
-        "nominal_air_flow_m3h": options.get(
-            "nominal_air_flow_m3h", rating.supply if rating else None
-        ),
+        "nominal_air_flow_m3h": nominal,
+        "maximum_air_flow_m3h": maximum,
         "required_fresh_air_m3h": max(
             options.get("minimum_fresh_air_m3h", BASE_FLOW), PER_PERSON * people
         ),
@@ -101,34 +485,34 @@ def profile_inputs(options, raw, profile, presence):
     }
 
 
-def wet_flow(sample, gear):
+def wet_flow(sample, gear, speed=None):
     current = sample.get("wet_speed")
-    planned = sample.get(f"wet_speed_{int(gear)}")
+    planned = speed if valid(speed, 1, 100) else sample.get(f"wet_speed_{int(gear)}")
     measured = sample.get("wet_flow_m3h")
     if valid(measured, 0, 100000):
         if valid(current, 1, 100) and valid(planned, 1, 100):
             return measured * planned / current
         return measured
     rating = RATINGS.get(sample.get("air_model"))
-    speed = planned or current
-    if rating and valid(speed, 1, 100):
-        return rating.exhaust * speed / 100
+    eff_speed = planned or current
+    if rating and valid(eff_speed, 1, 100):
+        return rating.exhaust * eff_speed / 100
     return None
 
 
-def supply_flow(sample, gear):
+def supply_flow(sample, gear, speed=None):
     """Measured total flow takes priority. Project changes using fan speed."""
     measured = sample.get("air_flow_m3h")
     nominal = sample.get("nominal_air_flow_m3h")
     current = sample.get("supply_speed")
-    planned = sample.get(f"speed_{int(gear)}")
+    planned = speed if valid(speed, 1, 100) else sample.get(f"speed_{int(gear)}")
     if valid(measured, 1, 100000):
         if valid(current, 1, 100) and valid(planned, 1, 100):
             return measured * planned / current
         return measured
-    speed = planned or current
-    if valid(nominal, 1, 100000) and valid(speed, 1, 100):
-        return nominal * speed / 100
+    eff_speed = planned or current
+    if valid(nominal, 1, 100000) and valid(eff_speed, 1, 100):
+        return nominal * eff_speed / 100
     return None
 
 
@@ -151,15 +535,15 @@ class Mixing:
         return min(self.capacity, self.flow, self.per_percent * opening)
 
 
-def mixing(sample, gear):
+def mixing(sample, gear, *, supply_speed=None, wet_speed=None):
     nominal = sample.get("nominal_air_flow_m3h")
     if not sample.get("mix_control") or not valid(nominal, 1, 100000):
         return None
-    flow = supply_flow(sample, gear)
+    flow = supply_flow(sample, gear, supply_speed)
     if not flow:
         return None
     required = sample["required_fresh_air_m3h"]
-    capacity = nominal / 6
+    capacity = _effective_max_flow(sample, nominal) / 6
     minimum = ceil(required * 100 / flow) if required <= capacity else MAX_OPENING
     maximum = min(MAX_OPENING, floor(100 * capacity / flow))
     measured = sample.get("fresh_air_m3h")
@@ -169,7 +553,11 @@ def mixing(sample, gear):
     if valid(measured, 0, 100000) and valid(position, 1, MAX_OPENING):
         per_percent = measured / position if measured >= 1 else 0
         current = sample.get("supply_speed")
-        planned = sample.get(f"speed_{int(gear)}")
+        planned = (
+            supply_speed
+            if valid(supply_speed, 1, 100)
+            else sample.get(f"speed_{int(gear)}")
+        )
         if valid(current, 1, 100) and valid(planned, 1, 100):
             per_percent *= planned / current
         if per_percent > 0:
@@ -195,7 +583,7 @@ def mixing(sample, gear):
         maximum,
         recovery if valid(recovery, 0, 100) else 0,
         sample.get("recovery_control", False),
-        wet_flow(sample, gear),
+        wet_flow(sample, gear, wet_speed),
         rating.effectiveness if rating else RECOVERY_EFFECTIVENESS,
         per_percent,
     )
@@ -215,7 +603,7 @@ def ventilation_gear(sample, gear):
             mix.capacity, mix.required
         ):
             break
-        if not sample.get(f"speed_{gear+1}"):
+        if not sample.get(f"speed_{gear + 1}"):
             break
         gear += 1
     return gear
@@ -241,8 +629,12 @@ def exchange(mix, air, ratio, outside, ambient, *, target, humidity, live=False)
     dt = outside - air
     error = target - air
     dw = 0 if ambient is None else ambient - ratio
-    low = humidity_ratio(target, max(1, humidity - 3)) - ratio
-    high = humidity_ratio(target, min(100, humidity + 3)) - ratio
+    if humidity <= 0:
+        low = -1e9
+        high = humidity_ratio(target, 65) - ratio
+    else:
+        low = humidity_ratio(target, max(1, humidity - 3)) - ratio
+        high = humidity_ratio(target, min(100, humidity + 3)) - ratio
     travel = (5 if live else 100) if mix.adjustable else 0
     lower = max(0, mix.recovery - travel)
     upper = min(100, mix.recovery + travel)
@@ -303,25 +695,35 @@ def exchange(mix, air, ratio, outside, ambient, *, target, humidity, live=False)
 
 
 def live_mix(sample, plan):
-    mix = mixing(sample, plan["fan_gear"])
+    mix = mixing(
+        sample,
+        plan["fan_gear"],
+        supply_speed=plan.get("supply_speed"),
+        wet_speed=plan.get("return_speed"),
+    )
     if mix is None:
         return None
     outside = sample["outdoor_temperature"]
     rh = sample.get("outdoor_humidity")
     air = sample["temperature"]
+    target = (
+        air if sample.get("hvac_mode") in ("off", "fan_only") else plan["temperature"]
+    )
     return exchange(
         mix,
         air,
         humidity_ratio(air, sample["humidity"]),
         outside,
         humidity_ratio(outside, rh) if valid(rh, 1, 100) else None,
-        target=plan["temperature"],
+        target=target,
         humidity=plan["humidity"],
         live=True,
     )
 
 
 def steam_fraction(rh, goal, target_rh, outdoor):
+    if target_rh <= 0:
+        return 0.0
     deficit = target_rh - rh
     if outdoor and outdoor.delta_w > 0:
         deficit -= outdoor.delta_w * 100 / humidity_ratio(goal, 100)
@@ -329,8 +731,8 @@ def steam_fraction(rh, goal, target_rh, outdoor):
     return clamp((deficit - 0.5) / 10, 0, 1)
 
 
-def flow_diagnostics(sample, gear, opening):
-    mix = mixing(sample, gear)
+def flow_diagnostics(sample, gear, opening, *, supply_speed=None, wet_speed=None):
+    mix = mixing(sample, gear, supply_speed=supply_speed, wet_speed=wet_speed)
     if opening is None or mix is None:
         return {}
     measured = sample.get("fresh_air_m3h")
@@ -339,6 +741,7 @@ def flow_diagnostics(sample, gear, opening):
     return {
         "people": sample["people"],
         "nominal_air_flow_m3h": sample["nominal_air_flow_m3h"],
+        "maximum_air_flow_m3h": sample.get("maximum_air_flow_m3h"),
         "supply_flow_m3h": round(mix.flow, 1),
         "wet_flow_m3h": round(mix.wet, 1) if mix.wet is not None else None,
         "wet_flow_measured": valid(sample.get("wet_flow_m3h"), 0, 100000),

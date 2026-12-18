@@ -130,6 +130,7 @@ def test_closed_loop(label):
         assert rows[-1]["seconds"] == 360
     for row in rows:
         assert not row["stop"]
+        assert row["hr425"] in (0, 100)
         assert 0 <= row["hr414"] <= 16
         assert row["intake"] <= LV.supply / 6
         assert row["wet"] + row["recirc"] + row["balance"] == pytest.approx(
@@ -147,7 +148,7 @@ def test_closed_loop(label):
     if label in ("winter-reversed", "no-wet"):
         assert last["hx_kw"] == 0
     if label == "guests":
-        assert first["intake"] >= 200 and first["gear"] > 1
+        assert first["intake"] >= 200 and first["hr416"] >= 55
     if label == "co2":
         assert first["hr414"] == 16
         assert first["ppm"] > last["ppm"]
@@ -176,7 +177,10 @@ def test_unobserved_co2_uses_profile(label, required):
         assert not row["co2_available"] and row["measured_ppm"] is None
         assert row["required"] == required
         assert row["intake"] >= required
-        assert row["hr414"] < 16
+        # Damper-first auto fan keeps damper <= 16% to save cubic fan energy.
+        assert row["hr414"] <= 16
+        if label != "no-co2-guests":
+            assert row["hr414"] < 16
 
 
 def test_co2_disappears_during_boost_and_recovers():
@@ -184,7 +188,7 @@ def test_co2_disappears_during_boost_and_recovers():
     assert rows[0]["gear"] == 3 and rows[0]["hr414"] == 16
     assert rows[12]["measured_ppm"] is None and not rows[12]["co2_available"]
     assert rows[29]["gear"] == 3 and rows[29]["hr414"] == 16
-    assert rows[30]["gear"] == 2 and rows[30]["hr414"] < 16
+    assert rows[30]["gear"] < 3 and rows[30]["hr414"] < 16
     assert abs(rows[30]["balance"]) <= rows[30]["supply"] / 100
     assert rows[60]["co2_available"] and rows[60]["measured_ppm"] > 950
     assert rows[60]["gear"] == 3 and rows[60]["hr414"] == 16

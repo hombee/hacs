@@ -648,6 +648,9 @@
       "intelligence_heater_4_kw": {
         "default": "mdi:radiator"
       },
+      "intelligence_maximum_air_flow_m3h": {
+        "default": "mdi:fan-chevron-up"
+      },
       "intelligence_minimum_fresh_air_m3h": {
         "default": "mdi:weather-windy"
       },
@@ -2380,14 +2383,6 @@
       },
       "intelligence_min_gear": {
         "default": "mdi:fan-speed-1"
-      }
-    },
-    "text": {
-      "intelligence_return_fan_curve": {
-        "default": "mdi:fan-chevron-down"
-      },
-      "intelligence_supply_fan_curve": {
-        "default": "mdi:fan-chevron-up"
       }
     }
   }

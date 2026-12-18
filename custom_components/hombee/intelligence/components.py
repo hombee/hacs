@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..registers import REGISTERS_BY_KEY
 from .inputs import external_value
-from .pump import command_step, live_demand
+from .pump import BINARY_OFF, BINARY_ON, binary_hysteresis, live_demand
 from .ventilation import (
     MAX_OPENING,
     fan_commands,
@@ -145,13 +145,19 @@ def modulate(raw, feedback, target, step=5):
     return round(max(0, current - step, min(100, current + step, target)))
 
 
-def _thermal(raw, error, heaters, water, coil_demand=None):
+def _thermal(raw, error, heaters, water, coil_demand=None, *, hvac_mode="auto"):
     heat = bool(raw["unit_cool_heat_mode"])
     mode, opposite = ("heat", "cool") if heat else ("cool", "heat")
     if raw.get(f"msk_{opposite}_img") or raw.get("msk_dehum_img"):
         return {}
-    # Direction and run contacts are physical permissives, never comfort targets.
-    demand = min(100, max(0, (error if heat else -error) * 50))
+    thermal_blocked = (
+        hvac_mode in ("off", "fan_only")
+        or (hvac_mode == "heat" and not heat)
+        or (hvac_mode == "cool" and heat)
+    )
+    # Heat pump relays are binary (0/100%). Direction and run contacts are permissives.
+    dir_error = error if heat else -error
+    demand = 0 if thermal_blocked else min(100, max(0, dir_error * 50))
     result = {}
     for i, plant in enumerate(("heat_cool", "pc1", "pc2", "pc3")):
         if (
@@ -162,24 +168,30 @@ def _thermal(raw, error, heaters, water, coil_demand=None):
         ):
             name = f"heat_pump_{i}_{mode}ing" if i else "heating_cooling"
             feedback = f"{plant}_{mode}_req_final" if i else "ao_heat_cool_aout_val"
-            result[name] = modulate(
-                raw,
-                feedback,
-                coil_demand if not i and coil_demand is not None else demand,
-                command_step(not i and 0 in water),
-            )
+            if thermal_blocked:
+                result[name] = BINARY_OFF
+            elif not i and coil_demand is not None:
+                result[name] = BINARY_ON if coil_demand else BINARY_OFF
+            else:
+                result[name] = binary_hysteresis(
+                    dir_error, currently_on=raw.get(feedback, 0) > 0
+                )
     if heat and raw.get("msk_heat_img"):
         for i in heaters:
             feedback = f"heater{i}_req_final"
             if raw.get(f"en_heater{i}") and raw.get(feedback, 0) > 0:
-                result[f"heater_{i}"] = modulate(
-                    raw, feedback, demand, 1 if i in water else 5
+                result[f"heater_{i}"] = (
+                    BINARY_OFF
+                    if thermal_blocked
+                    else binary_hysteresis(dir_error, currently_on=True)
                 )
     elif not heat:
         for i in range(1, 5):
             feedback = f"cooler{i}_req_final"
             if raw.get(f"en_cooler{i}") and raw.get(feedback, 0) > 0:
-                result[f"cooler_{i}"] = modulate(raw, feedback, demand)
+                result[f"cooler_{i}"] = (
+                    BINARY_OFF if thermal_blocked else modulate(raw, feedback, demand)
+                )
     return result
 
 
@@ -218,7 +230,11 @@ def _air(raw, sample, plan, error, outdoor):
         and not raw.get("msk_dehum_img")
         and 0 < raw["supply_humidity"] < raw[f"{season}_max_duct_humidity"]
     ):
-        result["humidifier"] = modulate(raw, "humidifier_request", steam * 100)
+        result["humidifier"] = (
+            0
+            if plan["humidity"] <= 0
+            else modulate(raw, "humidifier_request", steam * 100)
+        )
     return result
 
 
@@ -238,27 +254,54 @@ def targets(
         return {}
     selected = {name for names in GROUPS.values() for name in names}
     selected.update(f"heater_{i}" for i in heaters)
-    error = plan["temperature"] - sample["temperature"]
-    fans = fan_commands(raw, plan["fan_gear"], options)
+    hvac_mode = sample.get("hvac_mode", "auto")
+    error = (
+        0.0
+        if hvac_mode in ("off", "fan_only")
+        else plan["temperature"] - sample["temperature"]
+    )
     outdoor = live_mix(sample, plan) if "mix_damper" in selected else None
     coil_error = error
     if outdoor and error * outdoor.delta_t > 0:
         coil_error = error - max(-abs(error), min(abs(error), outdoor.delta_t))
+    flow = supply_flow(sample, plan["fan_gear"], plan.get("supply_speed"))
+    coil_demand = (
+        live_demand(sample, plan, flow, outdoor)
+        if "heating_cooling" in selected
+        else None
+    )
+    thermal = _thermal(
+        raw, coil_error, heaters, water, coil_demand, hvac_mode=hvac_mode
+    )
+    pump_on = (
+        False
+        if hvac_mode in ("off", "fan_only")
+        else bool(
+            thermal.get("heating_cooling")
+            or any(v for k, v in thermal.items() if k.startswith("heat_pump_"))
+            or plan.get("pump_on")
+        )
+    )
+    fan_plan = plan
+    if plan.get("pump_on") is not None and pump_on != plan.get("pump_on"):
+        fan_plan = {
+            k: v for k, v in plan.items() if k not in ("supply_speed", "return_speed")
+        }
+    fans = fan_commands(
+        raw, plan["fan_gear"], options, sample=sample, plan=fan_plan, pump_on=pump_on
+    )
+    # Recompute damper/recovery opening against the actual slewed fan speeds so
+    # fresh-air delivery never dips below the IAQ floor while fans ramp.
+    if "mix_damper" in selected and fans:
+        actual_plan = {
+            **plan,
+            "supply_speed": fans["supply_fan"],
+            "return_speed": fans["return_fan"],
+        }
+        outdoor = live_mix(sample, actual_plan)
     values = {
         **fans,
-        **_thermal(
-            raw,
-            coil_error,
-            heaters,
-            water,
-            (
-                live_demand(
-                    sample, plan, supply_flow(sample, plan["fan_gear"]), outdoor
-                )
-                if "heating_cooling" in selected
-                else None
-            ),
-        ),
+        **thermal,
         **_air(raw, sample, plan, error, outdoor),
     }
     result = {k: v for k, v in values.items() if k in selected and v is not None}

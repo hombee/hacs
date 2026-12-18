@@ -5,26 +5,48 @@ from __future__ import annotations
 import math
 from datetime import datetime
 
+from homeassistant.components.climate import HVACMode
+
 from ..air_panel import PANEL_ALARMS
+from ..const import FAN_AUTO, FAN_MODE_TO_GEAR, HAI_FAN_MODES, HAI_HVAC_MODES
 from ..registers import REGISTERS, REGISTERS_BY_KEY
 from .model import valid
-from .ventilation import profile_inputs
+from .ventilation import fan_bounds, profile_inputs
 
 OVERRIDES = tuple(r.key for r in REGISTERS if r.key.endswith("_manual_override"))
 ALARMS = tuple(r.key for r in REGISTERS if r.alarm_code)
-DEFAULT_TARGETS = {"target_temperature": 22.0, "target_humidity": 40, "fan_gear": 2}
+DEFAULT_TARGETS = {
+    "hvac_mode": HVACMode.AUTO.value,
+    "target_temperature": 22.0,
+    "target_temperature_low": 20.0,
+    "target_temperature_high": 24.0,
+    "target_humidity": 40,
+    "fan_gear": 2,
+    "fan_mode": FAN_AUTO,
+}
 TARGET_LIMITS = {
     "target_temperature": (5, 35),
-    "target_humidity": (20, 80),
+    "target_temperature_low": (5, 35),
+    "target_temperature_high": (5, 35),
+    "target_humidity": (0, 80),
     "fan_gear": (1, 3),
 }
+_TEMP_TARGETS = (
+    "target_temperature",
+    "target_temperature_low",
+    "target_temperature_high",
+)
 
 
 def valid_target(key, value):
+    if key == "fan_mode":
+        return isinstance(value, str) and value in HAI_FAN_MODES
+    if key == "hvac_mode":
+        return isinstance(value, str) and value in HAI_HVAC_MODES
     if key not in TARGET_LIMITS or type(value) not in (int, float):
         return False
     low, high = TARGET_LIMITS[key]
-    return low <= value <= high and (key == "target_temperature" or value == int(value))
+    return low <= value <= high and (key in _TEMP_TARGETS or value == int(value))
 
 
 def interlock(raw):
@@ -174,16 +196,40 @@ def make_sample(
     # never refresh the deadline or manufacture a low reading.
     until = previous.get("diagnostics", {}).get("co2_boost_until", 0)
     season = "winter" if raw.get("unit_cool_heat_mode") else "summer"
-    baseline = targets["fan_gear"]
-    gear = previous.get("fan_gear") or max(baseline, options.get("min_gear", baseline))
+    fan_mode = targets.get("fan_mode", FAN_AUTO)
+    baseline = FAN_MODE_TO_GEAR.get(fan_mode, targets["fan_gear"])
+    min_gear = options.get("min_gear", 1 if fan_mode == FAN_AUTO else baseline)
+    gear = previous.get("fan_gear") or max(baseline, min_gear)
+    s_bounds = fan_bounds(raw, "supply_fan", options)
+    r_bounds = fan_bounds(raw, "return_fan", options)
+    hvac_mode = targets.get("hvac_mode", HVACMode.AUTO.value)
     return {
         **targets,
+        "hvac_mode": hvac_mode,
+        "target_temperature_low": targets.get("target_temperature_low", 20.0),
+        "target_temperature_high": targets.get("target_temperature_high", 24.0),
+        "fan_mode": fan_mode,
+        "fan_gear": baseline,
         "previous_gear": gear,
-        "previous_temperature": previous.get("temperature")
-        or targets["target_temperature"],
-        "previous_humidity": previous.get("humidity") or targets["target_humidity"],
-        "min_gear": options.get("min_gear", baseline),
+        "previous_supply_speed": previous.get("supply_speed"),
+        "previous_return_speed": previous.get("return_speed"),
+        "previous_temperature": (
+            previous["temperature"]
+            if previous.get("temperature") is not None
+            else targets["target_temperature"]
+        ),
+        "previous_humidity": (
+            previous["humidity"]
+            if previous.get("humidity") is not None
+            else targets["target_humidity"]
+        ),
+        "min_gear": min_gear,
+        "min_gear_configured": "min_gear" in options,
         "boosted": gear > baseline,
+        "supply_fan_min": s_bounds[0] if s_bounds else None,
+        "supply_fan_max": s_bounds[1] if s_bounds else None,
+        "return_fan_min": r_bounds[0] if r_bounds else None,
+        "return_fan_max": r_bounds[1] if r_bounds else None,
         "now": now,
         "temperature": external("temperature", "°C", read(temp)),
         "humidity": external("humidity", "%", read(humidity)),
@@ -202,6 +248,14 @@ def make_sample(
         ),
         "coil_type": coil_type,
         "coil_percent": read("ao_heat_cool_aout_val"),
+        "coil_on": (
+            raw["heating_cooling_manual_override"] > 0
+            if raw.get("heating_cooling_manual_override") in range(101)
+            else (
+                bool(raw.get("do_heat_cool_com_dout_val"))
+                and (read("ao_heat_cool_aout_val") or 0) > 0
+            )
+        ),
         "duct_min": read(f"{season}_min_duct_temperature"),
         "duct_max": read(f"{season}_max_duct_temperature"),
         "supply_speed": read("supply_fan_request"),

@@ -1,11 +1,17 @@
-"""Reversible coil sequencing under the Air controller's single writer lock."""
+"""Binary (0/100%) reversible coil sequencing under the single writer lock."""
 
 from time import monotonic
 
 from ..registers import REGISTERS_BY_KEY
 from . import components, defrost
 from .options import bms_enabled, bms_policy, selected_outputs
-from .pump import command_step, live_demand
+from .pump import (
+    BINARY_OFF,
+    BINARY_ON,
+    binary_hysteresis,
+    configured_pump,
+    live_demand,
+)
 from .ventilation import live_mix, supply_flow
 
 COIL = "heating_cooling_manual_override"
@@ -27,6 +33,8 @@ SELECTION = {
     TRANSITION: range(2),
 }
 _RESTORE_ORDER = (SOURCE, SEASON, AUTO_SEASON, TRANSITION)
+# Seconds after writing HR425=100 for PLC relays (NO4 + NO7/NO8) to energize.
+START_GRACE_S = 20
 
 
 def neutral(raw):
@@ -53,12 +61,24 @@ def running_in_direction(raw, heat):
 
 
 def running(raw, heat):
-    return running_in_direction(raw, heat) and 0 < raw[COIL] <= 100
+    return running_in_direction(raw, heat) and 0 < raw.get(COIL, 0) <= BINARY_ON
 
 
-def allowed(raw, options, heat):
-    outdoor = raw["outdoor_temperature"] / 10
+def effective_policy(options, hvac_mode=None):
+    """Intersect user HVAC mode with the configured BMS safety coil policy."""
     policy = bms_policy(options)
+    if hvac_mode in ("off", "fan_only") or policy == "off":
+        return "off"
+    if hvac_mode == "heat":
+        return "heat_only" if policy in ("auto", "heat_only") else "off"
+    if hvac_mode == "cool":
+        return "cool_only" if policy in ("auto", "cool_only") else "off"
+    return policy
+
+
+def allowed(raw, options, heat, hvac_mode=None):
+    outdoor = raw["outdoor_temperature"] / 10
+    policy = effective_policy(options, hvac_mode)
     if heat:
         return policy in ("auto", "heat_only") and -25 <= outdoor <= 35
     return policy in ("auto", "cool_only") and (
@@ -66,27 +86,52 @@ def allowed(raw, options, heat):
     )
 
 
-def demand(sample, plan, options, heat):
-    outdoor = (
-        live_mix(sample, plan) if "mix_damper" in selected_outputs(options) else None
+def _outdoor_mix(sample, plan, options):
+    return live_mix(sample, plan) if "mix_damper" in selected_outputs(options) else None
+
+
+def duct_blocked(sample, plan, options, *, currently_on=True):
+    """Return True when live duct temperature breaches the pump's safety margin."""
+    outdoor = _outdoor_mix(sample, plan, options)
+    flow = supply_flow(sample, plan["fan_gear"], plan.get("supply_speed"))
+    pump = configured_pump(sample, flow)
+    if not pump:
+        return False
+    mixed = sample["temperature"] + (outdoor.delta_t if outdoor else 0.0)
+    return not pump.can_run_at(
+        mixed, sample.get("supply_temperature"), currently_on=currently_on
     )
-    load = live_demand(sample, plan, supply_flow(sample, plan["fan_gear"]), outdoor)
+
+
+def demand(sample, plan, options, heat, *, currently_on=False):
+    """Return strictly binary 0 or 100 heat pump command."""
+    outdoor = _outdoor_mix(sample, plan, options)
+    flow = supply_flow(sample, plan["fan_gear"], plan.get("supply_speed"))
+    load = live_demand(
+        sample,
+        plan,
+        flow,
+        outdoor,
+        currently_on=currently_on,
+    )
     if load is None:
-        delta = outdoor.delta_t if outdoor else 0
-        error = plan["temperature"] - sample["temperature"] - delta
-        load = round(min(100, max(0, (error if heat else -error) * 50)))
-    return load
+        delta = outdoor.delta_t if outdoor else 0.0
+        error = (plan["temperature"] - sample["temperature"] - delta) * (
+            1 if heat else -1
+        )
+        return binary_hysteresis(error, currently_on=currently_on)
+    return BINARY_ON if load else BINARY_OFF
 
 
 class Changeover:
-    """NO4, NO7 and NO8 are feedback only. Never change season under load."""
+    """NO4, NO7 and NO8 are binary relays (0/100%). Never change season under load."""
 
     def __init__(self, unit):
         self.unit = unit
         self.journal = {}
         self.phase = "disabled"
         self.request = "off"
-        self.off_since = self.run_since = None
+        self.off_since = self.run_since = self.start_since = None
         self.direction = None
         self.feedback = {}
 
@@ -101,6 +146,16 @@ class Changeover:
             and "heating_cooling" in selected_outputs(self.options)
             and self.unit.heater_types.get(defrost.COIL) in defrost.PUMPS
         )
+
+    def remaining_min_run(self, now):
+        if self.run_since is None:
+            return 0.0
+        return max(0.0, self.options.get("bms_min_run_s", 300) - (now - self.run_since))
+
+    def remaining_min_off(self, now):
+        if self.off_since is None:
+            return 0.0
+        return max(0.0, self.options.get("bms_min_off_s", 300) - (now - self.off_since))
 
     def load(self, journal):
         if (
@@ -167,7 +222,12 @@ class Changeover:
             and (
                 fresh[AUTO_SEASON]
                 or fresh[TRANSITION]
-                or not allowed(fresh, self.options, self.request == "heat")
+                or not allowed(
+                    fresh,
+                    self.options,
+                    self.request == "heat",
+                    hvac_mode=self._hvac_mode(),
+                )
             )
         ):
             raise ValueError("bms_season_inhibited")
@@ -180,21 +240,21 @@ class Changeover:
         await self.unit.runtime.slow.async_request_refresh()
 
     async def stop(self, raw, writes):
-        self.direction = self.run_since = self.off_since = None
+        self.direction = self.run_since = self.off_since = self.start_since = None
         unit = self.unit
         base = unit.owned[COIL][0] if COIL in unit.owned else int(raw[COIL])
-        if raw[COIL] == 0:
+        if raw[COIL] == BINARY_OFF:
             if COIL not in unit.owned:
-                unit.owned[COIL] = [base, 0]
+                unit.owned[COIL] = [base, BINARY_OFF]
                 await unit.save()
             return
-        unit.owned[COIL] = [base, 0, int(raw[COIL])]
+        unit.owned[COIL] = [base, BINARY_OFF, int(raw[COIL])]
         await unit.save()
         if (await self.read())[COIL] != raw[COIL]:
             raise ValueError("bms_override_changed")
-        await unit.write(COIL, 0)
-        writes[COIL] = 0
-        unit.owned[COIL] = [base, 0]
+        await unit.write(COIL, BINARY_OFF)
+        writes[COIL] = BINARY_OFF
+        unit.owned[COIL] = [base, BINARY_OFF]
         await unit.save()
         await self.read()
 
@@ -216,22 +276,92 @@ class Changeover:
             raise ValueError("bms_restore_unconfirmed")
         self.phase = "disabled"
 
-    def requested(self, raw, sample, plan):
-        error = plan["temperature"] - sample["temperature"]
-        threshold = sample["comfort_band"] * (0.25 if raw[COIL] else 1)
-        if abs(error) < threshold or not allowed(raw, self.options, error > 0):
-            return "off"
-        return "heat" if error > 0 else "cool"
+    def _hvac_mode(self, sample=None):
+        source = sample if sample is not None else self.unit.targets
+        return source.get("hvac_mode", "auto")
 
-    def can_run(self, raw, heat):
+    def _requested_heat_cool(self, raw, sample, plan, winter, band):
+        heat_err = sample["target_temperature_low"] - sample["temperature"]
+        cool_err = sample["temperature"] - sample["target_temperature_high"]
+        if heat_err >= band and not winter:
+            return True
+        if cool_err >= band and winter:
+            return False
+        if isinstance(planned_on := plan.get("pump_on"), bool):
+            active_err = heat_err if winter else cool_err
+            return winter if planned_on or active_err >= band else None
+        threshold = band * (0.20 if raw[COIL] else 0.35)
+        if heat_err >= threshold:
+            return True
+        return False if cool_err >= threshold else None
+
+    def _requested_directed(self, raw, sample, plan, *, want_heat, winter, band):
+        sign = 1 if want_heat else -1
+        err = (sample["target_temperature"] - sample["temperature"]) * sign
+        plan_err = (plan["temperature"] - sample["temperature"]) * sign
+        if winter != want_heat:
+            return want_heat if err >= band * 0.35 else None
+        if isinstance(planned_on := plan.get("pump_on"), bool):
+            return want_heat if planned_on or err >= band else None
+        threshold = band * (0.20 if raw[COIL] else 0.35)
+        return want_heat if plan_err >= threshold else None
+
+    def _requested_auto(self, raw, sample, plan, winter, band):
+        target_error = sample["target_temperature"] - sample["temperature"]
+        plan_error = plan["temperature"] - sample["temperature"]
+        # Opposite-season changeover requires an excursion past the comfort band.
+        if abs(target_error) >= band and (target_error > 0) != winter:
+            return target_error > 0
+        if isinstance(planned_on := plan.get("pump_on"), bool):
+            active_err = target_error if winter else -target_error
+            return winter if planned_on or active_err >= band else None
+        threshold = band * (0.20 if raw[COIL] else 0.35)
+        return plan_error > 0 if abs(plan_error) >= threshold else None
+
+    def requested(self, raw, sample, plan):
+        mode = self._hvac_mode(sample)
+        if mode in ("off", "fan_only"):
+            return "off"
+        winter = bool(raw[WINTER])
+        band = sample["comfort_band"]
+        if mode == "heat_cool":
+            need_heat = self._requested_heat_cool(raw, sample, plan, winter, band)
+        elif mode in ("heat", "cool"):
+            need_heat = self._requested_directed(
+                raw, sample, plan, want_heat=mode == "heat", winter=winter, band=band
+            )
+        else:
+            need_heat = self._requested_auto(raw, sample, plan, winter, band)
+        if need_heat is None or not allowed(
+            raw, self.options, need_heat, hvac_mode=mode
+        ):
+            return "off"
+        return "heat" if need_heat else "cool"
+
+    def _starting_within_grace(self, raw, heat, now):
+        opposite = COOL if heat else HEAT
+        return (
+            now is not None
+            and self.start_since is not None
+            and 0 <= now - self.start_since < START_GRACE_S
+            and raw.get(COIL) == BINARY_ON
+            and not raw.get(opposite)
+        )
+
+    def can_run(self, raw, heat, now=None, hvac_mode=None):
+        opposite = COOL if heat else HEAT
         return (
             aligned(raw, heat)
-            and allowed(raw, self.options, heat)
+            and allowed(
+                raw, self.options, heat, hvac_mode=hvac_mode or self._hvac_mode()
+            )
             and not raw.get("msk_cool_img" if heat else "msk_heat_img")
             and not raw.get("msk_dehum_img")
+            and not raw.get(opposite)
             and (
                 neutral(raw)
                 or running(raw, heat)
+                or self._starting_within_grace(raw, heat, now)
                 or (
                     self.phase == "taking_over"
                     and running_in_direction(raw, heat)
@@ -245,32 +375,51 @@ class Changeover:
             self.direction is None
             or not self.journal
             or not self.matches(fresh)
-            or not self.can_run(fresh, self.direction)
+            or not self.can_run(fresh, self.direction, monotonic())
         ):
             raise ValueError("bms_start_inhibited")
 
     def operating_point(self, raw, sample, plan, now):
-        """Choose a single direction and an unsigned load."""
+        """Choose a single direction and a strictly binary 0/100 command."""
         active = raw[COIL] > 0
         heat = self.direction if active else self.request == "heat"
-        if heat is None or not self.can_run(raw, heat):
+        if heat is None or not self.can_run(raw, heat, now):
             self.phase = "feedback_mismatch"
-            return 0
-        if active and self.run_since is None:
-            self.run_since = now
+            return BINARY_OFF
+        if active:
+            if running(raw, heat):
+                self.start_since = None
+                if self.run_since is None:
+                    self.run_since = now
+            else:
+                self.phase = "starting"
+                return BINARY_ON
         same = self.request == ("heat" if heat else "cool")
-        load = demand(sample, plan, self.options, heat) if same else 0
-        if not load:
-            if active and now - self.run_since < self.options.get("bms_min_run_s", 300):
+        want = (
+            demand(sample, plan, self.options, heat, currently_on=active)
+            if same
+            else BINARY_OFF
+        )
+        blocked_by_duct = same and duct_blocked(
+            sample, plan, self.options, currently_on=active
+        )
+        if not want:
+            if (
+                active
+                and not blocked_by_duct
+                and self.run_since is not None
+                and now - self.run_since < self.options.get("bms_min_run_s", 300)
+            ):
                 self.phase = "minimum_run"
-                return 1
+                return BINARY_ON
             self.phase = "stopping" if active else "idle"
-            return 0
+            return BINARY_OFF
         self.phase = "running" if active else "starting"
         self.direction = heat
         self.off_since = None
-        step = command_step(sample["coil_type"] == "air_to_water")
-        return components.modulate(raw, OUTPUT, load, step)
+        if not active:
+            self.start_since = now
+        return BINARY_ON
 
     async def _override_conflicts(self, raw, writes):
         """Clear PLC season flags that conflict with HAI control while neutral."""
@@ -334,17 +483,13 @@ class Changeover:
             self.request = req
             self.direction = heat
             self.run_since = monotonic()
+            self.start_since = None
             self.phase = "taking_over"
-            load = demand(sample, plan, self.options, heat)
-            step = command_step(sample["coil_type"] == "air_to_water")
-            value = components.modulate(raw, OUTPUT, load, step)
-            if value and value != raw[COIL]:
-                writes.update(await self.unit.apply(raw, {COIL: value}))
-            elif COIL not in self.unit.owned:
-                self.unit.owned[COIL] = [int(raw[COIL]), int(raw[COIL])]
-                await self.unit.save()
-            self.phase = "running"
-            return
+            want = demand(sample, plan, self.options, heat, currently_on=True)
+            if want == BINARY_ON:
+                writes.update(await self.unit.apply(raw, {COIL: BINARY_ON}))
+                self.phase = "running"
+                return
         self.phase = "stopping"
         await self.stop(raw, writes)
         if COIL not in writes:
@@ -382,6 +527,10 @@ class Changeover:
             self.phase = "stopping"
             await self.stop(raw, writes)
             return
+        if self._hvac_mode(sample) in ("off", "fan_only") and raw[COIL]:
+            self.phase = "stopping"
+            await self.stop(raw, writes)
+            return
         now = monotonic()
         if not raw[COIL] and not await self.prepare(raw, now, writes):
             return
@@ -395,16 +544,21 @@ class Changeover:
     async def _apply_modulation(self, raw, value, writes):
         writes.update(await self.unit.apply(raw, {COIL: value}))
         fresh = await self.read()
-        # A PLC scan can lag HR425. Allow one scan for the expected
-        # contacts, never a scan with the opposite contact energized.
+        # A PLC scan can lag HR425 by a few seconds. Allow START_GRACE_S for the
+        # expected relays, never a single scan with the opposite relay energized.
         opposite = COOL if self.direction else HEAT
         if (
             not aligned(fresh, self.direction)
             or fresh[opposite] != 0
             or fresh[COIL] != value
-            or not allowed(fresh, self.options, self.direction)
+            or not allowed(
+                fresh, self.options, self.direction, hvac_mode=self._hvac_mode()
+            )
         ):
             self.phase = "feedback_mismatch"
             await self.stop(fresh, writes)
-        elif running(fresh, self.direction) and self.run_since is None:
-            self.run_since = monotonic()
+        elif running(fresh, self.direction):
+            self.start_since = None
+            if self.run_since is None:
+                self.run_since = monotonic()
+            self.phase = "running"

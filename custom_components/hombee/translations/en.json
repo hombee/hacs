@@ -286,10 +286,9 @@
         "data": {
           "air_model": "Unit selection sheet (optional)",
           "use_wet_flow": "Use verified wet exhaust airflow sensor on the unit",
-          "nominal_air_flow_m3h": "Nominal total airflow at 100% fan speed (m³/h)",
+          "nominal_air_flow_m3h": "Nominal unit airflow at 100% fan speed (m³/h)",
+          "maximum_air_flow_m3h": "Maximum building airflow at 6 ACH (m³/h)",
           "minimum_fresh_air_m3h": "Minimum outdoor airflow for the building (m³/h)",
-          "supply_fan_curve": "HAI supply fan speeds for levels 1, 2 and 3 in %, comma-separated",
-          "return_fan_curve": "HAI return fan speeds for levels 1, 2 and 3 in %, comma-separated",
           "bms_coil_mode": "BMS pump control (select pump type, verify NO4/7/8)",
           "bms_min_run_s": "Minimum run (s, default 300)",
           "bms_min_off_s": "Minimum off (s, default 300)",
@@ -330,7 +329,7 @@
       }
     },
     "error": {
-      "invalid_fan_curve": "Enter three nondecreasing integers from 1 to 100 separated by commas.",
+      "invalid_max_air_flow": "Maximum airflow cannot exceed nominal airflow.",
       "invalid_profile": "Check the values and HH:MM times. Morning and evening transitions must fit between wake and sleep.",
       "invalid_limits": "Use brightness limits from 1 to 100 with minimum no greater than maximum.",
       "invalid_area": "This room no longer exists.",
@@ -1294,6 +1293,9 @@
       },
       "intelligence_nominal_air_flow_m3h": {
         "name": "HAI nominal airflow"
+      },
+      "intelligence_maximum_air_flow_m3h": {
+        "name": "HAI maximum airflow"
       },
       "intelligence_minimum_fresh_air_m3h": {
         "name": "HAI minimum outdoor airflow"
@@ -3112,14 +3114,6 @@
       },
       "adaptive_brightness": {
         "name": "Adaptive brightness"
-      }
-    },
-    "text": {
-      "intelligence_supply_fan_curve": {
-        "name": "HAI supply fan curve"
-      },
-      "intelligence_return_fan_curve": {
-        "name": "HAI return fan curve"
       }
     },
     "climate": {

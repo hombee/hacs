@@ -137,7 +137,13 @@ async def test_climate_state_reflects_registers(
     assert state.attributes["max_humidity"] == 100
     assert state.attributes["target_humidity_step"] == 1
     assert state.attributes["supported_features"] & ClimateEntityFeature.TARGET_HUMIDITY
-    assert state.attributes["hvac_modes"] == ["auto"]
+    assert state.attributes["hvac_modes"] == [
+        "off",
+        "heat",
+        "cool",
+        "heat_cool",
+        "auto",
+    ]
     assert state.attributes["preset_modes"] == [
         "off",
         "standby",
@@ -146,7 +152,8 @@ async def test_climate_state_reflects_registers(
         "comfort_plus",
         "manual",
     ]
-    assert state.attributes["fan_mode"] == "2"
+    assert state.attributes["fan_modes"] == ["low", "medium", "high"]
+    assert state.attributes["fan_mode"] == "medium"
     assert state.attributes["preset_mode"] == "comfort"
     assert er.async_get(hass).async_get(CLIMATE_ENTITY).translation_key == "air_climate"
     assert state.attributes["hvac_action"] == "heating"
@@ -279,13 +286,13 @@ async def test_set_preset_mode_survives_stale_immediate_readback(
 
 
 @pytest.mark.parametrize(
-    ("preset_mode", "program", "gear_key", "configured_gear"),
+    ("preset_mode", "program", "gear_key", "gear_and_mode"),
     [
-        ("economy", 2, "economy_program_fan_gear", 1),
-        ("economy", 2, "economy_program_fan_gear", 3),
-        ("comfort_plus", 4, "comfort_plus_program_fan_gear", 3),
-        ("standby", 1, "standby_program_fan_gear", 1),
-        ("manual", 6, "manual_supply_fan_gear", 3),
+        ("economy", 2, "economy_program_fan_gear", (1, "low")),
+        ("economy", 2, "economy_program_fan_gear", (3, "high")),
+        ("comfort_plus", 4, "comfort_plus_program_fan_gear", (3, "high")),
+        ("standby", 1, "standby_program_fan_gear", (1, "low")),
+        ("manual", 6, "manual_supply_fan_gear", (3, "high")),
     ],
 )
 async def test_change_preset_displays_controller_configured_fan_gear(
@@ -293,8 +300,9 @@ async def test_change_preset_displays_controller_configured_fan_gear(
     preset_mode: str,
     program: int,
     gear_key: str,
-    configured_gear: int,
+    gear_and_mode: tuple[int, str],
 ) -> None:
+    configured_gear, expected_fan_mode = gear_and_mode
     client, entry = await _setup_mock_client(
         hass, {"comfort_program_fan_gear": 2, gear_key: configured_gear}
     )
@@ -312,7 +320,7 @@ async def test_change_preset_displays_controller_configured_fan_gear(
     assert client.raw["current_fan_gear"] == 2
     state = hass.states.get(CLIMATE_ENTITY)
     assert state.attributes["preset_mode"] == preset_mode
-    assert state.attributes["fan_mode"] == str(configured_gear)
+    assert state.attributes["fan_mode"] == expected_fan_mode
 
     # After the controller acknowledges the change, subsequent poll updates
     # still reflect that unit's configured gear, not stale CurrFanGear.
@@ -322,9 +330,7 @@ async def test_change_preset_displays_controller_configured_fan_gear(
         {**runtime.fast.data, "current_program": program, "current_fan_gear": 2}
     )
     await hass.async_block_till_done()
-    assert hass.states.get(CLIMATE_ENTITY).attributes["fan_mode"] == str(
-        configured_gear
-    )
+    assert hass.states.get(CLIMATE_ENTITY).attributes["fan_mode"] == expected_fan_mode
 
 
 async def test_fan_mode_does_not_show_stale_gear_if_new_profile_has_no_gear(
@@ -352,7 +358,7 @@ async def test_standby_can_edit_its_gear_but_has_no_shared_temperature_setpoint(
     await hass.services.async_call(
         "climate",
         "set_fan_mode",
-        {"entity_id": CLIMATE_ENTITY, "fan_mode": "3"},
+        {"entity_id": CLIMATE_ENTITY, "fan_mode": "high"},
         blocking=True,
     )
     with pytest.raises(HomeAssistantError):
@@ -363,7 +369,7 @@ async def test_standby_can_edit_its_gear_but_has_no_shared_temperature_setpoint(
             blocking=True,
         )
     assert client.writes == [("standby_program_fan_gear", 3)]
-    assert hass.states.get(CLIMATE_ENTITY).attributes["fan_mode"] == "3"
+    assert hass.states.get(CLIMATE_ENTITY).attributes["fan_mode"] == "high"
 
 
 async def test_standby_disables_setpoint_controls_without_losing_fan_and_preset(
@@ -455,12 +461,20 @@ async def test_set_fan_mode_writes_active_preset_gear(
     await hass.services.async_call(
         "climate",
         "set_fan_mode",
-        {"entity_id": CLIMATE_ENTITY, "fan_mode": "3"},
+        {"entity_id": CLIMATE_ENTITY, "fan_mode": "high"},
         blocking=True,
     )
     assert ("comfort_program_fan_gear", 3) in mock_client.writes
     state = hass.states.get(CLIMATE_ENTITY)
-    assert state.attributes["fan_mode"] == "3"
+    assert state.attributes["fan_mode"] == "high"
+    # "auto" is only available when Hombee Air Intelligence is enabled.
+    with pytest.raises(HomeAssistantError, match="not valid"):
+        await hass.services.async_call(
+            "climate",
+            "set_fan_mode",
+            {"entity_id": CLIMATE_ENTITY, "fan_mode": "auto"},
+            blocking=True,
+        )
 
 
 async def test_set_fan_mode_survives_stale_immediate_readback(
@@ -470,12 +484,12 @@ async def test_set_fan_mode_survives_stale_immediate_readback(
     await hass.services.async_call(
         "climate",
         "set_fan_mode",
-        {"entity_id": CLIMATE_ENTITY, "fan_mode": "3"},
+        {"entity_id": CLIMATE_ENTITY, "fan_mode": "high"},
         blocking=True,
     )
     assert mock_client.raw["current_fan_gear"] == 2
     state = hass.states.get(CLIMATE_ENTITY)
-    assert state.attributes["fan_mode"] == "3"
+    assert state.attributes["fan_mode"] == "high"
 
 
 async def test_number_entity_survives_stale_immediate_readback(
@@ -884,3 +898,115 @@ async def test_legacy_air_options_default_to_modbus_only(hass, aioclient_mock):
         await hass.async_block_till_done()
     assert entry.runtime_data.panel is not None
     assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_native_hvac_modes_range_and_safety_interlocks(
+    hass: HomeAssistant,
+) -> None:
+    client, _entry = await _setup_mock_client(
+        hass,
+        {
+            "msk_heat_img": False,
+            "msk_cool_img": False,
+            "auto_season": 0,
+            "season_source": 3,
+            "unit_season_bms": 1,
+            "comfort_heating_temperature_setpoint": 205,
+            "comfort_cooling_temperature_setpoint": 245,
+        },
+    )
+    client.writes.clear()
+    # Heat mode forces BMS winter season and keeps humidification enabled.
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": CLIMATE_ENTITY, "hvac_mode": "heat"},
+        blocking=True,
+    )
+    state = hass.states.get(CLIMATE_ENTITY)
+    assert state.state == "heat"
+    assert ("season_source", 1) in client.writes
+    assert state.attributes["supported_features"] & ClimateEntityFeature.TARGET_HUMIDITY
+    assert (
+        state.attributes["supported_features"] & ClimateEntityFeature.TARGET_TEMPERATURE
+    )
+
+    # Switching to cool while heating is active is rejected for compressor safety.
+    client.raw["msk_heat_img"] = True
+    await _entry.runtime_data.fast.async_refresh()
+    with pytest.raises(HomeAssistantError, match="heating is active"):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": CLIMATE_ENTITY, "hvac_mode": "cool"},
+            blocking=True,
+        )
+    client.raw["msk_heat_img"] = False
+    await _entry.runtime_data.fast.async_refresh()
+
+    # Switching to cool succeeds once idle.
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": CLIMATE_ENTITY, "hvac_mode": "cool"},
+        blocking=True,
+    )
+    assert hass.states.get(CLIMATE_ENTITY).state == "cool"
+    assert ("unit_season_bms", 0) in client.writes
+
+    # Heat/cool enables auto_season and exposes dual temperature range + humidity.
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": CLIMATE_ENTITY, "hvac_mode": "heat_cool"},
+        blocking=True,
+    )
+    state = hass.states.get(CLIMATE_ENTITY)
+    assert state.state == "heat_cool"
+    assert (
+        state.attributes["supported_features"]
+        & ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
+    )
+    assert not (
+        state.attributes["supported_features"] & ClimateEntityFeature.TARGET_TEMPERATURE
+    )
+    assert state.attributes["supported_features"] & ClimateEntityFeature.TARGET_HUMIDITY
+    assert state.attributes["target_temp_low"] == 20.5
+    assert state.attributes["target_temp_high"] == 24.5
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {
+            "entity_id": CLIMATE_ENTITY,
+            "target_temp_low": 19.5,
+            "target_temp_high": 25.0,
+        },
+        blocking=True,
+    )
+    assert ("comfort_heating_temperature_setpoint", 195) in client.writes
+    assert ("comfort_cooling_temperature_setpoint", 250) in client.writes
+    state = hass.states.get(CLIMATE_ENTITY)
+    assert state.attributes["target_temp_low"] == 19.5
+    assert state.attributes["target_temp_high"] == 25.0
+
+    # Back to auto restores the prior non-BMS season_source (3 = calendar).
+    await hass.services.async_call(
+        "climate",
+        "set_hvac_mode",
+        {"entity_id": CLIMATE_ENTITY, "hvac_mode": "auto"},
+        blocking=True,
+    )
+    assert hass.states.get(CLIMATE_ENTITY).state == "auto"
+    assert ("auto_season", 0) in client.writes
+    assert ("season_source", 3) in client.writes
+
+    # "dry" is never supported; "fan_only" is only available under HAI.
+    for unsupported in ("dry", "fan_only"):
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                "climate",
+                "set_hvac_mode",
+                {"entity_id": CLIMATE_ENTITY, "hvac_mode": unsupported},
+                blocking=True,
+            )
