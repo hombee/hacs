@@ -297,7 +297,7 @@ _GROUPS = {
         n for n in _VARIABLES if n.startswith(("AIN_Free", "FreeSensorUnit"))
     ),
 }
-_SLOW = tuple(key for key in _GROUPS if key not in _CRITICAL)
+_SLOW = tuple(key for key in _GROUPS if key not in _CRITICAL and key != "hepa")
 _STORE = "hombee.air.panel."
 
 
@@ -508,8 +508,23 @@ class AirPanelCoordinator:
             confirmation.error or ("mapping_changed" if changed else None),
         )
 
-    async def _retry_hepa(self, deadline: float) -> None:
-        group = self.groups["hepa"]
+    async def _read_hepa(self, deadline: float) -> None:
+        # Fast Modbus listeners also inspect panel.data between HTTP requests.
+        # Publish one completed snapshot, never the temporary gap before retry.
+        old = self.groups["hepa"]
+        group = PanelGroupStatus(old.names, old.ttl, known=old.known)
+        if self.hass.loop.time() >= deadline:
+            old.update(dt_util.utcnow(), {}, frozenset(), "timeout")
+            return
+        try:
+            async with asyncio.timeout_at(deadline):
+                await self._read(group)
+        except TimeoutError:
+            group.update(dt_util.utcnow(), {}, frozenset(), "timeout")
+        await self._retry_hepa(group, deadline)
+        self.groups["hepa"] = group
+
+    async def _retry_hepa(self, group: PanelGroupStatus, deadline: float) -> None:
         if group.error or not group.readings or self.hass.loop.time() >= deadline:
             return
         # Six pairs fill a complete PLC batch. Isolate only damaged enabled
@@ -563,16 +578,13 @@ class AirPanelCoordinator:
                     self.groups[key].update(
                         dt_util.utcnow(), {}, frozenset(), "timeout"
                     )
-            await self._retry_hepa(deadline)
+            await self._read_hepa(deadline)
             await self._save()
             self._slow_at = monotonic() + SLOW_SCAN_INTERVAL.total_seconds()
         elif monotonic() < self.filter_scan_until:
-            for key in ("filters", "hepa"):
-                if monotonic() >= self.filter_scan_until:
-                    break
-                await self._read(self.groups[key])
-                if key == "hepa":
-                    await self._retry_hepa(deadline)
+            await self._read(self.groups["filters"])
+            if monotonic() < self.filter_scan_until:
+                await self._read_hepa(deadline)
         if self.data:
             self._failures = 0
         else:

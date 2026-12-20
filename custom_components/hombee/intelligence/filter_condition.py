@@ -12,7 +12,7 @@ def _exposure(row, prior, history, config, flow, *, elapsed):
             volume = (flow.value + prior["path_flow_m3h"]) / 2 * elapsed / 3600
             history["volume"] = history.get("volume", 0) + volume
             history["covered"] = history.get("covered", 0) + elapsed
-    if history.get("covered"):
+    if row["runtime_h"] is not None and history.get("covered"):
         row["volume_m3"] = round(history["volume"], 1)
         seconds = history.get("seconds", 0)
         if seconds:

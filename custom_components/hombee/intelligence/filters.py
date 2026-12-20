@@ -197,11 +197,7 @@ def observe_filter(
         "alarm": alarm,
         "last_alarm": history.get("last_alarm"),
         "running": running,
-        "runtime_h": (
-            round(history.get("seconds", 0) / 3600, 2)
-            if active or history.get("seconds")
-            else None
-        ),
+        "runtime_h": (round(history.get("seconds", 0) / 3600, 2) if active else None),
         "switch_changes": history.get("switch_changes", 0),
         "service_on": due.isoformat() if due else None,
         "scheduled_days": scheduled,
