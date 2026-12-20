@@ -1,3 +1,13 @@
+## [3.0.0](https://github.com/hombee/hacs/compare/v2.29.0...v3.0.0) (2026-12-20)
+
+### ⚠ BREAKING CHANGES
+
+* remove obsolete compatibility paths and update Home Assistant integration
+
+### Code Refactoring
+
+* remove obsolete compatibility paths and update Home Assistant integration ([1812c50](https://github.com/hombee/hacs/commit/1812c5082349ba42e785caadee9cc1418a5207d1))
+
 ## [2.29.0](https://github.com/hombee/hacs/compare/v2.28.0...v2.29.0) (2026-12-20)
 
 ### Features
