@@ -1,3 +1,9 @@
+## [2.28.0](https://github.com/hombee/hacs/compare/v2.27.0...v2.28.0) (2026-12-20)
+
+### Features
+
+* **air:** configure HAI equipment and pump channels, automate defrost and support units without CO₂ ([62d7fda](https://github.com/hombee/hacs/commit/62d7fda4f5f07ea0f28c5438519370c17b7e631e))
+
 ## [2.27.0](https://github.com/hombee/hacs/compare/v2.26.0...v2.27.0) (2026-12-18)
 
 ### Features
