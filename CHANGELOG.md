@@ -1,3 +1,9 @@
+## [3.2.0](https://github.com/hombee/hacs/compare/v3.1.0...v3.2.0) (2026-12-20)
+
+### Features
+
+* **air:** monitor filter condition and recover missing HEPA contacts ([c928044](https://github.com/hombee/hacs/commit/c928044bd16c6bb1c672c762ca187f1e1d020323))
+
 ## [3.1.0](https://github.com/hombee/hacs/compare/v3.0.0...v3.1.0) (2026-12-20)
 
 ### Features
