@@ -1,0 +1,99 @@
+"""Short-lived thermal evidence for live fan commands, independent of pump permits."""
+
+from dataclasses import dataclass
+
+from .airflow import SUPPLY, fan
+from .model import clamp, valid
+from .pump import AIR_KW, configured_pump
+
+# Allow for delayed probes and the time needed to accelerate through several
+# bounded fan steps. Water circuits have a much longer transport lag.
+_LOOKAHEAD = {"air_to_air": 25, "air_to_water": 90}
+
+
+@dataclass(slots=True)
+class FanResponse:
+    """Track only one uninterrupted, confirmed compressor run."""
+
+    basis: tuple | None = None
+    stamp: float = 0
+    temperature: float = 0
+    fraction: float = 0
+    guard_until: float = 0
+
+    def reset(self):
+        self.basis = None
+        self.guard_until = 0
+
+    def load(self, sample, channel, state):
+        """Return a conservative fraction for fan sizing, never a pump command."""
+        if state != "running":
+            self.reset()
+            return 0.0 if state == "idle" else 1.0
+
+        speed = sample.get("supply_speed")
+        bank = fan(sample, SUPPLY)
+        flow = bank.flow(speed)
+        pump = configured_pump(sample, flow)
+        supply = sample.get("supply_temperature")
+        inlet = sample.get("coil_inlet_temperature")
+        measured = valid(inlet, -40, 70)
+        if not measured:
+            inlet = sample.get("temperature")
+        if (
+            pump is None
+            or not valid(speed, 1, 100)
+            or not valid(supply, pump.low, pump.high)
+            or not valid(inlet, pump.low, pump.high)
+            or not valid(
+                sample.get("coil_heat_kw" if pump.heating else "coil_cool_kw"),
+                0.01,
+                1000,
+            )
+        ):
+            self.reset()
+            return 1.0
+
+        basis = (
+            channel,
+            pump.kind,
+            pump.heating,
+            pump.capacity,
+            pump.rated_flow,
+            pump.low,
+            pump.high,
+            bank.source,
+            sample.get("supply_meter_source"),
+            measured,
+        )
+        dt = sample["now"] - self.stamp
+        continuous = self.basis == basis and 0 < dt <= 25
+        rise = pump.direction * (supply - self.temperature) if continuous else 0
+        self.basis, self.stamp, self.temperature = basis, sample["now"], supply
+        # Sensible heat only. A room probe and projected flow are less certain
+        # than a dedicated inlet probe and meter. Reserve extra delivery there.
+        lift = pump.direction * (supply - inlet)
+        observed = clamp(flow * AIR_KW * lift / pump.capacity, 0, 1)
+        if continuous:
+            # Follow increases immediately. Let old peaks decay with coil lag.
+            _, residual, *_ = pump.advance(self.fraction, 0, dt)
+            observed = max(observed, residual)
+        self.fraction = observed
+        margin = pump.high - supply if pump.heating else supply - pump.low
+        if not continuous:
+            self.guard_until = 0
+            return 1.0
+        # A higher fan speed can immediately reverse the outlet trend.
+        # Avoid alternating full and reduced flow while the coil catches up.
+        if margin <= pump.duct_margin + 1 + max(0, rise) * 25 / max(dt, 5):
+            self.guard_until = self.stamp + min(pump.lag, 60)
+        if self.stamp < self.guard_until:
+            return 1.0
+
+        reserve = 0.05 if measured and bank.source == "measured" else 0.15
+        # Size for a return to full output over the response horizon, even
+        # when startup or modulation currently produces almost no lift.
+        _, upper, *_ = pump.advance(
+            min(1, observed + reserve), 1, _LOOKAHEAD[pump.kind]
+        )
+        return upper

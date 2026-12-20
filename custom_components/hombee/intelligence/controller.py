@@ -34,6 +34,7 @@ from ..probes import panel_values, probe_value
 from ..registers import REGISTERS_BY_KEY
 from . import bms, components, defrost
 from .airflow import calibration_inputs
+from .fan_response import FanResponse
 from .filter_scan import FilterScan
 from .inputs import (
     ALARMS,
@@ -176,6 +177,7 @@ class AirIntelligence:
         self.heaters = frozenset()
         self.heater_types = {}
         self.filter_scan = FilterScan()
+        self.fan_response = FanResponse()
         self.trim = defrost.Trim()
         self._meter_saved = False
         self.owned = {}
@@ -1002,6 +1004,7 @@ class AirIntelligence:
 
     async def handback(self, reason):
         self.filter_scan.stop()
+        self.fan_response.reset()
         linked.publish(self.hass, self.entry.entry_id, None, [])
         self.status = "hold" if self.enabled else "off"
         self.reason = reason
@@ -1556,12 +1559,23 @@ class AirIntelligence:
         water = defrost.channels(self.heater_types, self.heaters, "air_to_water")
         if self.heater_types.get(defrost.COIL) == "air_to_water":
             water.add(0)
+        fan_load = None
+        if (
+            self.bms.enabled
+            and sample.get("fan_mode") == FAN_AUTO
+            and sample.get("hvac_mode") != "fan_only"
+        ):
+            state = self.bms.fan_state(raw, sample, decision)
+            fan_load = self.fan_response.load(sample, self.bms.channel, state)
+        else:
+            self.fan_response.reset()
         direct = components.targets(
             self.hass,
             self.entry.options,
             raw,
             sample,
             decision,
+            fan_load=fan_load,
             heaters=self.heaters - self.resistive,
             resistive=self.resistive,
             water=water,
@@ -1572,6 +1586,8 @@ class AirIntelligence:
 
     async def dispatch(self, raw, sample, *, active):
         decision = self.last_decision
+        if active:
+            self.fan_response.reset()
         direct = {} if active else self._direct(raw, sample, decision)
         backup, diagnostics = self.backup(raw, sample["now"], active)
         if not active:

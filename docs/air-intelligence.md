@@ -73,6 +73,27 @@ Automatic fan control respects the PLC speed limits and the building's airflow
 cap. Fixed levels use 40%, 75% and 100% of the capped maximum, subject to
 the lower limit.
 
+In automatic mode the planner budgets for rated pump output. It penalizes
+high fan speeds and large changes between running and idle speeds. These
+preferences affect the score only. Estimated power and energy retain their
+physical units. The writer checks the selected coil or PC channel again
+on each control scan. A planned start that the live demand check rejects
+leaves the normal ventilation floor in effect. An actual start, relay lag
+or ambiguous pump feedback retains full-load sizing. A confirmed run
+continues to receive airflow even when the next plan requests a stop.
+
+During a confirmed run HAI estimates sensible delivery from airflow and the
+temperature change across the coil. It uses room temperature as a proxy
+when no inlet sensor is configured and reserves more capacity when either
+flow or inlet temperature is estimated. It projects a return to full power
+over 25 seconds for direct expansion or 90 seconds for water. A fast
+approach to a duct limit restores rated sizing and holds it for 30 or 60
+seconds respectively. Missing measurements, long gaps, defrost and handback
+interrupt adaptation. The estimate cannot authorize a compressor start.
+The duct cutouts, paired fan limits, ventilation floor and minimum pump
+times remain independent. Compare the planned speed to the actual fan
+override and PLC feedback when reviewing a cycle.
+
 On units with a recirculation branch and separate wet exhaust, the supply
 fan moves both recirculated and outdoor air. Compare the outdoor intake to
 the wet exhaust, not the total supply to the wet exhaust. At 85% of 3600 m³/h

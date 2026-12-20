@@ -724,8 +724,22 @@ def _advance(plant: _Plant, interval: _Weather, path: _Path, action: _Action) ->
     cost = _cost(interval, nominal)
     move = abs(action.temperature - path.action.temperature)
     switch = abs(action.humidity - path.action.humidity)
+    # Penalize large fan transitions in either direction, in addition to
+    # compressor starts. This favors longer runs when comfort allows them.
+    fan_change = 0.0
+    if (
+        plant.auto_fan
+        and action.pump_on is not None
+        and path.action.pump_on is not None
+        and action.pump_on != path.action.pump_on
+    ):
+        fan_change = 0.08 * sum(
+            ((high - low) / 100) ** 2
+            for high, low in zip(plant.on_speeds, plant.off_speeds, strict=True)
+        )
     score = (
         path.score
+        + fan_change
         + cost
         + cycle
         + 0.03 * move
