@@ -3765,7 +3765,7 @@
         "name": "Mixing damper stage 3 output"
       },
       "panel_heat_pump_alarm": {
-        "name": "Panel on/off heat pump alarm"
+        "name": "Panel heat pump alarm"
       },
       "panel_heat_pump_high_pressure": {
         "name": "Panel heat pump high pressure alarm"

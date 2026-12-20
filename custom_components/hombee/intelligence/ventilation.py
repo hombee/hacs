@@ -552,7 +552,11 @@ def continuous_fan_speeds(
     if not pump_on and sample.get("hvac_mode") == "fan_only":
         s_opt = max(s_opt, sample.get("filter_test_floor", 0))
     s_opt = _duct_overrun_floor(sample, s_opt, s_min, s_max)
-    return int(clamp(s_opt, s_min, s_max)), return_speed(s_opt)
+    supply = int(clamp(s_opt, s_min, s_max))
+    exhaust = _paired_exhaust(
+        sample, supply, return_speed(supply), limits[1], target_temp
+    )
+    return supply, exhaust
 
 
 def _auto_fan_commands(raw, sample, plan, pump_on, limits):
@@ -601,6 +605,10 @@ def _auto_fan_commands(raw, sample, plan, pump_on, limits):
     supply = int(clamp(target_s, *s_range))
     if sample.get("fan_topology") == "balanced":
         target_r = _balanced_return_speed(sample, supply, False, *r_range)
+    else:
+        target_r = _paired_exhaust(
+            sample, supply, target_r, r_range, plan.get("temperature") if plan else None
+        )
     return {"supply_fan": supply, "return_fan": int(clamp(target_r, *r_range))}
 
 
@@ -729,7 +737,35 @@ class Mixing:
         return min(self.capacity, self.flow, self.per_percent * opening)
 
 
-def mixing(sample, gear, *, supply_speed=None, wet_speed=None):
+def _paired_exhaust(sample, supply, fallback, bounds, target):
+    """Match the wet bank to outdoor intake at the reachable supply speed.
+
+    Start with the lowest reachable exhaust. Extra outdoor air is worthwhile
+    only for IAQ, humidity or useful free conditioning. Recompute the outdoor
+    path on each step of the ramp.
+    """
+    if (
+        sample.get("fan_mode") != FAN_AUTO
+        or sample.get("fan_topology") != "wet_exhaust"
+    ):
+        return fallback
+    low, high = bounds
+    mix = mixing(sample, 2, supply_speed=supply, wet_speed=low, paired=False)
+    if not mix or mix.fixed_intake is not None or not mix.wet:
+        return fallback
+    goal = target if target is not None else sample.get("target_temperature")
+    if not valid(goal, 5, 35) or not valid(sample.get("humidity"), 1, 100):
+        return fallback
+    # Minimize heat and humidity load first. Account for the unavoidable
+    # exhaust even in Economy, then match the quantized damper command.
+    plan = {"temperature": goal, "humidity": sample.get("target_humidity", 0)}
+    desired = _live_exchange(sample, plan, mix)
+    # Do not extract an unmet intake shortfall through the building envelope.
+    speed = fan(sample, EXHAUST).speed(desired.fresh)
+    return int(clamp(round(speed), low, high)) if speed is not None else fallback
+
+
+def mixing(sample, gear, *, supply_speed=None, wet_speed=None, paired=True):
     nominal = sample.get("nominal_air_flow_m3h")
     balanced = sample.get("fan_topology") == "balanced"
     measured = sample.get("fresh_air_m3h")
@@ -791,6 +827,20 @@ def mixing(sample, gear, *, supply_speed=None, wet_speed=None):
         if not slope or deficit > min(capacity, slope * maximum) + 1e-9:
             return None
         minimum = max(minimum, ceil(deficit / slope - 1e-9))
+    if (
+        paired
+        and sample.get("fan_mode") == FAN_AUTO
+        and sample.get("fan_topology") == "wet_exhaust"
+        and wet_speed is not None
+        and mix.wet
+    ):
+        # Match outdoor intake to the exhaust that can actually be commanded,
+        # including a pressure floor or a slew-limited ramp. A ventilation
+        # minimum or CO2 purge always wins over a closer balance.
+        slope = flow / 100 if per_percent is None else per_percent
+        if slope > 0:
+            maximum = min(maximum, max(minimum, round(mix.wet / slope)))
+            minimum = maximum
     return replace(
         mix,
         capacity=capacity,
@@ -919,8 +969,10 @@ def live_mix(sample, plan):
         supply_speed=plan.get("supply_speed"),
         wet_speed=plan.get("return_speed"),
     )
-    if mix is None:
-        return None
+    return _live_exchange(sample, plan, mix) if mix else None
+
+
+def _live_exchange(sample, plan, mix):
     outside = sample["outdoor_temperature"]
     rh = sample.get("outdoor_humidity")
     air = sample["temperature"]

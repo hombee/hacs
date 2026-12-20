@@ -172,6 +172,35 @@ The duct cutouts, paired fan limits, ventilation floor and minimum pump
 times remain independent. Compare the planned speed to the actual fan
 override and PLC feedback when reviewing a cycle.
 
+### Passive thermal learning
+
+Confirmed heating and cooling runs update separate local response profiles
+without any scheduled fan or heater tests. After steady operation for one
+coil time constant (30 seconds for DX, 180 seconds for water), HAI samples
+sensible delivery at intervals of at least 30 seconds. Three consistent
+observations start adjusting the live fan forecast automatically. Each
+additional observation increases the weight by three percentage points up
+to 30%. The weight applies to the predicted rise toward full load, never
+directly to fan speed. The current delivery estimate and its uncertainty
+reserve still apply. The last decision exposes `thermal_learning_weight`.
+
+The profiles survive HA restarts. A new run needs fresh relay and temperature
+feedback. The learned correction requires comparable equipment, flow source,
+direction, inlet and outdoor temperature and expires after seven days without
+a matching update. Unstable outlet temperatures, additional heating, cooling
+or humidification, filter warnings and small duct margins suspend learning.
+Estimated airflow and room temperature can support the relative correction.
+They cannot establish a measured flow or COP.
+
+### Mixing and wet exhaust
+
+In automatic mode HAI estimates a useful outdoor opening from the ventilation
+floor, thermal and humidity demand and the lowest reachable wet exhaust.
+It matches the exhaust to this intake and rounds the damper to the closest
+feasible opening at the actual ramp step. Minimum ventilation and CO₂ boost
+take priority over exact balance. Pressure limits can force excess outdoor
+air even in Economy. Closing the intake alone would cause infiltration.
+
 On units with a recirculation branch and separate wet exhaust, the supply
 fan moves both recirculated and outdoor air. Compare the outdoor intake to
 the wet exhaust, not the total supply to the wet exhaust. At 85% of 3600 m³/h

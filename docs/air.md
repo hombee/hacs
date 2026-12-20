@@ -43,12 +43,12 @@ internal variable names use Precomfort and Comfort for the same pair.
 The [panel catalog](../custom_components/hombee/air_panel.py) lists the exact
 names. Each request to `getvar.csv` includes explicit `name` parameters.
 Each request contains at most twelve allowlisted names and accepts up to
-32 KiB. Acquisition starts independently from Modbus. A complete pass uses
-eight groups covering 77 names. For an assigned input, one additional
+32 KiB. Acquisition starts independently from Modbus. A standard pass uses
+eight groups covering up to 77 names. For an assigned input, one additional
 request reads the dynamic channels together with their indices and units.
 A changed binding invalidates the batch. All of these reads are local.
 
-Twenty-four safety fields use two batches on the ten-second schedule. HAI checks
+Up to twenty-four safety fields use two batches on the ten-second schedule. HAI checks
 the critical groups again for control, including a new read before an
 energizing write on a known panel. Slower groups normally update about once
 a minute. Stale data expires after 25 seconds for safety and 150 seconds for
@@ -89,6 +89,14 @@ alarm descriptions omitted A283 and A284, which the Modbus catalog assigns
 to UV operating time and fault. Three pressure alarms had no numeric label.
 The panel sensors use symbolic names across versions. The existing Modbus
 addresses and Repairs codes remain unchanged pending a firmware-specific map.
+
+For previously unseen pump or lamp names, a bounded discovery read checks
+`Al_PC1Alarm.Active` through `Al_PC3Alarm.Active` and `Al_LampUVAlarm.Active`.
+The panel heat pump entity reports any active compressor fault. The older
+`Al_BPC_Alarm.Active` and `Al_LampUV.Active` remain supported. On PC firmware
+without BPC pressure channels their entities stay unavailable. A missing
+previously observed interlock still inhibits control. Alarm triggers, service
+hours and defrost flags never substitute for fault contacts.
 
 The integration leaves panel-only commissioning settings, custom text,
 raw I/O assignments, alarm triggers, PID parameters and bus settings outside

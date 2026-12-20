@@ -367,3 +367,122 @@ async def test_verified_native_co2_backup(hass):
         forecast=[],
     )
     assert data["co2"] == 1200
+
+
+def wet_unit(**changes):
+    return zone(
+        **{
+            "fan_mode": "auto",
+            "fan_topology": "wet_exhaust",
+            "mix_control": True,
+            "supply_speed": 30,
+            "wet_speed": 30,
+            "supply_fan_min": 20,
+            "supply_fan_max": 100,
+            "return_fan_min": 20,
+            "return_fan_max": 100,
+            "nominal_air_flow_m3h": 2700,
+            "rated_wet_flow_m3h": 450,
+            "required_fresh_air_m3h": 30,
+            "people": 0,
+            "co2": None,
+            "temperature": 20,
+            "target_temperature": 20.5,
+            "outdoor_temperature": 12,
+            "humidity": 45,
+            "hvac_mode": "auto",
+            **changes,
+        }
+    )
+
+
+def _air_pair(data, supply, exhaust):
+    plan = {
+        **PLAN,
+        "temperature": data["target_temperature"],
+        "supply_speed": supply,
+        "return_speed": exhaust,
+    }
+    outside = live_mix(data, plan)
+    return flow_diagnostics(
+        data, 2, outside.opening, supply_speed=supply, wet_speed=exhaust
+    )
+
+
+def test_economy_relaxes_both_banks_only_to_compliant_minima():
+    data = wet_unit()
+    low = continuous_fan_speeds(data)
+    assert low == (20, 20)
+    diag = _air_pair(data, *low)
+    assert diag["fresh_air_shortfall_m3h"] == 0
+    assert diag["estimated_fresh_air_m3h"] == 86.4
+    assert not diag["fresh_air_measured"]
+    # A higher wet minimum cannot be offset by closing the intake. That
+    # would just replace controlled outdoor air with infiltration.
+    data.update(supply_fan_min=30, return_fan_min=30)
+    held = continuous_fan_speeds(data)
+    assert held == (30, 30)
+    assert _air_pair(data, *held)["estimated_fresh_air_m3h"] == 129.6
+    data.update(people=4, required_fresh_air_m3h=115)
+    assert _air_pair(data, *continuous_fan_speeds(data))["fresh_air_shortfall_m3h"] == 0
+
+
+def test_free_cooling_pairs_outdoor_boost_with_reachable_exhaust():
+    data = wet_unit(
+        temperature=26,
+        target_temperature=22,
+        outdoor_temperature=13,
+        heating_season=False,
+        humidity=45,
+        wet_speed=20,
+    )
+    supply, wet = continuous_fan_speeds(data)
+    assert wet > 20
+    assert abs(_air_pair(data, supply, wet)["air_balance_m3h"]) <= 3
+    raw = {
+        **INPUTS,
+        "min_supply_fan_set_value": 20,
+        "min_return_fan_set_value": 20,
+        "supply_fan_request": 300,
+        "return_fan_request": 200,
+    }
+    commands = fan_commands(
+        raw,
+        2,
+        {},
+        sample=data,
+        plan={
+            **PLAN,
+            "supply_speed": 90,
+            "return_speed": 90,
+        },
+    )
+    assert commands["supply_fan"] == 45
+    assert 20 <= commands["return_fan"] <= 35
+    diag = _air_pair(data, commands["supply_fan"], commands["return_fan"])
+    assert abs(diag["air_balance_m3h"]) <= 0.005 * diag["supply_flow_m3h"]
+    assert diag["fresh_air_shortfall_m3h"] == 0
+
+
+@pytest.mark.parametrize(
+    "boost",
+    [
+        {"co2": 1300},
+        {"co2_boost_until": 11000},
+        {"required_fresh_air_m3h": 250},
+        {"fresh_air_m3h": 40, "damper_position": 16, "required_fresh_air_m3h": 80},
+    ],
+)
+def test_air_quality_wins_over_exact_exhaust_match(boost):
+    data = wet_unit(**boost)
+    mix = mixing(data, 2, supply_speed=30, wet_speed=20)
+    assert mix.minimum == mix.maximum == 16
+    if "fresh_air_m3h" in boost:
+        result = _air_pair(data, 30, 20)
+        assert result["fresh_air_measured"] and result["fresh_air_shortfall_m3h"] == 40
+
+
+def test_fixed_or_unrated_wet_bank_keeps_original_damper_range():
+    for changes in ({"fan_mode": "low"}, {"rated_wet_flow_m3h": None}):
+        mix = mixing(wet_unit(**changes), 2, supply_speed=45, wet_speed=30)
+        assert mix.minimum < mix.maximum
