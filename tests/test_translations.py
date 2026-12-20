@@ -18,6 +18,7 @@ from custom_components.hombee.catalog_translations import (
 )
 from custom_components.hombee.const import DOMAIN, PRESET_TO_PROGRAM
 from custom_components.hombee.entity import is_writable
+from custom_components.hombee.intelligence.ratings import FIELDS
 from custom_components.hombee.registers import REGISTERS, HombeeAirRegister
 
 COMPONENT_PATH = Path("custom_components/hombee")
@@ -55,8 +56,9 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
         + 2  # option switches
         + len(permissions)
         + 5  # coil + heater types
-        + 3  # option selects
-        + 15  # option numbers
+        + 2  # option selects
+        + 15  # existing option numbers
+        + len(FIELDS)
         + 2  # diagnostic sensors
     )
     expected = (
@@ -69,6 +71,9 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     for translation in (strings, english, polish):
         assert _entity_count(translation) == expected
         selects = translation["entity"]["select"]
+        assert "intelligence_air_model" not in selects
+        numbers = translation["entity"]["number"]
+        assert all(f"intelligence_{key}" in numbers for key in FIELDS)
         pumps = {"unconfigured", "air_to_air", "air_to_water"}
         assert set(selects["intelligence_coil_type"]["state"]) == pumps
         assert set(selects["intelligence_bms_coil_mode"]["state"]) == {
