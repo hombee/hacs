@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -15,7 +16,8 @@ from homeassistant.components.homeassistant.exposed_entities import (
 from homeassistant.components.light import ColorMode, LightEntity, LightEntityFeature
 from homeassistant.components.sun.const import ELEVATION_HORIZON
 from homeassistant.config_entries import ConfigFlow
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import Context, CoreState, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -348,13 +350,18 @@ class RecordingLight(LightEntity):
         self.async_write_ha_state()
 
 
-async def _setup_managed(hass):
+def _managed_entry(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=ENTRY_KIND_MANAGED_LIGHTING,
         data={CONF_ENTRY_KIND: ENTRY_KIND_MANAGED_LIGHTING},
     )
     entry.add_to_hass(hass)
+    return entry
+
+
+async def _setup_managed(hass):
+    entry = _managed_entry(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
@@ -953,3 +960,141 @@ async def test_explicit_activity_and_resume_apply_without_waiting_for_timer(hass
         blocking=True,
     )
     assert source.calls[-1]["brightness"] == 255
+
+
+@pytest.mark.parametrize("operation", ["setup", "reload", "remove"])
+async def test_lighting_lifecycle_does_not_wait_for_other_integrations(hass, operation):
+    source = await _setup_source_light(hass, True)
+    entry = _managed_entry(hass) if operation == "setup" else await _setup_managed(hass)
+    action = {
+        "setup": hass.config_entries.async_setup,
+        "reload": hass.config_entries.async_reload,
+        "remove": hass.config_entries.async_remove,
+    }[operation]
+    # Other integrations can depend on our entry finishing during startup.
+    release = asyncio.Event()
+    dependency = hass.async_create_task(release.wait())
+    task = asyncio.create_task(action(entry.entry_id))
+    try:
+        done, _ = await asyncio.wait({task}, timeout=3)
+    finally:
+        release.set()
+        await dependency
+        await task
+        await hass.async_block_till_done()
+    assert task in done
+    assert not source.calls
+    registry = er.async_get(hass)
+    assert hass.states.get("light.kitchen").state == "off"
+    if operation == "remove":
+        assert source.entity_id == "light.kitchen"
+        assert registry.async_get("light.kitchen").platform == "test"
+    else:
+        assert source.entity_id == "light.kitchen_physical"
+        assert registry.async_get("light.kitchen").platform == DOMAIN
+        await _light_action(hass)
+        assert len(source.calls) == 1
+
+
+@pytest.mark.parametrize("placeholder", [None, "off", "on"])
+async def test_saved_light_reconnects_after_platform_restart(hass, placeholder):
+    source = await _setup_source_light(hass, False)
+    entry = await _setup_managed(hass)
+    await _light_action(hass, brightness=120, color_temp_kelvin=3100)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.states.async_remove(source.entity_id)
+    if placeholder:
+        hass.states.async_set(source.entity_id, placeholder, {"restored": True})
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("light.kitchen").state == "unavailable"
+    source.async_write_ha_state()
+    await hass.async_block_till_done()
+    assert hass.states.get("light.kitchen").state == "on"
+    assert len(source.calls) == 1
+    (mapping,) = entry.runtime_data.mappings.values()
+    assert mapping.brightness_override and mapping.manual_override
+    assert mapping.physical_entity_id == "light.kitchen_physical"
+
+
+@pytest.mark.parametrize("unload", [False, True])
+async def test_slow_source_rename_only_delays_its_own_public_light(hass, unload):
+    registry = er.async_get(hass)
+    registry.async_get_or_create("light", "test", "slow", suggested_object_id="slow")
+    attrs = {"supported_color_modes": ["brightness"]}
+    hass.states.async_set("light.slow", "off", attrs)
+    source = await _setup_source_light(hass, False)
+    entry = await _setup_managed(hass)
+    await _light_action(hass)
+    assert len(source.calls) == 1
+    assert len(entry.runtime_data.entities) == 1
+    if unload:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.states.async_remove("light.slow")
+    hass.states.async_set("light.slow_physical", "off", attrs)
+    await hass.async_block_till_done()
+    if unload:
+        assert hass.states.get("light.slow") is None
+    else:
+        assert len(entry.runtime_data.entities) == 2
+        assert hass.states.get("light.slow").state == "off"
+        assert registry.async_get("light.slow").platform == DOMAIN
+
+
+async def test_discovery_ignores_restored_dimmable_placeholder(hass):
+    registry = er.async_get(hass)
+    registry.async_get_or_create("light", "test", "stale", suggested_object_id="stale")
+    hass.states.async_set(
+        "light.stale",
+        "unavailable",
+        {"restored": True, "supported_color_modes": ["brightness"]},
+    )
+    entry = await _setup_managed(hass)
+    assert not entry.runtime_data.mappings
+    assert registry.async_get("light.stale").platform == "test"
+
+
+async def test_reconciliation_timer_only_runs_after_start_and_until_unload(hass):
+    source = await _setup_source_light(hass, False)
+    previous = hass.state
+    try:
+        hass.set_state(CoreState.starting)
+        with patch(
+            "custom_components.hombee.managed_lighting.async_track_time_interval"
+        ) as schedule:
+            entry = await _setup_managed(hass)
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            schedule.assert_not_called()
+            hass.set_state(CoreState.running)
+            hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+            await hass.async_block_till_done()
+            schedule.assert_called_once()
+            assert not source.calls
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            schedule.return_value.assert_called_once_with()
+    finally:
+        hass.set_state(previous)
+
+
+async def test_reconciliation_waiting_on_a_lamp_stops_during_shutdown(hass):
+    source = await _setup_source_light(hass, False)
+    entry = await _setup_managed(hass)
+    manager = entry.runtime_data
+    await _light_action(hass)
+    source.calls.clear()
+    (entity,) = manager.entities.values()
+    manager.activities["default"] = "night"
+    previous = hass.state
+    try:
+        async with entity._command_lock:
+            task = hass.async_create_task(
+                manager._async_reconcile_temperatures(datetime.now(UTC), force=True)
+            )
+            await asyncio.sleep(0)
+            assert not task.done()
+            hass.set_state(CoreState.stopping)
+        await task
+        assert not source.calls
+    finally:
+        hass.set_state(previous)
