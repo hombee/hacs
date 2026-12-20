@@ -1,3 +1,9 @@
+## [3.4.0](https://github.com/hombee/hacs/compare/v3.3.2...v3.4.0) (2026-12-20)
+
+### Features
+
+* **air:** learn thermal response, balance wet exhaust and support PC and UV alarm variants ([dae5994](https://github.com/hombee/hacs/commit/dae5994d8570be1e3ff770189196d9c237bcdb49))
+
 ## [3.3.2](https://github.com/hombee/hacs/compare/v3.3.1...v3.3.2) (2026-12-20)
 
 ### Bug Fixes
