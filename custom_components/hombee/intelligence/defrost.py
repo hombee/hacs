@@ -1,4 +1,4 @@
-"""Local, measured-flow resistance trim for air-to-air defrost only."""
+"""Local resistance trim for air-to-air defrost only."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import math
 
 from . import components
 from .inputs import external_value
+from .model import valid
+from .ventilation import rated_supply_flow
 
 COIL = "intelligence_coil_type"
 PUMPS = ("air_to_air", "air_to_water")
@@ -58,12 +60,46 @@ def eligible(raw, allowed):
     )
 
 
+def _pressure_proof(raw):
+    """Use a live transmitter or an explicitly enabled, healthy pressure switch."""
+    enabled = raw.get("panel_AIN_SupplyAirP.Enabled")
+    pressure = raw.get("supply_air_pval_mdb")
+    switch = raw.get("panel_DIN_SupplyAirFlwSw.Enabled") == 1
+    if switch and raw.get("panel_DIN_SupplyAirFlwSw.Val") != 0:
+        return None
+    if enabled != 0 and valid(pressure, 1, 10000):
+        return "pressure"
+    if switch and (enabled == 0 or (enabled is None and pressure in (0, None))):
+        return "pressure_switch"
+    return None
+
+
+def _estimated_flow(raw, options):
+    request = raw.get("supply_fan_request")
+    if (
+        not valid(request, 10, 1000)
+        or raw.get("supply_fan_speed_regulation_active") != 1
+        or raw.get("supply_fan_airflow_regulation_active") != 0
+        or raw.get("supply_fan_pressure_regulation_active") != 0
+    ):
+        return None
+    speed = request / 10
+    if not valid(
+        speed,
+        raw.get("min_supply_fan_set_value", 1),
+        raw.get("max_supply_fan_set_value", 100),
+    ):
+        return None
+    return rated_supply_flow(options.get("nominal_air_flow_m3h"), speed)
+
+
 class Trim:
     """Track only recent supply readings. Never replay a dose after restart."""
 
     def __init__(self):
         self.started = None
         self.last = None
+        self.flow_seen = False
 
     def observe(self, active, now, raw, decision):
         if not active:
@@ -77,7 +113,31 @@ class Trim:
             else (now, decision.get("inlet_estimate", supply / 10))
         )
 
+    def _flow(self, hass, options, now, raw, info):
+        """Never replace a failed meter with an estimate during operation."""
+        if options.get("supply_flow_entity"):
+            flow = external_value(hass, options, now, "supply_flow", "m³/h", max_age=60)
+            source = "external"
+        else:
+            flow = raw.get("supply_air_flow_val_mdb")
+            source = "plc"
+            if flow in (0, None) and not self.flow_seen:
+                flow = _estimated_flow(raw, options)
+                proof = _pressure_proof(raw)
+                info.update(
+                    supply_flow_measured=False, supply_flow_source="unconfirmed"
+                )
+                if not proof or not valid(flow, 1, 10000):
+                    return None
+                info["supply_flow_source"] = proof
+                return flow
+        measured = valid(flow, 1, 10000)
+        info.update(supply_flow_measured=measured, supply_flow_source=source)
+        return flow if measured else None
+
     def plan(self, hass, options, now, raw, *, types, allowed, owned, active, target):
+        if valid(raw.get("supply_air_flow_val_mdb"), 1, 100000):
+            self.flow_seen = True
         outputs = {
             k: 0
             for k, n in components.HEATERS.items()
@@ -95,16 +155,8 @@ class Trim:
             or (self.started is not None and not 0 <= now - self.started < 900)
         ):
             return outputs, info
-        flow = external_value(
-            hass,
-            options,
-            now,
-            "supply_flow",
-            "m³/h",
-            default=raw.get("supply_air_flow_val_mdb"),
-            max_age=60,
-        )
-        if not flow or not 0 < flow <= 10000:
+        flow = self._flow(hass, options, now, raw, info)
+        if flow is None:
             return outputs, info
         # Stay inside the PLC duct limits, reserving room for sensor lag.
         low = raw["winter_min_duct_temperature"] / 10
@@ -138,7 +190,8 @@ class Trim:
             inlet_estimate=inlet,
             predicted_supply=inlet - fall,
         )
-        if not banks or supply >= high:
+        limit = high if info["supply_flow_measured"] else target
+        if not banks or supply >= limit:
             return outputs, info
         deficit = target - inlet + fall
         if deficit <= 0:
