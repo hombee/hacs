@@ -777,10 +777,29 @@
             "name": "Diagnostic level"
           },
           "stream": {
-            "name": "Air path"
+            "name": "Air path",
+            "state": {
+              "unassigned": "Unassigned",
+              "supply": "Supply",
+              "fresh": "Outdoor air",
+              "exhaust": "Extract",
+              "recirculation": "Recirculation",
+              "inferred_supply": "Inferred supply"
+            }
           },
           "flow_source": {
-            "name": "Flow source"
+            "name": "Flow source",
+            "state": {
+              "meter": "Meter",
+              "rating": "Fan rating",
+              "curve": "Fan curve",
+              "mix": "Damper position",
+              "single_pass": "Supply estimate",
+              "difference": "Flow difference",
+              "inferred_meter": "Inferred supply - Meter",
+              "inferred_rating": "Inferred supply - Fan rating",
+              "inferred_curve": "Inferred supply - Fan curve"
+            }
           },
           "clear_flow_m3h": {
             "name": "Highest clear flow (m³/h)"
@@ -923,10 +942,29 @@
             "name": "Diagnostic level"
           },
           "stream": {
-            "name": "Air path"
+            "name": "Air path",
+            "state": {
+              "unassigned": "Unassigned",
+              "supply": "Supply",
+              "fresh": "Outdoor air",
+              "exhaust": "Extract",
+              "recirculation": "Recirculation",
+              "inferred_supply": "Inferred supply"
+            }
           },
           "flow_source": {
-            "name": "Flow source"
+            "name": "Flow source",
+            "state": {
+              "meter": "Meter",
+              "rating": "Fan rating",
+              "curve": "Fan curve",
+              "mix": "Damper position",
+              "single_pass": "Supply estimate",
+              "difference": "Flow difference",
+              "inferred_meter": "Inferred supply - Meter",
+              "inferred_rating": "Inferred supply - Fan rating",
+              "inferred_curve": "Inferred supply - Fan curve"
+            }
           },
           "clear_flow_m3h": {
             "name": "Highest clear flow (m³/h)"
@@ -1069,10 +1107,29 @@
             "name": "Diagnostic level"
           },
           "stream": {
-            "name": "Air path"
+            "name": "Air path",
+            "state": {
+              "unassigned": "Unassigned",
+              "supply": "Supply",
+              "fresh": "Outdoor air",
+              "exhaust": "Extract",
+              "recirculation": "Recirculation",
+              "inferred_supply": "Inferred supply"
+            }
           },
           "flow_source": {
-            "name": "Flow source"
+            "name": "Flow source",
+            "state": {
+              "meter": "Meter",
+              "rating": "Fan rating",
+              "curve": "Fan curve",
+              "mix": "Damper position",
+              "single_pass": "Supply estimate",
+              "difference": "Flow difference",
+              "inferred_meter": "Inferred supply - Meter",
+              "inferred_rating": "Inferred supply - Fan rating",
+              "inferred_curve": "Inferred supply - Fan curve"
+            }
           },
           "clear_flow_m3h": {
             "name": "Highest clear flow (m³/h)"

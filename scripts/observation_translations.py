@@ -14,6 +14,35 @@ def observation_translations(language: str) -> dict:
             entry["state_attributes"] = {
                 attr: {"name": label} for attr, label in attributes.items()
             }
+        if "stream" in attributes:
+            labels = entry["state_attributes"]
+            labels["stream"]["state"] = {
+                "unassigned": "Nieprzypisany" if pl else "Unassigned",
+                "supply": "Nawiew" if pl else "Supply",
+                "fresh": "Powietrze zewnętrzne" if pl else "Outdoor air",
+                "exhaust": "Wywiew" if pl else "Extract",
+                "recirculation": "Recyrkulacja" if pl else "Recirculation",
+                "inferred_supply": "Prawdopodobny nawiew" if pl else "Inferred supply",
+            }
+            sources = {
+                "meter": "Pomiar" if pl else "Meter",
+                "rating": "Wydajność nominalna" if pl else "Fan rating",
+                "curve": "Charakterystyka wentylatora" if pl else "Fan curve",
+            }
+            labels["flow_source"]["state"] = {
+                **sources,
+                "mix": "Położenie przepustnicy" if pl else "Damper position",
+                "single_pass": "Szacunek z nawiewu" if pl else "Supply estimate",
+                "difference": "Różnica przepływów" if pl else "Flow difference",
+                **{
+                    f"inferred_{source}": (
+                        "Przypuszczalny nawiew" if pl else "Inferred supply"
+                    )
+                    + " - "
+                    + label
+                    for source, label in sources.items()
+                },
+            }
         entries[f"intelligence_{key}"] = entry
 
     runtime = "Czas pracy (h)" if pl else "Operating time (h)"

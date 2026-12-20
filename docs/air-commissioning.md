@@ -80,7 +80,11 @@ Set `stream` to `fresh`, `supply`, `exhaust` or `recirculation` for the
 actual installation. Supply and return normally follow their respective banks.
 For a wet exhaust layout with rated exhaust flow, return 2 defaults to
 recirculation and supply 1 defaults to fresh air when its reference flow
-matches rated exhaust. Assign HEPA explicitly. A dedicated `flow_entity`
+matches rated exhaust. Assign HEPA explicitly for measured pressure.
+For existing wet exhaust installations, HAI can estimate HEPA exposure
+and switch flow when the HEPA reference matches nominal supply and
+all four other design flows confirm the layout. The source shows this
+inference and it never qualifies as a meter. A dedicated `flow_entity`
 in m³/h takes precedence. An unavailable configured meter stays unknown.
 
 ### Level 1 — observed use

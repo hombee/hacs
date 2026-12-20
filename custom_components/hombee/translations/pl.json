@@ -777,10 +777,29 @@
             "name": "Poziom diagnostyki"
           },
           "stream": {
-            "name": "Strumień powietrza"
+            "name": "Strumień powietrza",
+            "state": {
+              "unassigned": "Nieprzypisany",
+              "supply": "Nawiew",
+              "fresh": "Powietrze zewnętrzne",
+              "exhaust": "Wywiew",
+              "recirculation": "Recyrkulacja",
+              "inferred_supply": "Prawdopodobny nawiew"
+            }
           },
           "flow_source": {
-            "name": "Źródło przepływu"
+            "name": "Źródło przepływu",
+            "state": {
+              "meter": "Pomiar",
+              "rating": "Wydajność nominalna",
+              "curve": "Charakterystyka wentylatora",
+              "mix": "Położenie przepustnicy",
+              "single_pass": "Szacunek z nawiewu",
+              "difference": "Różnica przepływów",
+              "inferred_meter": "Przypuszczalny nawiew - Pomiar",
+              "inferred_rating": "Przypuszczalny nawiew - Wydajność nominalna",
+              "inferred_curve": "Przypuszczalny nawiew - Charakterystyka wentylatora"
+            }
           },
           "clear_flow_m3h": {
             "name": "Najwyższy przepływ bez alarmu (m³/h)"
@@ -923,10 +942,29 @@
             "name": "Poziom diagnostyki"
           },
           "stream": {
-            "name": "Strumień powietrza"
+            "name": "Strumień powietrza",
+            "state": {
+              "unassigned": "Nieprzypisany",
+              "supply": "Nawiew",
+              "fresh": "Powietrze zewnętrzne",
+              "exhaust": "Wywiew",
+              "recirculation": "Recyrkulacja",
+              "inferred_supply": "Prawdopodobny nawiew"
+            }
           },
           "flow_source": {
-            "name": "Źródło przepływu"
+            "name": "Źródło przepływu",
+            "state": {
+              "meter": "Pomiar",
+              "rating": "Wydajność nominalna",
+              "curve": "Charakterystyka wentylatora",
+              "mix": "Położenie przepustnicy",
+              "single_pass": "Szacunek z nawiewu",
+              "difference": "Różnica przepływów",
+              "inferred_meter": "Przypuszczalny nawiew - Pomiar",
+              "inferred_rating": "Przypuszczalny nawiew - Wydajność nominalna",
+              "inferred_curve": "Przypuszczalny nawiew - Charakterystyka wentylatora"
+            }
           },
           "clear_flow_m3h": {
             "name": "Najwyższy przepływ bez alarmu (m³/h)"
@@ -1069,10 +1107,29 @@
             "name": "Poziom diagnostyki"
           },
           "stream": {
-            "name": "Strumień powietrza"
+            "name": "Strumień powietrza",
+            "state": {
+              "unassigned": "Nieprzypisany",
+              "supply": "Nawiew",
+              "fresh": "Powietrze zewnętrzne",
+              "exhaust": "Wywiew",
+              "recirculation": "Recyrkulacja",
+              "inferred_supply": "Prawdopodobny nawiew"
+            }
           },
           "flow_source": {
-            "name": "Źródło przepływu"
+            "name": "Źródło przepływu",
+            "state": {
+              "meter": "Pomiar",
+              "rating": "Wydajność nominalna",
+              "curve": "Charakterystyka wentylatora",
+              "mix": "Położenie przepustnicy",
+              "single_pass": "Szacunek z nawiewu",
+              "difference": "Różnica przepływów",
+              "inferred_meter": "Przypuszczalny nawiew - Pomiar",
+              "inferred_rating": "Przypuszczalny nawiew - Wydajność nominalna",
+              "inferred_curve": "Przypuszczalny nawiew - Charakterystyka wentylatora"
+            }
           },
           "clear_flow_m3h": {
             "name": "Najwyższy przepływ bez alarmu (m³/h)"

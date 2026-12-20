@@ -26,7 +26,7 @@ class SwitchTrack:
         self.reset()
 
     def reset(self):
-        self.anchor = self.candidate = None
+        self.anchor = self.candidate = self.extreme = None
         self.last = self.since = self.stamp = self.flow = None
 
     def observe(self, now, stamp, flow, on):
@@ -38,8 +38,16 @@ class SwitchTrack:
         self.last = now
         if self.flow is None or abs(flow - self.flow) > 0.03 * self.flow:
             self.flow, self.since, self.candidate = flow, now, None
-        if self.anchor and now - self.anchor.stamp > _MAX_EDGE:
-            self.anchor = None
+        if self.anchor:
+            # Crossing, overshooting and backing off can leave the contact
+            # latched inside its hysteresis band. Discard that interval.
+            rising = not self.anchor.on
+            self.extreme = (max if rising else min)(self.extreme, flow)
+            reversed_flow = (
+                flow < self.extreme * 0.97 if rising else flow > self.extreme * 1.03
+            )
+            if reversed_flow or now - self.anchor.stamp > _MAX_EDGE:
+                self.anchor = None
         if stamp == self.stamp or not 0 <= now - stamp <= 20:
             return None
         self.stamp = stamp
@@ -50,6 +58,7 @@ class SwitchTrack:
         if not before or before.on != on or not 5 <= stamp - before.stamp <= _MAX_GAP:
             return None
         prior, self.anchor = self.anchor, point
+        self.extreme = flow
         return prior, point
 
 

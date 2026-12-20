@@ -8,6 +8,7 @@ import pytest
 import voluptuous as vol
 
 from custom_components.hombee.const import FAN_AUTO
+from custom_components.hombee.intelligence.api import _patch
 from custom_components.hombee.intelligence.filter_condition import FilterCondition
 from custom_components.hombee.intelligence.filter_flow import Flow, filter_stream, paths
 from custom_components.hombee.intelligence.filter_scan import FilterScan, eligible
@@ -211,12 +212,12 @@ def test_changes_in_source_invalidate_learned_edges_and_store_validation():
     replay = Replay()
     for t in range(0, 80, 10):
         row = replay.sample(t, Flow(500 if t < 40 else 550, "rating"), int(t >= 40))
-    assert row["method"] == "bracket"
+    assert row["method"] == "tripped" and "trip_low_m3h" in row
     replay.history["release"] = [1, 500, 400]
     restored = _restore({KEY: replay.history, "scan": {"started": 123}})
     assert "release" not in restored[KEY] and restored["scan"]["started"] == 123
     replay.history = restored[KEY]
-    assert replay.sample(80, on=1)["method"] == "bracket"
+    assert "trip_low_m3h" in replay.sample(80, on=1)
     assert replay.sample(90, Flow(550, "meter"), 1)["method"] == "tripped"
     assert "trip" not in replay.history
 
@@ -300,3 +301,51 @@ def test_scan_is_opt_in_and_requires_confirmed_safe_conditions():
     for value in (None, True):
         filters[KEY]["switch"] = value
         assert not eligible(raw, sample, filters)
+
+
+@pytest.mark.parametrize(("supply", "wet"), [(3600, 600), (2700, 450)])
+def test_existing_full_flow_hepa_is_estimated_only_with_all_design_points(supply, wet):
+    stages = {
+        "supply_filter_1": {"reference_flow_m3h": wet},
+        "supply_filter_2": {"reference_flow_m3h": supply},
+        "return_filter_1": {"reference_flow_m3h": wet},
+        "return_filter_2": {"reference_flow_m3h": supply - wet},
+    }
+    options = {
+        "filters": stages,
+        "fan_topology": "wet_exhaust",
+        "nominal_air_flow_m3h": supply,
+        "rated_wet_flow_m3h": wet,
+    }
+    config = {"reference_flow_m3h": supply}
+    key = filter_stream(KEY, config, options)
+    assert key == "inferred_supply"
+    streams = paths({}, options, {"supply": supply / 2, "return": None})
+    assert streams[key].value == supply / 2 and streams[key].measured is None
+    assert streams[key].source == "inferred_meter"
+    assert filter_stream(KEY, {**config, "stream": "exhaust"}, options) == "exhaust"
+    stages["return_filter_2"]["stream"] = "supply"
+    assert filter_stream(KEY, config, options) == "unassigned"
+    stages.pop("return_filter_2")
+    assert filter_stream(KEY, config, options) == "unassigned"
+
+
+def test_reversal_inside_hysteresis_band_does_not_invent_trip():
+    track = SwitchTrack()
+    for t in (0, 10, 20, 30):
+        track.observe(t, t, 500, False)
+    track.observe(40, 40, 720, True)
+    for t in (50, 60, 70, 80):
+        result = track.observe(t, t, 550, True)
+    assert result[0] is None
+    assert "trip_low_m3h" not in switch_evidence({}, CONFIG, 1, result)
+
+
+def test_api_accepts_complete_settings_and_explicit_resets():
+
+    config = {**CONFIG, "pressure_exponent": 1.7, "service_volume_m3": 150000}
+    patch = {"filters": {KEY: config}, "filter_test_enabled": True}
+    assert _patch({}, patch, []) == patch
+    assert _patch(patch, {}, ["filter_test_enabled"]) == {"filters": {KEY: config}}
+    with pytest.raises(vol.Invalid):
+        _patch({}, {"filter_test_enabled": 1}, [])

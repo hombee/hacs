@@ -33,9 +33,9 @@ def _method(row):
         if row["enabled"]:
             return "missing_contact"
         return "exposure" if row["runtime_h"] is not None else "inactive"
-    if row.get("trip_low_m3h"):
-        return "bracket"
-    return "tripped" if row["switch"] else "below_threshold"
+    if row["switch"]:
+        return "tripped"
+    return "bracket" if row.get("trip_low_m3h") else "below_threshold"
 
 
 class FilterCondition:
