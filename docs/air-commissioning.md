@@ -57,41 +57,93 @@ protection. Check the panel enable flags and source before interpreting zero.
 
 Use `supply_filter_1`, `supply_filter_2`, `return_filter_1`,
 `return_filter_2` and `hepa_filter_1` through `hepa_filter_6` in the
-`filters` object. All keys are optional. A filter switch reports an alarm
-state. It cannot establish pressure drop or remaining life. Configure
-measurements only when the sensor observes that stage.
+`filters` object. Configure only the fields supported by commissioning
+data. The example values are illustrative. No physical switch threshold,
+replacement interval or filter rating is assumed.
 
 ```yaml
 supply_filter_1:
   type: bag
   class: ePM1
+  stream: supply
   replaced_on: "2026-01-01"
   interval_days: 180
+  service_volume_m3: 5000000
+  reference_flow_m3h: 1800
+  switch_pa: 120
+  pressure_exponent: 2
   clean_pa: 40
   final_pa: 160
-  reference_flow_m3h: 1800
-  pressure_entity: sensor.supply_filter_drop
-  flow_entity: sensor.supply_filter_flow
 ```
 
-After replacement, update the date to reset the stage's counters and trend.
-The schedule uses calendar days. Filter runtime counts observed fan operation.
-For a pressure forecast, use differential pressure in Pa and measured air
-flow in m³/h. Supply and return can use their verified bank readings.
-HEPA requires an explicit flow source. The raw pressure remains available.
+Set `stream` to `fresh`, `supply`, `exhaust` or `recirculation` for the
+actual installation. Supply and return normally follow their respective banks.
+For a wet exhaust layout with rated exhaust flow, return 2 defaults to
+recirculation and supply 1 defaults to fresh air when its reference flow
+matches rated exhaust. Assign HEPA explicitly for measured pressure.
+For existing wet exhaust installations, HAI can estimate HEPA exposure
+and switch flow when the HEPA reference matches nominal supply and
+all four other design flows confirm the layout. The source shows this
+inference and it never qualifies as a meter. A dedicated `flow_entity`
+in m³/h takes precedence. An unavailable configured meter stays unknown.
 
-Only samples within 5% of the reference flow enter the trend. In this narrow
-band HAI approximates the pressure drop at the reference flow by multiplying
-the measured drop by the squared reference-to-measured flow ratio. The loading
-percentage describes the rise between clean and final pressure drops.
-A projection requires at least seven comparable days with 30 minutes per day
-in a 28-day window, a rising trend and a good fit. Estimates beyond one year
-are withheld. The earlier of the schedule and forecast determines days left.
+### Level 1 — observed use
+
+Update `replaced_on` after replacement to reset that stage. HA counts observed
+fan hours and integrates flow over consecutive running samples. Coverage
+shows the fraction of those hours with usable flow. Check the source before
+using a volume budget. Unmetered paths can use a fan curve or nominal output,
+damper position or the difference between supply and fresh air. These are
+estimates. Calendar and volume limits are optional service reminders.
+
+### Level 2 — pressure switch
+
+The normal mode is passive and works with HAI off. The PLC's enabled logical
+contact or an independent alarm raises the status immediately. Raw digital
+wiring can have inverted polarity. A missing contact stays unknown. Check the
+wiring and tubing if the contact stays active with stopped fans for two minutes.
+
+A clear contact establishes only the highest observed clear flow. Two distinct
+panel reads at each stable flow confirm a transition. The last clear and first
+tripped flows bracket the rising threshold. Falling edges track release separately.
+Changes of flow source, long sampling gaps and defrost interrupt learning.
+Raw intervals expire after seven days. The first narrow rising interval after
+a recorded replacement provides a reference for subsequent shifts.
+
+Use the actual rising setting on the physical switch for `switch_pa`. A PLC
+analog alarm setting or the catalogue final pressure cannot establish it.
+With a reference flow, estimated pressure limits are
+`switch_pa × (reference_flow / trip_flow) ^ pressure_exponent`, reversing
+the endpoints. The exponent defaults to 2 and can be set from 1 to 2.
+Clean and final pressure at that same flow enable a loading interval. It
+describes consumed pressure margin. The accuracy depends on the flow model,
+the switch and the filter curve. Only brackets within 15% yield a midpoint.
+Forecasting requires seven days of narrow brackets in 28 days, a recent
+observation, a consistent rise and a good fit. Estimates never feed fan
+calibration, replace alarms or establish a safety interlock.
+
+The optional `filter_test_enabled` switch defaults off. In fan-only mode
+with automatic speed, HAI may request a temporary supply floor once a week
+between 10:00 and 15:00 local time. Each step lasts 90 seconds at the
+starting speed and then +5, +10 and +15 percentage points. Normal limits,
+balance and ramp rules apply. Missing or tripped contacts, stale data,
+thermal demand, control holds or inadequate headroom stop the sequence.
+It never requests a mode change or writes directly to the PLC.
+
+### Level 3 — measured pressure drop
+
+Add `pressure_entity` in Pa and use a measured stage flow. Check that the
+sensor spans only this filter. Duct pressure and digital contacts cannot
+substitute for a differential sensor. Raw pressure remains visible. Only
+samples within 5% of reference flow enter the normalized pressure trend.
+The loading sensor uses measured pressure and the clean-to-final span.
+The forecast requires seven comparable days with at least 30 minutes per day
+in a 28-day window. Predictions beyond one year are withheld. The earlier
+of schedule and forecast determines days left.
 
 Where commissioning data quantifies the loss at final pressure, enter
-`supply_filter_loss_pct` or `exhaust_filter_loss_pct`. The worst comparable
-stage in the respective bank influences projected flow. HEPA stage placement
-is never assumed. Without suitable measurements, use the contact and schedule.
+`supply_filter_loss_pct` or `exhaust_filter_loss_pct`. Only the worst
+comparable measured stage on the matching bank influences projected flow.
 
 ## Check thermal performance
 

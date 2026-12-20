@@ -34,6 +34,7 @@ from ..probes import panel_values, probe_value
 from ..registers import REGISTERS_BY_KEY
 from . import bms, components, defrost
 from .airflow import calibration_inputs
+from .filter_scan import FilterScan
 from .inputs import (
     ALARMS,
     DEFAULT_TARGETS,
@@ -174,6 +175,7 @@ class AirIntelligence:
         self.enabled = False
         self.heaters = frozenset()
         self.heater_types = {}
+        self.filter_scan = FilterScan()
         self.trim = defrost.Trim()
         self._meter_saved = False
         self.owned = {}
@@ -999,6 +1001,7 @@ class AirIntelligence:
         self.owned[key] = pending
 
     async def handback(self, reason):
+        self.filter_scan.stop()
         linked.publish(self.hass, self.entry.entry_id, None, [])
         self.status = "hold" if self.enabled else "off"
         self.reason = reason
@@ -1499,9 +1502,22 @@ class AirIntelligence:
         if "window_entity" in self.entry.options and sample["window_open"] is None:
             reason = reason or "window_unavailable"
         reason = reason or sample_fault(sample)
+        changed = self.filter_scan.plan(
+            self.runtime,
+            self.entry.options,
+            raw,
+            sample,
+            permitted=not reason
+            and active is False
+            and self.status == "active"
+            and not self.hint
+            and not linked_plan,
+        )
+        planning = planning or changed
         decision, flexibility = await self.plan_cycle(
             sample, linked_plan, reason, active, planning
         )
+        sample.pop("filter_test_floor", None)
         if decision is None:
             return
         if planning:

@@ -12,6 +12,9 @@ from homeassistant.util import dt as dt_util
 from ..probes import probe_value
 from . import defrost
 from .air_performance import OUTPUT_KEYS, Outputs, PumpPerformance, recovery
+from .auxiliary import read_roles
+from .filter_condition import FilterCondition
+from .filter_flow import filter_stream, meter, paths
 from .filters import FILTER_KEYS, observe_filter
 from .inputs import external_value
 from .model import valid
@@ -31,6 +34,9 @@ def _restore(saved):
     if not isinstance(saved, dict):
         return {}
     result = {}
+    scan = saved.get("scan")
+    if isinstance(scan, dict) and valid(scan.get("started"), 1, 1e12):
+        result["scan"] = {"started": scan["started"]}
     for key in (*FILTER_KEYS, *OUTPUT_KEYS, "pump"):
         data = saved.get(key)
         if not isinstance(data, dict):
@@ -38,7 +44,8 @@ def _restore(saved):
         row = {
             k: v
             for k, v in data.items()
-            if k in ("seconds", "switch_changes", "starts", "changes")
+            if k
+            in ("seconds", "switch_changes", "starts", "changes", "volume", "covered")
             and valid(v, 0, 1e12)
         }
         for name in ("source", "replacement", "last_alarm"):
@@ -47,7 +54,7 @@ def _restore(saved):
             ):
                 row[name] = data[name]
         if key in FILTER_KEYS:
-            row["days"] = _days(data.get("days"), 28)
+            _restore_filter(data, row)
         if key == "pump" and isinstance(data.get("bins"), dict):
             row["bins"] = {
                 name: days
@@ -56,6 +63,28 @@ def _restore(saved):
             }
         result[key] = row
     return result
+
+
+def _restore_filter(data, row):
+    if isinstance(data.get("evidence_source"), str):
+        row["evidence_source"] = data["evidence_source"]
+    if valid(data.get("baseline"), 1, 100000):
+        row["baseline"] = data["baseline"]
+    row["days"] = _days(data.get("days"), 28)
+    row["trips"] = _days(data.get("trips"), 28)
+    for name in ("path", "switch_basis", "meters"):
+        if isinstance(data.get(name), list):
+            row[name] = data[name]
+    for name in ("clear", "trip", "release"):
+        edge = data.get(name)
+        if (
+            isinstance(edge, list)
+            and len(edge) == (2 if name == "clear" else 3)
+            and valid(edge[0], 1, 3652059)
+            and all(valid(v, 1, 100000) for v in edge[1:])
+            and (len(edge) == 2 or edge[1] < edge[2])
+        ):
+            row[name] = edge
 
 
 def _days(items, limit):
@@ -125,6 +154,7 @@ class AirMaintenance:
         self._history = {}
         self._listeners = set()
         self._unsubscribe = []
+        self._conditions = {key: FilterCondition() for key in FILTER_KEYS}
         self._outputs = Outputs()
         self._pump = PumpPerformance()
         self._observed = self._last_fast = 0
@@ -154,6 +184,9 @@ class AirMaintenance:
     def async_add_listener(self, listener):
         self._listeners.add(listener)
         return lambda: self._listeners.discard(listener)
+
+    def scan_history(self):
+        return self._history.setdefault("scan", {})
 
     def snapshot(self):
         """Cached sensor values. Never expose the local store or entity mappings."""
@@ -199,14 +232,26 @@ class AirMaintenance:
             )
             temps[k] = value if valid(value, -60, 80) else None
 
+        roles = read_roles(
+            {**raw, **{"panel_" + key: value for key, value in data.items()}}, options
+        )
         flows = {
+            "fresh": external_value(
+                self.hass,
+                options,
+                now,
+                "fresh_air",
+                "m³/h",
+                default=roles.get("fresh_air"),
+                max_age=60,
+            ),
             "supply": external_value(
                 self.hass,
                 options,
                 now,
                 "supply_flow",
                 "m³/h",
-                default=probe("supply_air_flow_val_mdb"),
+                default=roles.get("supply_flow", probe("supply_air_flow_val_mdb")),
                 max_age=60,
             ),
             "return": (
@@ -215,7 +260,12 @@ class AirMaintenance:
                 else None
             ),
         }
-        filters = self._filters(raw, data, flows, moment, elapsed)
+        control = self.runtime.intelligence
+        types = control.heater_types if control else {}
+        defrosting = defrost.signal(self.hass, options, now, raw, types)
+        filters = self._filters(
+            raw, data, flows, moment, elapsed, safe=defrosting is False
+        )
         stamp = panel.groups["outputs"].updated_at if panel else None
         outputs = self._outputs.observe(
             self._history,
@@ -225,8 +275,6 @@ class AirMaintenance:
             now=self._last_fast,
             elapsed=elapsed,
         )
-        control = self.runtime.intelligence
-        types = control.heater_types if control else {}
         pump = self._pump.observe(
             self._history.setdefault("pump", {}),
             raw,
@@ -235,7 +283,7 @@ class AirMaintenance:
             power=_power(self.hass, options, now),
             channel=control.bms.channel if control else "coil",
             kind=types.get(defrost.COIL),
-            defrosting=defrost.signal(self.hass, options, now, raw, types),
+            defrosting=defrosting,
             options=options,
             day=moment.date().toordinal(),
             elapsed=elapsed,
@@ -258,41 +306,76 @@ class AirMaintenance:
             for listener in tuple(self._listeners):
                 listener()
 
-    def _filters(self, raw, panel, flows, moment, elapsed):
+    def _filters(self, raw, panel, flows, moment, elapsed, *, safe):
         result = {}
         options = self.entry.options
-        for key in FILTER_KEYS:
+        streams = paths(raw, options, flows)
+        path_source = [
+            options.get(key)
+            for key in (
+                "supply_flow_entity",
+                "fresh_air_entity",
+                "use_wet_flow",
+                "probe_roles",
+                "fan_topology",
+            )
+        ]
+        now = moment.timestamp()
+        for key, condition in self._conditions.items():
             config = options.get("filters", {}).get(key, {})
-            if (
-                key.startswith("supply_")
-                and config.get("pressure_entity")
-                and "flow_entity" not in config
-                and options.get("supply_flow_entity")
-            ):
-                # Keep the effective meter identity with the historical series.
-                config = {**config, "flow_entity": options["supply_flow_entity"]}
-            flow = external_value(
-                self.hass,
-                config,
-                moment.timestamp(),
-                "flow",
-                "m³/h",
-                default=flows.get(key.split("_")[0]),
-                max_age=60,
-            )
+            stream = filter_stream(key, config, options)
+            reading = streams[stream]
+            if config.get("flow_entity"):
+                reading = meter(
+                    external_value(self.hass, config, now, "flow", "m³/h", max_age=60)
+                )
             pressure = external_value(
-                self.hass, config, moment.timestamp(), "pressure", "Pa", max_age=60
+                self.hass, config, now, "pressure", "Pa", max_age=60
             )
-            result[key] = observe_filter(
+            group = "hepa" if key.startswith("hepa_") else "filters"
+            stamp = (
+                self.runtime.panel.groups[group].updated_at
+                if self.runtime.panel
+                else None
+            )
+            previous = self._data.get("filters", {}).get(key, {})
+            history = self._history.setdefault(key, {})
+            config = {**config, "stream": stream}
+            if history.get("meters") != path_source:
+                history.pop("days", None)
+                history["meters"] = path_source
+            row = observe_filter(
                 key,
                 config,
-                self._history.setdefault(key, {}),
-                self._data.get("filters", {}).get(key, {}),
+                history,
+                previous,
                 raw=raw,
                 panel=panel,
                 pressure=pressure if valid(pressure, 0, 10000) else None,
-                flow=flow if valid(flow, 0, 100000) else None,
+                flow=reading.measured,
                 today=moment.date(),
                 elapsed=elapsed,
             )
+            condition.observe(
+                row,
+                previous,
+                history,
+                config,
+                stream=stream,
+                flow=reading,
+                basis=[
+                    *path_source,
+                    options.get("supply_fan_curve"),
+                    options.get("exhaust_fan_curve"),
+                    options.get("nominal_air_flow_m3h"),
+                    options.get("rated_wet_flow_m3h"),
+                ],
+                now=now,
+                stamp=stamp.timestamp() if stamp else None,
+                elapsed=elapsed,
+                day=moment.date().toordinal(),
+                safe=safe,
+                stopped=raw.get("fans_running") == 0,
+            )
+            result[key] = row
         return result

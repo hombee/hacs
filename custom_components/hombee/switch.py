@@ -19,6 +19,7 @@ from .managed_lighting import ManagedLightingManager
 from .registers import REGISTERS
 
 _HAI_OPTION_SWITCHES: tuple[tuple[str, str], ...] = (
+    ("filter_test_enabled", "mdi:air-filter"),
     ("use_wet_flow", "mdi:weather-windy"),
 )
 

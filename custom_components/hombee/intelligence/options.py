@@ -102,6 +102,7 @@ def option_schema(options):
             )
             for key, field in FIELDS.items()
         },
+        vol.Optional("filter_test_enabled"): bool,
         vol.Optional("use_wet_flow"): bool,
         vol.Optional("nominal_air_flow_m3h"): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)

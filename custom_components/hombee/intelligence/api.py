@@ -98,6 +98,7 @@ def _validate_patch(options):
             *STRUCTURED,
             *CHOICES,
             "use_wet_flow",
+            "filter_test_enabled",
         ) and type(value) not in (int, float):
             raise vol.Invalid(f"Expected a number for {key}")
 

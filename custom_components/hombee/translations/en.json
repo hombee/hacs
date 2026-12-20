@@ -328,6 +328,7 @@
           "price_entity": "HAI: Purchase price per kWh",
           "fan_topology": "HAI: Fan layout",
           "glycol_type": "HAI: Water circuit fluid",
+          "filter_test_enabled": "HAI: Periodic filter test",
           "filters": "HAI: Filters and replacement schedule",
           "probe_roles": "HAI: Additional probe assignments",
           "supply_fan_curve": "HAI: Supply fan curve",
@@ -339,9 +340,10 @@
           "minimum_supply_flow_m3h": "Requires a working supply flow meter. A missing reading inhibits dependent control.",
           "minimum_exhaust_flow_m3h": "Requires the verified IR18 exhaust measurement to be enabled.",
           "coil_inlet_temperature_entity": "Once assigned, this sensor must report °C at least once a minute. Stale data puts BMS pump control on hold.",
+          "filter_test_enabled": "Permit a weekly supply increase of up to 15 percentage points in fan-only mode with automatic fan control.",
           "supply_fan_curve": "Enter 2 to 21 increasing [speed %, airflow m³/h] pairs, e.g. [[0, 0], [50, 1650], [100, 3600]].",
           "exhaust_fan_curve": "Enter 2 to 21 increasing [speed %, airflow m³/h] pairs, e.g. [[0, 0], [50, 1650], [100, 3600]].",
-          "filters": "Enter YAML settings for supply_filter_1-2, return_filter_1-2 or hepa_filter_1-6. Single filter example\n\n```yaml\nsupply_filter_1:\n  type: HEPA\n  class: H13\n  replaced_on: \"2026-01-01\"\n  interval_days: 180\n  clean_pa: 40\n  final_pa: 160\n  reference_flow_m3h: 1800\n  pressure_entity: sensor.filter_pressure\n  flow_entity: sensor.filter_flow\n```",
+          "filters": "Enter YAML settings for supply_filter_1-2, return_filter_1-2 or hepa_filter_1-6. Enter only a verified trip pressure (switch_pa), volume budget (service_volume_m3) and path (fresh, supply, exhaust, recirculation). Single filter example\n\n```yaml\nsupply_filter_1:\n  type: HEPA\n  class: H13\n  replaced_on: \"2026-01-01\"\n  interval_days: 180\n  stream: supply\n  clean_pa: 40\n  final_pa: 160\n  switch_pa: 120\n  pressure_exponent: 1.8\n  service_volume_m3: 2500000\n  reference_flow_m3h: 1800\n  pressure_entity: sensor.filter_pressure\n  flow_entity: sensor.filter_flow\n```",
           "probe_roles": "Assign a distinct role to each aux1-4 or free1-3, e.g. `free1: room_temperature`. Verify AUX units on the controller. Available roles (room_temperature, room_humidity, outdoor_temperature, outdoor_humidity, co2, supply_flow, fresh_air, water_return_temperature).",
           "fluid_freezing_point_c": "Use the product data sheet for the actual concentration. Controller protections remain unchanged."
         }
@@ -758,6 +760,104 @@
           }
         }
       },
+      "intelligence_supply_filter_method": {
+        "name": "HAI: supply filter {number} diagnostics",
+        "state": {
+          "inactive": "No observations",
+          "exposure": "Runtime and flow",
+          "missing_contact": "Pressure switch signal missing",
+          "suspect": "Check switch with fans off",
+          "below_threshold": "Below switch threshold",
+          "tripped": "Pressure switch tripped",
+          "bracket": "Estimated trip range",
+          "differential": "Differential pressure measurement"
+        },
+        "state_attributes": {
+          "level": {
+            "name": "Diagnostic level"
+          },
+          "stream": {
+            "name": "Air path",
+            "state": {
+              "unassigned": "Unassigned",
+              "supply": "Supply",
+              "fresh": "Outdoor air",
+              "exhaust": "Extract",
+              "recirculation": "Recirculation",
+              "inferred_supply": "Inferred supply"
+            }
+          },
+          "flow_source": {
+            "name": "Flow source",
+            "state": {
+              "meter": "Meter",
+              "rating": "Fan rating",
+              "curve": "Fan curve",
+              "mix": "Damper position",
+              "single_pass": "Supply estimate",
+              "difference": "Flow difference",
+              "inferred_meter": "Inferred supply - Meter",
+              "inferred_rating": "Inferred supply - Fan rating",
+              "inferred_curve": "Inferred supply - Fan curve"
+            }
+          },
+          "clear_flow_m3h": {
+            "name": "Highest clear flow (m³/h)"
+          },
+          "trip_shift_pct": {
+            "name": "Trip flow decline since replacement (%)"
+          },
+          "trip_low_m3h": {
+            "name": "Lower trip bound (m³/h)"
+          },
+          "trip_high_m3h": {
+            "name": "Upper trip bound (m³/h)"
+          },
+          "release_low_m3h": {
+            "name": "Lower reset bound (m³/h)"
+          },
+          "release_high_m3h": {
+            "name": "Upper reset bound (m³/h)"
+          },
+          "resistance_low_pa": {
+            "name": "Lower resistance bound (Pa)"
+          },
+          "resistance_high_pa": {
+            "name": "Upper resistance bound (Pa)"
+          },
+          "estimated_pressure_pa": {
+            "name": "Estimated reference drop (Pa)"
+          },
+          "switch_trend_pa_day": {
+            "name": "Estimated trend (Pa/day)"
+          },
+          "switch_forecast_days": {
+            "name": "Switch forecast (days)"
+          }
+        }
+      },
+      "intelligence_supply_filter_volume": {
+        "name": "HAI: supply filter {number} air volume",
+        "state_attributes": {
+          "coverage_pct": {
+            "name": "Runtime coverage (%)"
+          },
+          "volume_used_pct": {
+            "name": "Volume budget used (%)"
+          }
+        }
+      },
+      "intelligence_supply_filter_loading": {
+        "name": "HAI: supply filter {number} pressure rise used",
+        "state_attributes": {
+          "loading_low_pct": {
+            "name": "Estimated lower bound (%)"
+          },
+          "loading_high_pct": {
+            "name": "Estimated upper bound (%)"
+          }
+        }
+      },
       "intelligence_supply_filter_remaining_days": {
         "name": "HAI: supply filter {number} time to service",
         "state_attributes": {
@@ -825,6 +925,104 @@
           }
         }
       },
+      "intelligence_return_filter_method": {
+        "name": "HAI: return filter {number} diagnostics",
+        "state": {
+          "inactive": "No observations",
+          "exposure": "Runtime and flow",
+          "missing_contact": "Pressure switch signal missing",
+          "suspect": "Check switch with fans off",
+          "below_threshold": "Below switch threshold",
+          "tripped": "Pressure switch tripped",
+          "bracket": "Estimated trip range",
+          "differential": "Differential pressure measurement"
+        },
+        "state_attributes": {
+          "level": {
+            "name": "Diagnostic level"
+          },
+          "stream": {
+            "name": "Air path",
+            "state": {
+              "unassigned": "Unassigned",
+              "supply": "Supply",
+              "fresh": "Outdoor air",
+              "exhaust": "Extract",
+              "recirculation": "Recirculation",
+              "inferred_supply": "Inferred supply"
+            }
+          },
+          "flow_source": {
+            "name": "Flow source",
+            "state": {
+              "meter": "Meter",
+              "rating": "Fan rating",
+              "curve": "Fan curve",
+              "mix": "Damper position",
+              "single_pass": "Supply estimate",
+              "difference": "Flow difference",
+              "inferred_meter": "Inferred supply - Meter",
+              "inferred_rating": "Inferred supply - Fan rating",
+              "inferred_curve": "Inferred supply - Fan curve"
+            }
+          },
+          "clear_flow_m3h": {
+            "name": "Highest clear flow (m³/h)"
+          },
+          "trip_shift_pct": {
+            "name": "Trip flow decline since replacement (%)"
+          },
+          "trip_low_m3h": {
+            "name": "Lower trip bound (m³/h)"
+          },
+          "trip_high_m3h": {
+            "name": "Upper trip bound (m³/h)"
+          },
+          "release_low_m3h": {
+            "name": "Lower reset bound (m³/h)"
+          },
+          "release_high_m3h": {
+            "name": "Upper reset bound (m³/h)"
+          },
+          "resistance_low_pa": {
+            "name": "Lower resistance bound (Pa)"
+          },
+          "resistance_high_pa": {
+            "name": "Upper resistance bound (Pa)"
+          },
+          "estimated_pressure_pa": {
+            "name": "Estimated reference drop (Pa)"
+          },
+          "switch_trend_pa_day": {
+            "name": "Estimated trend (Pa/day)"
+          },
+          "switch_forecast_days": {
+            "name": "Switch forecast (days)"
+          }
+        }
+      },
+      "intelligence_return_filter_volume": {
+        "name": "HAI: return filter {number} air volume",
+        "state_attributes": {
+          "coverage_pct": {
+            "name": "Runtime coverage (%)"
+          },
+          "volume_used_pct": {
+            "name": "Volume budget used (%)"
+          }
+        }
+      },
+      "intelligence_return_filter_loading": {
+        "name": "HAI: return filter {number} pressure rise used",
+        "state_attributes": {
+          "loading_low_pct": {
+            "name": "Estimated lower bound (%)"
+          },
+          "loading_high_pct": {
+            "name": "Estimated upper bound (%)"
+          }
+        }
+      },
       "intelligence_return_filter_remaining_days": {
         "name": "HAI: return filter {number} time to service",
         "state_attributes": {
@@ -889,6 +1087,104 @@
           },
           "switch_changes": {
             "name": "Pressure switch transitions"
+          }
+        }
+      },
+      "intelligence_hepa_filter_method": {
+        "name": "HAI: HEPA filter {number} diagnostics",
+        "state": {
+          "inactive": "No observations",
+          "exposure": "Runtime and flow",
+          "missing_contact": "Pressure switch signal missing",
+          "suspect": "Check switch with fans off",
+          "below_threshold": "Below switch threshold",
+          "tripped": "Pressure switch tripped",
+          "bracket": "Estimated trip range",
+          "differential": "Differential pressure measurement"
+        },
+        "state_attributes": {
+          "level": {
+            "name": "Diagnostic level"
+          },
+          "stream": {
+            "name": "Air path",
+            "state": {
+              "unassigned": "Unassigned",
+              "supply": "Supply",
+              "fresh": "Outdoor air",
+              "exhaust": "Extract",
+              "recirculation": "Recirculation",
+              "inferred_supply": "Inferred supply"
+            }
+          },
+          "flow_source": {
+            "name": "Flow source",
+            "state": {
+              "meter": "Meter",
+              "rating": "Fan rating",
+              "curve": "Fan curve",
+              "mix": "Damper position",
+              "single_pass": "Supply estimate",
+              "difference": "Flow difference",
+              "inferred_meter": "Inferred supply - Meter",
+              "inferred_rating": "Inferred supply - Fan rating",
+              "inferred_curve": "Inferred supply - Fan curve"
+            }
+          },
+          "clear_flow_m3h": {
+            "name": "Highest clear flow (m³/h)"
+          },
+          "trip_shift_pct": {
+            "name": "Trip flow decline since replacement (%)"
+          },
+          "trip_low_m3h": {
+            "name": "Lower trip bound (m³/h)"
+          },
+          "trip_high_m3h": {
+            "name": "Upper trip bound (m³/h)"
+          },
+          "release_low_m3h": {
+            "name": "Lower reset bound (m³/h)"
+          },
+          "release_high_m3h": {
+            "name": "Upper reset bound (m³/h)"
+          },
+          "resistance_low_pa": {
+            "name": "Lower resistance bound (Pa)"
+          },
+          "resistance_high_pa": {
+            "name": "Upper resistance bound (Pa)"
+          },
+          "estimated_pressure_pa": {
+            "name": "Estimated reference drop (Pa)"
+          },
+          "switch_trend_pa_day": {
+            "name": "Estimated trend (Pa/day)"
+          },
+          "switch_forecast_days": {
+            "name": "Switch forecast (days)"
+          }
+        }
+      },
+      "intelligence_hepa_filter_volume": {
+        "name": "HAI: HEPA filter {number} air volume",
+        "state_attributes": {
+          "coverage_pct": {
+            "name": "Runtime coverage (%)"
+          },
+          "volume_used_pct": {
+            "name": "Volume budget used (%)"
+          }
+        }
+      },
+      "intelligence_hepa_filter_loading": {
+        "name": "HAI: HEPA filter {number} pressure rise used",
+        "state_attributes": {
+          "loading_low_pct": {
+            "name": "Estimated lower bound (%)"
+          },
+          "loading_high_pct": {
+            "name": "Estimated upper bound (%)"
           }
         }
       },
@@ -3687,6 +3983,9 @@
       },
       "intelligence": {
         "name": "HAI: control"
+      },
+      "intelligence_filter_test_enabled": {
+        "name": "HAI: Periodic filter test"
       },
       "intelligence_use_wet_flow": {
         "name": "HAI: wet exhaust flow sensor"

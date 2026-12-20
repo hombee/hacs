@@ -62,6 +62,9 @@ def _panel(panel: AirPanelCoordinator) -> _Row:
                 ),
                 "missing": len(group.missing),
                 "invalid": len(group.invalid),
+                "invalid_contacts": sorted(
+                    name for name in group.invalid if "Filtr" in name
+                ),
                 "error": group.error,
             }
             for name, group in panel.groups.items()
@@ -158,6 +161,8 @@ class ObservationSensor(SensorEntity):
             name: row[name] for name in self._attributes if row.get(name) is not None
         }
         # Don't republish a shared airflow reading for every unmetered stage.
+        if self._field == "volume_m3" and value is not None:
+            value = round(value)
         if self._field == "pressure_pa" and value is None:
             attrs.clear()
         # Runtime counters are stored with finer resolution than the UI needs.
@@ -199,6 +204,58 @@ def observation_sensors(
                 "runtime_h",
                 "switch_changes",
             ),
+        )
+        yield sensor(
+            f"{stage}_method",
+            read,
+            "method",
+            stage=stage,
+            icon="mdi:air-filter",
+            options=[
+                "inactive",
+                "exposure",
+                "missing_contact",
+                "suspect",
+                "below_threshold",
+                "tripped",
+                "bracket",
+                "differential",
+            ],
+            attributes=(
+                "level",
+                "stream",
+                "flow_source",
+                "clear_flow_m3h",
+                "trip_shift_pct",
+                "trip_low_m3h",
+                "trip_high_m3h",
+                "release_low_m3h",
+                "release_high_m3h",
+                "resistance_low_pa",
+                "resistance_high_pa",
+                "estimated_pressure_pa",
+                "switch_trend_pa_day",
+                "switch_forecast_days",
+            ),
+        )
+        yield sensor(
+            f"{stage}_volume",
+            read,
+            "volume_m3",
+            stage=stage,
+            icon="mdi:fan",
+            unit="m³",
+            precision=0,
+            attributes=("coverage_pct", "volume_used_pct"),
+        )
+        yield sensor(
+            f"{stage}_loading",
+            read,
+            "loading_pct",
+            stage=stage,
+            icon="mdi:air-filter",
+            unit="%",
+            attributes=("loading_low_pct", "loading_high_pct"),
         )
         yield sensor(
             f"{stage}_remaining_days",

@@ -56,6 +56,9 @@ def installation_labels(pl):
     return {
         "fan_topology": "Układ wentylatorów" if pl else "Fan layout",
         "glycol_type": "Czynnik w obiegu wodnym" if pl else "Water circuit fluid",
+        "filter_test_enabled": (
+            "Okresowy test filtrów" if pl else "Periodic filter test"
+        ),
         "filters": (
             "Filtry i terminy wymiany" if pl else "Filters and replacement schedule"
         ),
@@ -85,8 +88,12 @@ supply_filter_1:
   class: H13
   replaced_on: "2026-01-01"
   interval_days: 180
+  stream: supply
   clean_pa: 40
   final_pa: 160
+  switch_pa: 120
+  pressure_exponent: 1.8
+  service_volume_m3: 2500000
   reference_flow_m3h: 1800
   pressure_entity: sensor.filter_pressure
   flow_entity: sensor.filter_flow
@@ -121,14 +128,27 @@ def installation_help(pl):
             else "Once assigned, this sensor must report °C at least once "
             "a minute. Stale data puts BMS pump control on hold."
         ),
+        "filter_test_enabled": (
+            "Zezwól raz w tygodniu na zwiększenie nawiewu do 15 punktów"
+            " procentowych w trybie samej wentylacji z automatycznym"
+            " sterowaniem wentylatorami."
+            if pl
+            else "Permit a weekly supply increase of up to 15 percentage points in"
+            " fan-only mode with automatic fan control."
+        ),
         "supply_fan_curve": curve,
         "exhaust_fan_curve": curve,
         "filters": (
             "Wpisz ustawienia w YAML dla supply_filter_1-2, return_filter_1-2 "
-            "lub hepa_filter_1-6. Przykład dla jednego filtra"
+            "lub hepa_filter_1-6. Wpisz tylko potwierdzony próg presostatu"
+            " (switch_pa), limit objętości (service_volume_m3) i strumień"
+            " (fresh, supply, exhaust, recirculation). Przykład dla jednego"
+            " filtra"
             if pl
             else "Enter YAML settings for supply_filter_1-2, return_filter_1-2 "
-            "or hepa_filter_1-6. Single filter example"
+            "or hepa_filter_1-6. Enter only a verified trip pressure"
+            " (switch_pa), volume budget (service_volume_m3) and path (fresh,"
+            " supply, exhaust, recirculation). Single filter example"
         )
         + _FILTER_EXAMPLE,
         "probe_roles": (

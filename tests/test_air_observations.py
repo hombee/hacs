@@ -77,6 +77,8 @@ async def test_filter_service_pressure_and_alarm_with_hai_off(hass):
     assert float(pressure.state) == 100
     assert pressure.attributes["unit_of_measurement"] == "Pa"
     assert pressure.attributes["loading_pct"] == 50
+    assert _state(hass, prefix + "method").state == "differential"
+    assert float(_state(hass, prefix + "loading").state) == 50
     assert (
         _state(hass, "intelligence_hepa_filter_6_status").state == "insufficient_data"
     )
