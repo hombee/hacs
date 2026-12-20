@@ -156,13 +156,17 @@ def test_minimum_off_start_feedback_and_minimum_run(kind, heat, channel, monkeyp
     assert pump.fan_state(raw, sample, plan) == "idle"
     pump.off_since = -300
     assert pump.fan_state(raw, sample, plan) == "starting"
-    assert command(control, raw, sample, plan)[SUPPLY] == 45
+    first = command(control, raw, sample, plan)[SUPPLY]
+    assert 30 < first <= 45
     start(control, raw, sample)
     pump.run_since = 5
     assert pump.fan_state(raw, sample, plan) == "running"
     plan.update(pump_on=False, supply_speed=30)
-    assert command(control, raw, sample, plan)[SUPPLY] == 45
-    sample.update(supply_speed=45)
+    sample.update(supply_speed=first)
+    sample["now"] += 10
+    second = command(control, raw, sample, plan)[SUPPLY]
+    assert 30 < second <= 50
+    sample.update(supply_speed=second)
     for _ in range(9):
         sample["now"] += 10
         result = command(control, raw, sample, plan)
@@ -285,7 +289,7 @@ def test_start_inhibited_by_changeover_or_reversed_feedback(kind):
     assert pump.fan_state({**raw, pump.relays[2]: 1}, sample, plan) == "guard"
 
 
-def test_other_compressor_or_lag_never_qualifies_for_reduced_airflow():
+def test_other_compressor_or_untracked_start_requires_rated_airflow():
     control, raw, sample, plan = setup_run()
     pump = control.bms
     assert pump.fan_state({**raw, pump.commands[0]: 100}, sample, plan) == "guard"
@@ -309,3 +313,91 @@ def test_measured_flow_and_inlet_reduce_uncertainty_and_rebinding_resets():
     assert read(**measured) < projected
     assert read(**measured, supply_meter_source="replacement") == 1
     assert read() == 1
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("heat", [True, False])
+@pytest.mark.parametrize("channel", ("coil", "pc1", "pc2", "pc3"))
+@pytest.mark.parametrize("output_first", [True, False])
+def test_flat_outlet_during_startup_does_not_ratchet_to_rated_speed(
+    kind, heat, channel, output_first, monkeypatch
+):
+    control, raw, sample, plan = setup_run(kind, heat=heat, channel=channel)
+    pump = control.bms
+    clock = [0]
+    monkeypatch.setattr(bms, "monotonic", lambda: clock[0])
+    speeds = []
+    for seconds in (0, 5, 10, 15, 19, 20, 25, 30, 40, 50, 60):
+        clock[0] = seconds
+        sample["now"] = 10000 + seconds
+        if seconds == 5:
+            pump.direction = heat
+            pump.start_since = 0
+            raw[pump.command()] = 100
+            if output_first:
+                output = bms.OUTPUT if channel == "coil" else pump.levels[int(not heat)]
+                raw[output] = 1000
+        if seconds == 20:
+            start(control, raw, sample)
+            pump.start_since = None
+        assert pump.fan_state(raw, sample, plan) == (
+            "starting" if seconds < 20 else "running"
+        )
+        sample["supply_speed"] = command(control, raw, sample, plan)[SUPPLY]
+        speeds.append(sample["supply_speed"])
+    assert 30 < speeds[0] <= 45
+    assert max(speeds) <= 50
+    assert max(speeds[1:]) - min(speeds[1:]) <= 1
+
+
+@pytest.mark.parametrize("heat", [True, False])
+def test_pending_start_yields_to_duct_protection_and_expires(heat, monkeypatch):
+    control, raw, sample, plan = setup_run(heat=heat)
+    pump = control.bms
+    clock = [0]
+    monkeypatch.setattr(bms, "monotonic", lambda: clock[0])
+    sample["supply_speed"] = command(control, raw, sample, plan)[SUPPLY]
+    pump.direction = heat
+    pump.start_since = 0
+    raw[pump.command()] = 100
+    sample["now"] += 5
+    clock[0] = 5
+    sample["supply_temperature"] = 33 if heat else 13
+    assert command(control, raw, sample, plan)[SUPPLY] == sample["supply_speed"] + 15
+    raw[pump.relays[2 if heat else 1]] = 1
+    assert pump.fan_state(raw, sample, plan) == "guard"
+    raw[pump.relays[2 if heat else 1]] = 0
+    clock[0] = bms.START_GRACE_S
+    assert pump.fan_state(raw, sample, plan) == "guard"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("heat", [True, False])
+@pytest.mark.parametrize("period", [5, 10, 20])
+def test_full_power_start_preserves_duct_interlock(kind, heat, period):
+    """Run the writer and binary sequencer together, including delayed scans."""
+    control, raw, sample, plan = setup_run(kind, heat=heat)
+    seq = control.bms
+    seq.request = "heat" if heat else "cool"
+    inlet = Air.from_rh(sample["temperature"], sample["humidity"])
+    level = 0
+    for seconds in range(0, 120, period):
+        sample["now"] += period
+        speed = command(control, raw, sample, plan)[SUPPLY]
+        pump = configured_pump(sample, 36 * speed)
+        output = seq.operating_point(seq.view(raw), sample, plan, seconds)
+        supply = sample["supply_temperature"]
+        assert pump.low < supply < pump.high
+        margin = pump.high - supply if heat else supply - pump.low
+        if margin <= pump.duct_margin:
+            # At full DX output a late scan can consume the safety margin.
+            # The minimum run timer must not keep the compressor on.
+            assert period == 20 and kind == "air_to_air"
+            assert output == 0 and seq.phase == "inhibited"
+            return
+        assert output == 100
+        if seconds == 0:
+            start(control, raw, sample)
+        sample["supply_speed"] = speed
+        _, level, *_ = pump.advance(level, 1, period)
+        sample["supply_temperature"] = pump.leaving(inlet, level).t

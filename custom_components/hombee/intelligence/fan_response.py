@@ -8,12 +8,12 @@ from .pump import AIR_KW, configured_pump
 
 # Allow for delayed probes and the time needed to accelerate through several
 # bounded fan steps. Water circuits have a much longer transport lag.
-_LOOKAHEAD = {"air_to_air": 25, "air_to_water": 90}
+_LOOKAHEAD = {"air_to_air": 20, "air_to_water": 60}
 
 
 @dataclass(slots=True)
 class FanResponse:
-    """Track only one uninterrupted, confirmed compressor run."""
+    """Track one uninterrupted startup and its subsequent confirmed run."""
 
     basis: tuple | None = None
     stamp: float = 0
@@ -27,7 +27,7 @@ class FanResponse:
 
     def load(self, sample, channel, state):
         """Return a conservative fraction for fan sizing, never a pump command."""
-        if state != "running":
+        if state not in ("starting", "running"):
             self.reset()
             return 0.0 if state == "idle" else 1.0
 
@@ -82,7 +82,10 @@ class FanResponse:
         margin = pump.high - supply if pump.heating else supply - pump.low
         if not continuous:
             self.guard_until = 0
-            return 1.0
+            # A fresh start has a known initial condition. An unknown
+            # running coil after a telemetry gap may already be at full load.
+            if state != "starting":
+                return 1.0
         # A higher fan speed can immediately reverse the outlet trend.
         # Avoid alternating full and reduced flow while the coil catches up.
         if margin <= pump.duct_margin + 1 + max(0, rise) * 25 / max(dt, 5):
@@ -90,10 +93,9 @@ class FanResponse:
         if self.stamp < self.guard_until:
             return 1.0
 
-        reserve = 0.05 if measured and bank.source == "measured" else 0.15
-        # Size for a return to full output over the response horizon, even
-        # when startup or modulation currently produces almost no lift.
-        _, upper, *_ = pump.advance(
-            min(1, observed + reserve), 1, _LOOKAHEAD[pump.kind]
-        )
+        # Project from the observed lift every scan. Do not feed the
+        # projected load back into the next scan during relay lag.
+        uncertainty = 0.05 if measured and bank.source == "measured" else 0.15
+        initial = min(1, observed + uncertainty * max(0.25, observed))
+        _, upper, *_ = pump.advance(initial, 1, _LOOKAHEAD[pump.kind])
         return upper

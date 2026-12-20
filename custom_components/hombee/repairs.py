@@ -82,7 +82,22 @@ def _async_reconcile_alarm_issues(
             },
         )
 
-    for issue_id in runtime.active_alarm_issue_ids - active_issues.keys():
+    current = set(active_issues)
+    control = runtime.intelligence
+    if control and any(bank.service for bank in control.fan_minimum.banks.values()):
+        issue_id = f"fan_pressure_{runtime.slug}"
+        current.add(issue_id)
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="fan_pressure_service",
+            translation_placeholders={"unit": title},
+        )
+    for issue_id in runtime.active_alarm_issue_ids - current:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
-    runtime.active_alarm_issue_ids = set(active_issues)
+    runtime.active_alarm_issue_ids = current

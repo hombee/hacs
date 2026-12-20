@@ -34,12 +34,15 @@ from ..probes import panel_values, probe_value
 from ..registers import REGISTERS_BY_KEY
 from . import bms, components, defrost
 from .airflow import calibration_inputs
+from .alarm_reset import RESET, refused, reset_alarms
+from .fan_pressure import FanMinimum, filter_warning
 from .fan_response import FanResponse
 from .filter_scan import FilterScan
 from .inputs import (
     ALARMS,
     DEFAULT_TARGETS,
     OVERRIDES,
+    blocking_alarm,
     coil_inlet_temperature,
     guard,
     make_sample,
@@ -79,6 +82,7 @@ _ERRORS = (
 _STORE = "hombee.air.intelligence."
 RETRY_SECONDS = 10
 _SAFETY_READS = (
+    RESET,
     *components.PERMITS,
     *ALARMS,
     "unit_status",
@@ -178,6 +182,7 @@ class AirIntelligence:
         self.heater_types = {}
         self.filter_scan = FilterScan()
         self.fan_response = FanResponse()
+        self.fan_minimum = FanMinimum()
         self.trim = defrost.Trim()
         self._meter_saved = False
         self.owned = {}
@@ -240,6 +245,7 @@ class AirIntelligence:
                 k: v[1] for k, v in self.owned.items() if k in components.DIRECT
             },
             "analytics": self.telemetry.status(),
+            "fan_minimum": self.fan_minimum.status(),
             "bms": self.bms.snapshot(),
             "pump_channel": self.bms.channel,
             "restore_pending": self.has_control_journal and self.status == "error",
@@ -256,6 +262,7 @@ class AirIntelligence:
             "heaters": sorted(self.heaters),
             "heater_types": self.heater_types,
             "supply_meter_seen": self.trim.flow_seen,
+            "fan_minimum": self.fan_minimum.saved(),
             "targets": self.targets,
             "profile": self.profile,
             "pre_off_program": self.pre_off_program,
@@ -323,6 +330,7 @@ class AirIntelligence:
     async def async_start(self):
         state = await self.store.async_load() or {}
         self.enabled = state.get("enabled") is True
+        self.fan_minimum.restore(state.get("fan_minimum"))
         if self.enabled and isinstance(state.get("pairing_user"), str):
             self.telemetry.pairing_user = state["pairing_user"]
         types = state.get("heater_types")
@@ -441,35 +449,73 @@ class AirIntelligence:
 
     async def async_set_enabled(self, enabled, *, user_id=None, check=None):
         async with self.edit(check):
-            if self.closed or self.enabled == enabled:
-                return
-            if enabled and self.blocked():
-                raise HomeAssistantError("Release existing Autopilot control first")
-            previous_user = self.telemetry.pairing_user
-            self.telemetry.pairing_user = user_id if enabled else None
-            self.enabled = enabled
-            try:
-                await self.save()
-            except _ERRORS:
-                self.enabled = not enabled
-                self.telemetry.pairing_user = previous_user
-                raise
-            self._set_scan_intervals()
-            self.last_decision = {}
-            if enabled:
-                await self.telemetry.async_enable()
-                await self._process(True)
+            await self._set_enabled(enabled, user_id)
+
+    async def async_test_minimum(self):
+        """One press requests a sweep, another cancels the running sweep."""
+        async with self.lock:
+            test = self.fan_minimum
+            if self.closed or not self.enabled or self.status != "active":
+                test.finish("inactive")
+            elif self.filter_scan.target is not None:
+                test.finish("inhibited")
             else:
-                self.clear_hint()
-                await self.handback("native")
-                await self.telemetry.async_disable()
-                self.previous = {}
-                try:
-                    await self._restore_pre_off_program()
-                except HomeAssistantError:
-                    self.notify()
-                    raise
+                if test.testing:
+                    test.finish("cancelled")
+                else:
+                    test.start()
+                await self._process(True)
             self.notify()
+
+    async def async_reset_alarms(self, *, user_id=None):
+        async with self.lock:
+            if (
+                self.closed
+                or self.blocked()
+                or self.targets.get("hvac_mode") == HVACMode.OFF
+            ):
+                raise refused("reset_unsafe")
+            if self.fan_minimum.testing:
+                self.fan_minimum.finish("cancelled")
+            try:
+                await reset_alarms(self)
+                if self.enabled:
+                    await self._process(True)
+                else:
+                    await self._set_enabled(True, user_id)
+            finally:
+                self.notify()
+
+    async def _set_enabled(self, enabled, user_id):
+        if self.closed or self.enabled == enabled:
+            return
+        if enabled and self.blocked():
+            raise HomeAssistantError("Release existing Autopilot control first")
+        previous_user = self.telemetry.pairing_user
+        self.telemetry.pairing_user = user_id if enabled else None
+        self.enabled = enabled
+        try:
+            await self.save()
+        except _ERRORS:
+            self.enabled = not enabled
+            self.telemetry.pairing_user = previous_user
+            raise
+        self._set_scan_intervals()
+        self.last_decision = {}
+        if enabled:
+            await self.telemetry.async_enable()
+            await self._process(True)
+        else:
+            self.clear_hint()
+            await self.handback("native")
+            await self.telemetry.async_disable()
+            self.previous = {}
+            try:
+                await self._restore_pre_off_program()
+            except HomeAssistantError:
+                self.notify()
+                raise
+        self.notify()
 
     @property
     def has_control_journal(self):
@@ -934,7 +980,7 @@ class AirIntelligence:
             await panel.async_refresh_critical(force=force)
 
     async def verify_selection(self, points=()):
-        """No season change or restart under an alarm or lost panel permit."""
+        """Block unsafe season changes and require clear alarms for a restart."""
         # BMS selections supply their own neutral checks. A program restart
         # requires the entire previous set of overrides to be released.
         if not points:
@@ -948,7 +994,8 @@ class AirIntelligence:
             or (self.runtime.panel and not self.runtime.panel.last_update_success)
             or self._meter_pending
             or panel_interlock(live)
-            or any(live.get(k) != 0 for k in ALARMS)
+            or blocking_alarm(live)
+            or (not points and filter_warning(live))
         ):
             raise ValueError("selection_inhibited")
         if points:
@@ -1004,6 +1051,7 @@ class AirIntelligence:
 
     async def handback(self, reason):
         self.filter_scan.stop()
+        self.fan_minimum.stop()
         self.fan_response.reset()
         linked.publish(self.hass, self.entry.entry_id, None, [])
         self.status = "hold" if self.enabled else "off"
@@ -1118,12 +1166,14 @@ class AirIntelligence:
             or not self.runtime.slow.last_update_success
         ):
             return "communication"
-        if self.blocked():
+        if self.blocked() or raw.get(RESET, 0) != 0:
             return "manual"
         if self.runtime.panel and not self.runtime.panel.last_update_success:
             return "panel_unavailable"
         active = self.defrost_active(raw, now)
         if reason := guard(self.native_view(raw, defrost_only=active)):
+            if reason in ("native_alarm", "panel_inhibit"):
+                self.fan_minimum.fault(raw, self.owned, monotonic())
             return reason
         return self._physical_interlock(raw, now, active)
 
@@ -1230,6 +1280,7 @@ class AirIntelligence:
             flow_seen=self.trim.flow_seen,
         )
         self._calibrate_flows(sample)
+        self.fan_minimum.apply(sample, live)
         if key in FAN_KEYS:
             # Include unchanged targets in this batch. If a partner command was
             # omitted, use the active override or the freshly read native speed.
@@ -1464,6 +1515,37 @@ class AirIntelligence:
             return self.last_decision, []
         return await self.solve(sample, linked_plan)
 
+    def _fan_limits(self, raw, sample, reason, active, linked_plan):
+        if "window_entity" in self.entry.options and sample["window_open"] is None:
+            reason = reason or "window_unavailable"
+        reason = reason or sample_fault(sample)
+        permitted = (
+            not reason
+            and active is False
+            and self.status == "active"
+            and not self.hint
+            and not linked_plan
+            and not filter_warning(raw)
+        )
+        changed = self.filter_scan.plan(
+            self.runtime,
+            self.entry.options,
+            raw,
+            sample,
+            permitted=permitted and not self.fan_minimum.testing,
+        )
+        if reason or active:
+            self.fan_minimum.stop()
+            return reason, changed
+        floors_changed = self.fan_minimum.plan(
+            raw,
+            sample,
+            self.owned,
+            monotonic(),
+            permitted=permitted and not self.last_decision.get("pump_on"),
+        )
+        return sample_fault(sample), changed or floors_changed
+
     async def cycle(self, force):
         if self.targets.get("hvac_mode") == HVACMode.OFF:
             await self._apply_hvac_off()
@@ -1502,20 +1584,7 @@ class AirIntelligence:
             sample["pump_min_run_remaining_s"] = self.bms.remaining_min_run(mono)
             sample["pump_min_off_remaining_s"] = self.bms.remaining_min_off(mono)
         planning = planning or ventilation_changed(sample, self.last_decision)
-        if "window_entity" in self.entry.options and sample["window_open"] is None:
-            reason = reason or "window_unavailable"
-        reason = reason or sample_fault(sample)
-        changed = self.filter_scan.plan(
-            self.runtime,
-            self.entry.options,
-            raw,
-            sample,
-            permitted=not reason
-            and active is False
-            and self.status == "active"
-            and not self.hint
-            and not linked_plan,
-        )
+        reason, changed = self._fan_limits(raw, sample, reason, active, linked_plan)
         planning = planning or changed
         decision, flexibility = await self.plan_cycle(
             sample, linked_plan, reason, active, planning

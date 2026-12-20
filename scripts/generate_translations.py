@@ -154,6 +154,70 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
         "cool_only": "Tylko chłodzenie" if pl else "Cooling only",
         "off": "Postój pompy" if pl else "Hold pump off",
     }
+    entities["button"] = {
+        "intelligence_test_minimum": {
+            "name": "HAI: Test minimum" if pl else "HAI: Test minimum speed"
+        },
+        "intelligence_reset_alarms": {
+            "name": (
+                "HAI: Skasuj alarmy sprężu i uruchom HAI"
+                if pl
+                else "HAI: Reset fan pressure alarms and start HAI"
+            )
+        },
+    }
+    entities["sensor"]["intelligence_minimum_result"] = {
+        "name": "HAI: Wynik testu minimum" if pl else "HAI: Minimum speed test result",
+        "state": {
+            "idle": "Brak testu" if pl else "No test",
+            "starting": "Przygotowanie" if pl else "Preparing",
+            "supply": "Test nawiewu" if pl else "Testing supply",
+            "return": "Test wywiewu" if pl else "Testing exhaust",
+            "complete": "Potwierdzono minimum" if pl else "Minimum confirmed",
+            "cancelled": "Anulowano" if pl else "Cancelled",
+            "pressure_loss": "Utrata sprężu" if pl else "Fan pressure lost",
+            "inactive": (
+                "Wymagane aktywne sterowanie HAI"
+                if pl
+                else "Active HAI control required"
+            ),
+            "automatic_required": (
+                "Ustaw wentylatory na Auto" if pl else "Set fan mode to Auto"
+            ),
+            "plant_busy": (
+                "Zapotrzebowanie cieplne lub aktywna obróbka powietrza"
+                if pl
+                else "Thermal demand or active air treatment"
+            ),
+            "inhibited": (
+                "Blokada pracy lub brak danych"
+                if pl
+                else "Operation inhibited or data missing"
+            ),
+            "no_switch": (
+                "Brak czynnego presostatu wentylatora"
+                if pl
+                else "No active fan pressure switch"
+            ),
+            "limited": (
+                "Nie osiągnięto prędkości testowej" if pl else "Test speed not reached"
+            ),
+            "weather": (
+                "Temperatura lub wilgotność poza zakresem testu"
+                if pl
+                else "Temperature or humidity outside test range"
+            ),
+        },
+        "state_attributes": {
+            "target_pct": {"name": "Badana nastawa (%)" if pl else "Test command (%)"},
+            "supply_pct": {
+                "name": "Potwierdzony nawiew (%)" if pl else "Verified supply (%)"
+            },
+            "return_pct": {
+                "name": "Potwierdzony wywiew (%)" if pl else "Verified exhaust (%)"
+            },
+        },
+    }
     entities["switch"]["intelligence"] = {
         "name": "HAI: sterowanie" if pl else "HAI: control"
     }
@@ -302,10 +366,45 @@ def _with_generated_sections(
     language: str,
 ) -> dict[str, Any]:
     updated = dict(content)
+    updated["exceptions"] = {
+        "reset_unsafe": {
+            "message": (
+                "Reset zablokowany. Sprawdź zabezpieczenia i aktywne alarmy na panelu."
+                if language == "pl"
+                else "Reset blocked. Check safety inputs and panel alarms."
+            )
+        },
+        "reset_failed": {
+            "message": (
+                "Alarm nadal aktywny. Sprawdź centralę przed kolejną próbą."
+                if language == "pl"
+                else "Alarm still active. Inspect the unit before trying again."
+            )
+        },
+    }
     updated["issues"] = {
         "active_alarm": (
             PL_ACTIVE_ALARM_ISSUE if language == "pl" else EN_ACTIVE_ALARM_ISSUE
-        )
+        ),
+        "fan_pressure_service": (
+            {
+                "title": "HAI: sprawdź filtry i wentylatory",
+                "description": (
+                    "{unit} zgłasza utratę sprężu przy wysterowaniu co najmniej 30%. "
+                    "Sprawdź drożność kanałów. Wymień zabrudzone filtry. "
+                    "Jeśli to nie pomoże, zleć kontrolę wentylatora i presostatu."
+                ),
+            }
+            if language == "pl"
+            else {
+                "title": "HAI: check filters and fans",
+                "description": (
+                    "{unit} reported pressure loss at a fan command of 30% or higher. "
+                    "Check the ducts and replace dirty filters. If needed, "
+                    "have the fan and pressure switch inspected."
+                ),
+            }
+        ),
     }
     updated["entity"] = _entity_translations(language)
     program_states = updated["entity"]["select"]["program_mode"]["state"]
@@ -516,7 +615,15 @@ def _with_generated_sections(
     updated.setdefault("services", {}).update(lighting["services"])
     return {
         key: updated[key]
-        for key in ("config", "options", "selector", "entity", "issues", "services")
+        for key in (
+            "config",
+            "options",
+            "selector",
+            "entity",
+            "issues",
+            "exceptions",
+            "services",
+        )
         if key in updated
     }
 

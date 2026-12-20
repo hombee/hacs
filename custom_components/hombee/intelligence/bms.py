@@ -403,14 +403,21 @@ class Changeover:
         now = monotonic()
         if running(view, heat) and self.can_run(view, heat, now):
             return "running"
-        # Preserve rated sizing during relay lag or uncertain
-        # feedback. AUTO with all relays and final output off is a stopped unit.
-        if view[COIL] == components.AUTO and not any(
-            view[k] for k in (START, HEAT, COOL, OUTPUT)
+        # The PLC may take several scans to acknowledge a commanded start.
+        # Only the selected, correctly aligned channel gets the startup ramp.
+        if (
+            self.direction == heat
+            and self._starting_within_grace(view, heat, now)
+            and self.can_run(view, heat, now)
+            and 0 <= view.get(OUTPUT, -1) <= 1000
         ):
-            return "idle"
+            return "starting"
+        # AUTO with all relays and final output off is a stopped unit.
         if not neutral(view):
-            return "guard"
+            auto_idle = view[COIL] == components.AUTO and all(
+                view.get(key) == 0 for key in (START, HEAT, COOL, OUTPUT)
+            )
+            return "idle" if auto_idle else "guard"
         if (
             not self.journal
             or self.off_since is None

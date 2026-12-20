@@ -7,6 +7,7 @@ from math import ceil, floor
 
 from ..const import FAN_AUTO, PRESET_COMFORT, PRESET_COMFORT_PLUS, PRESET_ECONOMY
 from .airflow import EXHAUST, SUPPLY, fan, flow_evidence
+from .fan_pressure import thermal_floor
 from .model import clamp, valid
 from .plant import (
     CP,
@@ -287,7 +288,9 @@ def _pump_on_supply_speed(
             if p_s.heating
             else leaving.t - (p_s.low + safe_margin)
         )
-        total_kw = fan_power_kw(sample, s, return_speed(s)) + p_s.electric_kw(
+        # Weight the potential COP gain by forecast delivery. A binary
+        # start alone cannot justify paying for full-speed ventilation.
+        total_kw = fan_power_kw(sample, s, return_speed(s)) + load * p_s.electric_kw(
             outside, 1.0, outdoor_rh=outdoor_rh
         )
         # Soft acoustic preference among thermally safe choices. Avoid
@@ -632,6 +635,9 @@ def fan_commands(raw, gear, options, *, sample=None, plan=None, pump_on=False):
     if s_bounds is None or r_bounds is None:
         return {}
     data = sample if sample is not None else options or {}
+    if sample is not None and sample.get("fan_mode") == FAN_AUTO:
+        s_bounds = thermal_floor(raw, sample, "supply", s_bounds, pump_on)
+        r_bounds = thermal_floor(raw, sample, "return", r_bounds, pump_on)
     limits = _operating_bounds(data, s_bounds, r_bounds)
     if not limits:
         return {}

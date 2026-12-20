@@ -55,6 +55,7 @@ from .shelly_api import async_setup_shelly_api
 from .voice_exposure import async_setup_voice_exposure
 
 AIR_PLATFORMS = [
+    Platform.BUTTON,
     Platform.BINARY_SENSOR,
     Platform.CLIMATE,
     Platform.NUMBER,

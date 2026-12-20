@@ -13,6 +13,7 @@ from ..const import FAN_AUTO, FAN_MODE_TO_GEAR, HAI_FAN_MODES, HAI_HVAC_MODES
 from ..probes import lead_value, panel_values, probe_value
 from ..registers import REGISTERS
 from .auxiliary import read_roles
+from .fan_pressure import FILTER_NOTICES, filter_operation_permitted
 from .model import valid
 from .ventilation import PLAN_SECONDS, fan_bounds, profile_inputs
 
@@ -52,10 +53,23 @@ def valid_target(key, value):
     return low <= value <= high and (key in _TEMP_TARGETS or value == int(value))
 
 
+def blocking_alarm(raw):
+    """Unknown bits and all shutdown alarms retain priority over service advice."""
+    return any(
+        raw.get(key) != 0
+        and not (
+            key in FILTER_NOTICES
+            and raw.get(key) == 1
+            and filter_operation_permitted(raw)
+        )
+        for key in ALARMS
+    )
+
+
 def interlock(raw):
     if any(raw.get(key) != 101 for key in OVERRIDES):
         return "service_override"
-    if any(raw.get(key) != 0 for key in ALARMS):
+    if blocking_alarm(raw):
         return "native_alarm"
     return panel_interlock(raw)
 
