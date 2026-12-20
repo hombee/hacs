@@ -1,3 +1,9 @@
+## [3.3.1](https://github.com/hombee/hacs/compare/v3.3.0...v3.3.1) (2026-12-20)
+
+### Bug Fixes
+
+* use native DeviceInfo registration and prevent managed lights from blocking HA restarts ([8c41ede](https://github.com/hombee/hacs/commit/8c41ede8f39f0de552edd334b6ad7e75b08086bc))
+
 ## [3.3.0](https://github.com/hombee/hacs/compare/v3.2.0...v3.3.0) (2026-12-20)
 
 ### Features
