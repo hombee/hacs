@@ -7,14 +7,16 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError
 
-from ..const import CONF_PANEL_DIAGNOSTICS, HAI_FAN_MODES, HAI_HVAC_MODES
+from ..const import HAI_FAN_MODES, HAI_HVAC_MODES
 from . import defrost
 from .inputs import TARGET_LIMITS
+from .installation import CHOICES, STRUCTURED
 from .options import (
     BMS_TIMERS,
     OPTION_KEYS,
     SENSORS,
     airflow_errors,
+    option_error_message,
     option_schema,
     sensor_domain,
 )
@@ -85,12 +87,16 @@ def _validate_patch(options):
             not isinstance(value, str) or not value.startswith(sensor_domain(key) + ".")
         ):
             raise vol.Invalid(f"Invalid entity domain for {key}")
-        if key in ("min_gear", "co2_target", *BMS_TIMERS) and type(value) is not int:
+        if (
+            key in ("min_gear", "co2_target", "occupants", *BMS_TIMERS)
+            and type(value) is not int
+        ):
             raise vol.Invalid(f"Expected an integer for {key}")
         if key not in (
             *SENSORS,
             "bms_coil_mode",
-            "panel_diagnostics",
+            *STRUCTURED,
+            *CHOICES,
             "use_wet_flow",
         ) and type(value) not in (int, float):
             raise vol.Invalid(f"Expected a number for {key}")
@@ -106,8 +112,8 @@ def _patch(current, patch, reset):
     merged = {k: v for k, v in current.items() if k in OPTION_KEYS and k not in keys}
     merged.update(patch)
     parsed = option_schema({})(merged)
-    if airflow_errors(parsed):
-        raise vol.Invalid("Maximum airflow cannot exceed nominal airflow")
+    if errors := airflow_errors(parsed):
+        raise vol.Invalid(option_error_message(errors))
     # Keep explicit options distinct from defaults, and preserve unrelated entry data.
     return {
         **{k: v for k, v in current.items() if k not in keys},
@@ -158,23 +164,12 @@ async def _apply(hass, unit, msg, user_id):
         options = _patch(
             entry.options, msg.get("options", {}), msg.get("resetOptions", [])
         )
-        keys = set(msg.get("options", {})) | set(msg.get("resetOptions", []))
-        if not hass.config_entries.async_update_entry(entry, options=options):
-            return unit
-        if CONF_PANEL_DIAGNOSTICS not in keys:
-            # Update live without handing HR425 back to the PLC.
+        if hass.config_entries.async_update_entry(entry, options=options):
             if unit.enabled:
                 unit.next_cycle = 0
                 await unit._process(True)
-                unit.notify()
-            else:
-                unit.notify()
-            return unit
-    if await hass.config_entries.async_reload(entry.entry_id):
-        return hass.data["hombee_air_intelligence"][entry.entry_id]
-    raise HomeAssistantError(
-        "Options saved but Air reload failed. Check HA before retrying."
-    )
+            unit.notify()
+        return unit
 
 
 @websocket_api.websocket_command(

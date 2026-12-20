@@ -271,8 +271,26 @@
       },
       "air": {
         "title": "Hombee Air",
-        "description": "The HAI: control switch enables local control and sends measurement, energy and decision history to Hombee. Sensors are optional. Leave meters blank to detect them on the Air device.",
+        "description": "Smart Controls is read automatically over local HTTP on port 80. The HAI: control switch enables local control and sends measurement, energy and decision history to Hombee. Sensors are optional. Leave meters blank to detect them on the Air device.",
         "data": {
+          "ventilated_volume_m3": "HAI: Ventilated volume (m³)",
+          "occupants": "HAI: Occupants",
+          "rated_cop": "HAI: Rated COP at 7°C",
+          "rated_eer": "HAI: Rated EER at 35°C",
+          "glycol_pct": "HAI: Glycol concentration (%)",
+          "fluid_freezing_point_c": "HAI: Manufacturer fluid freezing point (°C)",
+          "minimum_supply_flow_m3h": "HAI: Minimum safe supply airflow (m³/h)",
+          "minimum_exhaust_flow_m3h": "HAI: Minimum safe exhaust airflow (m³/h)",
+          "supply_filter_loss_pct": "HAI: Flow loss at final supply filter pressure drop (%)",
+          "exhaust_filter_loss_pct": "HAI: Flow loss at final exhaust filter pressure drop (%)",
+          "rated_wet_flow_m3h": "HAI: Rated wet exhaust airflow (m³/h)",
+          "recovery_efficiency_pct": "HAI: Heat recovery efficiency (%)",
+          "supply_fan_w": "HAI: Supply fan design power (W)",
+          "exhaust_fan_w": "HAI: Exhaust fan design power (W)",
+          "coil_heat_kw": "HAI: Coil heating capacity (kW)",
+          "coil_cool_kw": "HAI: Coil cooling capacity (kW)",
+          "steam_kg_h": "HAI: Maximum steam output (kg/h)",
+          "steam_kw": "HAI: Humidifier electrical power (kW)",
           "use_wet_flow": "HAI: Use verified wet exhaust airflow sensor on the unit",
           "nominal_air_flow_m3h": "HAI: Nominal total airflow at 100% fan speed (m³/h)",
           "maximum_air_flow_m3h": "HAI: Maximum building airflow (m³/h)",
@@ -308,15 +326,24 @@
           "occupied_entity": "HAI: Occupancy",
           "window_entity": "HAI: Open window",
           "price_entity": "HAI: Purchase price per kWh",
-          "panel_diagnostics": "HAI: Read local Smart Controls diagnostics (HTTP, port 80)",
-          "rated_wet_flow_m3h": "HAI: Rated wet exhaust airflow (m³/h)",
-          "recovery_efficiency_pct": "HAI: Heat recovery efficiency (%)",
-          "supply_fan_w": "HAI: Supply fan design power (W)",
-          "exhaust_fan_w": "HAI: Exhaust fan design power (W)",
-          "coil_heat_kw": "HAI: Coil heating capacity (kW)",
-          "coil_cool_kw": "HAI: Coil cooling capacity (kW)",
-          "steam_kg_h": "HAI: Maximum steam output (kg/h)",
-          "steam_kw": "HAI: Humidifier electrical power (kW)"
+          "fan_topology": "HAI: Fan layout",
+          "glycol_type": "HAI: Water circuit fluid",
+          "filters": "HAI: Filters and replacement schedule",
+          "probe_roles": "HAI: Additional probe assignments",
+          "supply_fan_curve": "HAI: Supply fan curve",
+          "exhaust_fan_curve": "HAI: Exhaust fan curve",
+          "coil_inlet_temperature_entity": "HAI: Air temperature entering the pump coil",
+          "wet_inlet_temperature_entity": "HAI: Wet exhaust temperature before recovery"
+        },
+        "data_description": {
+          "minimum_supply_flow_m3h": "Requires a working supply flow meter. A missing reading inhibits dependent control.",
+          "minimum_exhaust_flow_m3h": "Requires the verified IR18 exhaust measurement to be enabled.",
+          "coil_inlet_temperature_entity": "Once assigned, this sensor must report °C at least once a minute. Stale data puts BMS pump control on hold.",
+          "supply_fan_curve": "Enter 2 to 21 increasing [speed %, airflow m³/h] pairs, e.g. [[0, 0], [50, 1650], [100, 3600]].",
+          "exhaust_fan_curve": "Enter 2 to 21 increasing [speed %, airflow m³/h] pairs, e.g. [[0, 0], [50, 1650], [100, 3600]].",
+          "filters": "Enter YAML settings for supply_filter_1-2, return_filter_1-2 or hepa_filter_1-6. Single filter example\n\n```yaml\nsupply_filter_1:\n  type: HEPA\n  class: H13\n  replaced_on: \"2026-01-01\"\n  interval_days: 180\n  clean_pa: 40\n  final_pa: 160\n  reference_flow_m3h: 1800\n  pressure_entity: sensor.filter_pressure\n  flow_entity: sensor.filter_flow\n```",
+          "probe_roles": "Assign a distinct role to each aux1-4 or free1-3, e.g. `free1: room_temperature`. Verify AUX units on the controller. Available roles (room_temperature, room_humidity, outdoor_temperature, outdoor_humidity, co2, supply_flow, fresh_air, water_return_temperature).",
+          "fluid_freezing_point_c": "Use the product data sheet for the actual concentration. Controller protections remain unchanged."
         }
       }
     },
@@ -325,7 +352,9 @@
       "invalid_profile": "Check the values and HH:MM times. Morning and evening transitions must fit between wake and sleep.",
       "invalid_limits": "Use brightness limits from 1 to 100 with minimum no greater than maximum.",
       "invalid_area": "This room no longer exists.",
-      "invalid_mapping": "Check capabilities and electrical bounds. Keep the household and executor IDs unchanged."
+      "invalid_mapping": "Check capabilities and electrical bounds. Keep the household and executor IDs unchanged.",
+      "minimum_above_capacity": "Minimum airflow exceeds the configured capacity.",
+      "exhaust_meter_required": "Enable the verified return airflow meter first."
     },
     "abort": {
       "manage_in_hombee": "Manage this instance, subscription and cloud allowance in Hombee > Pro configuration. Select exposed devices in Home Assistant > Settings > Voice assistants.",
@@ -340,6 +369,19 @@
         "heat_only": "Heating only",
         "cool_only": "Cooling only",
         "off": "Hold pump off"
+      }
+    },
+    "fan_topology": {
+      "options": {
+        "wet_exhaust": "Separate wet exhaust",
+        "balanced": "Supply and total extract"
+      }
+    },
+    "glycol_type": {
+      "options": {
+        "water": "Water",
+        "propylene": "Propylene glycol",
+        "ethylene": "Ethylene glycol"
       }
     }
   },
@@ -681,6 +723,514 @@
           "feedback_mismatch": "Feedback mismatch",
           "restoring": "Restoring",
           "external": "External"
+        }
+      },
+      "intelligence_supply_filter_status": {
+        "name": "HAI: supply filter {number} status",
+        "state": {
+          "insufficient_data": "Insufficient data",
+          "disabled": "Input disabled",
+          "monitoring": "Monitoring",
+          "service_due": "Service due",
+          "alarm": "Alarm"
+        },
+        "state_attributes": {
+          "enabled": {
+            "name": "Pressure switch enabled"
+          },
+          "switch": {
+            "name": "Pressure switch input"
+          },
+          "alarm": {
+            "name": "Controller alarm"
+          },
+          "last_alarm": {
+            "name": "Last alarm"
+          },
+          "running": {
+            "name": "Fan operation"
+          },
+          "runtime_h": {
+            "name": "Operating time (h)"
+          },
+          "switch_changes": {
+            "name": "Pressure switch transitions"
+          }
+        }
+      },
+      "intelligence_supply_filter_remaining_days": {
+        "name": "HAI: supply filter {number} time to service",
+        "state_attributes": {
+          "service_on": {
+            "name": "Scheduled replacement"
+          },
+          "scheduled_days": {
+            "name": "Days until scheduled replacement"
+          },
+          "forecast_days": {
+            "name": "Estimated days to final pressure drop"
+          }
+        }
+      },
+      "intelligence_supply_filter_pressure": {
+        "name": "HAI: supply filter {number} pressure drop",
+        "state_attributes": {
+          "flow_m3h": {
+            "name": "Airflow (m³/h)"
+          },
+          "at_reference_flow": {
+            "name": "At reference flow"
+          },
+          "loading_pct": {
+            "name": "Pressure rise used (%)"
+          },
+          "observed_days": {
+            "name": "Observed days"
+          },
+          "pressure_trend_pa_day": {
+            "name": "Pressure drop trend (Pa/day)"
+          }
+        }
+      },
+      "intelligence_return_filter_status": {
+        "name": "HAI: return filter {number} status",
+        "state": {
+          "insufficient_data": "Insufficient data",
+          "disabled": "Input disabled",
+          "monitoring": "Monitoring",
+          "service_due": "Service due",
+          "alarm": "Alarm"
+        },
+        "state_attributes": {
+          "enabled": {
+            "name": "Pressure switch enabled"
+          },
+          "switch": {
+            "name": "Pressure switch input"
+          },
+          "alarm": {
+            "name": "Controller alarm"
+          },
+          "last_alarm": {
+            "name": "Last alarm"
+          },
+          "running": {
+            "name": "Fan operation"
+          },
+          "runtime_h": {
+            "name": "Operating time (h)"
+          },
+          "switch_changes": {
+            "name": "Pressure switch transitions"
+          }
+        }
+      },
+      "intelligence_return_filter_remaining_days": {
+        "name": "HAI: return filter {number} time to service",
+        "state_attributes": {
+          "service_on": {
+            "name": "Scheduled replacement"
+          },
+          "scheduled_days": {
+            "name": "Days until scheduled replacement"
+          },
+          "forecast_days": {
+            "name": "Estimated days to final pressure drop"
+          }
+        }
+      },
+      "intelligence_return_filter_pressure": {
+        "name": "HAI: return filter {number} pressure drop",
+        "state_attributes": {
+          "flow_m3h": {
+            "name": "Airflow (m³/h)"
+          },
+          "at_reference_flow": {
+            "name": "At reference flow"
+          },
+          "loading_pct": {
+            "name": "Pressure rise used (%)"
+          },
+          "observed_days": {
+            "name": "Observed days"
+          },
+          "pressure_trend_pa_day": {
+            "name": "Pressure drop trend (Pa/day)"
+          }
+        }
+      },
+      "intelligence_hepa_filter_status": {
+        "name": "HAI: HEPA filter {number} status",
+        "state": {
+          "insufficient_data": "Insufficient data",
+          "disabled": "Input disabled",
+          "monitoring": "Monitoring",
+          "service_due": "Service due",
+          "alarm": "Alarm"
+        },
+        "state_attributes": {
+          "enabled": {
+            "name": "Pressure switch enabled"
+          },
+          "switch": {
+            "name": "Pressure switch input"
+          },
+          "alarm": {
+            "name": "Controller alarm"
+          },
+          "last_alarm": {
+            "name": "Last alarm"
+          },
+          "running": {
+            "name": "Fan operation"
+          },
+          "runtime_h": {
+            "name": "Operating time (h)"
+          },
+          "switch_changes": {
+            "name": "Pressure switch transitions"
+          }
+        }
+      },
+      "intelligence_hepa_filter_remaining_days": {
+        "name": "HAI: HEPA filter {number} time to service",
+        "state_attributes": {
+          "service_on": {
+            "name": "Scheduled replacement"
+          },
+          "scheduled_days": {
+            "name": "Days until scheduled replacement"
+          },
+          "forecast_days": {
+            "name": "Estimated days to final pressure drop"
+          }
+        }
+      },
+      "intelligence_hepa_filter_pressure": {
+        "name": "HAI: HEPA filter {number} pressure drop",
+        "state_attributes": {
+          "flow_m3h": {
+            "name": "Airflow (m³/h)"
+          },
+          "at_reference_flow": {
+            "name": "At reference flow"
+          },
+          "loading_pct": {
+            "name": "Pressure rise used (%)"
+          },
+          "observed_days": {
+            "name": "Observed days"
+          },
+          "pressure_trend_pa_day": {
+            "name": "Pressure drop trend (Pa/day)"
+          }
+        }
+      },
+      "intelligence_supply_fan_delta": {
+        "name": "HAI: supply fan output deviation",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Request (%)"
+          },
+          "output_pct": {
+            "name": "Analog output (%)"
+          },
+          "tracking_fault": {
+            "name": "Persistent mismatch"
+          },
+          "skew_s": {
+            "name": "Sample time difference (s)"
+          },
+          "runtime_h": {
+            "name": "Request active time (h)"
+          },
+          "changes": {
+            "name": "Request changes"
+          },
+          "starts": {
+            "name": "Starts"
+          }
+        }
+      },
+      "intelligence_return_fan_delta": {
+        "name": "HAI: return fan output deviation",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Request (%)"
+          },
+          "output_pct": {
+            "name": "Analog output (%)"
+          },
+          "tracking_fault": {
+            "name": "Persistent mismatch"
+          },
+          "skew_s": {
+            "name": "Sample time difference (s)"
+          },
+          "runtime_h": {
+            "name": "Request active time (h)"
+          },
+          "changes": {
+            "name": "Request changes"
+          },
+          "starts": {
+            "name": "Starts"
+          }
+        }
+      },
+      "intelligence_heat_recovery_delta": {
+        "name": "HAI: heat recovery output deviation",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Request (%)"
+          },
+          "output_pct": {
+            "name": "Analog output (%)"
+          },
+          "tracking_fault": {
+            "name": "Persistent mismatch"
+          },
+          "skew_s": {
+            "name": "Sample time difference (s)"
+          },
+          "runtime_h": {
+            "name": "Request active time (h)"
+          },
+          "changes": {
+            "name": "Request changes"
+          },
+          "starts": {
+            "name": "Starts"
+          }
+        }
+      },
+      "intelligence_mix_damper_delta": {
+        "name": "HAI: mixing damper output deviation",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Request (%)"
+          },
+          "output_pct": {
+            "name": "Analog output (%)"
+          },
+          "tracking_fault": {
+            "name": "Persistent mismatch"
+          },
+          "skew_s": {
+            "name": "Sample time difference (s)"
+          },
+          "runtime_h": {
+            "name": "Request active time (h)"
+          },
+          "changes": {
+            "name": "Request changes"
+          },
+          "starts": {
+            "name": "Starts"
+          }
+        }
+      },
+      "intelligence_heater_delta": {
+        "name": "HAI: heater 1 output deviation",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Request (%)"
+          },
+          "output_pct": {
+            "name": "Analog output (%)"
+          },
+          "tracking_fault": {
+            "name": "Persistent mismatch"
+          },
+          "skew_s": {
+            "name": "Sample time difference (s)"
+          },
+          "runtime_h": {
+            "name": "Request active time (h)"
+          },
+          "changes": {
+            "name": "Request changes"
+          },
+          "starts": {
+            "name": "Starts"
+          }
+        }
+      },
+      "intelligence_humidifier_delta": {
+        "name": "HAI: humidifier output deviation",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Request (%)"
+          },
+          "output_pct": {
+            "name": "Analog output (%)"
+          },
+          "tracking_fault": {
+            "name": "Persistent mismatch"
+          },
+          "skew_s": {
+            "name": "Sample time difference (s)"
+          },
+          "runtime_h": {
+            "name": "Request active time (h)"
+          },
+          "changes": {
+            "name": "Request changes"
+          },
+          "starts": {
+            "name": "Starts"
+          }
+        }
+      },
+      "intelligence_recovery_efficiency": {
+        "name": "HAI: heat recovery temperature efficiency",
+        "state_attributes": {
+          "return_proxy_pct": {
+            "name": "Return air estimate (%)"
+          },
+          "rated_pct": {
+            "name": "Rated efficiency (%)"
+          },
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "inactive_or_partial_recovery": "Recovery off or partial",
+              "check_recovery_probes": "Check recovery probes",
+              "low_temperature_difference": "Insufficient temperature difference",
+              "return_proxy": "Return temperature estimate"
+            }
+          }
+        }
+      },
+      "intelligence_pump_cop": {
+        "name": "HAI: pump sensible COP",
+        "state_attributes": {
+          "direction": {
+            "name": "Operating mode",
+            "state": {
+              "heat": "Heating",
+              "cool": "Cooling"
+            }
+          },
+          "runtime_h": {
+            "name": "Operating time (h)"
+          },
+          "starts": {
+            "name": "Starts"
+          },
+          "measured_power_kw": {
+            "name": "Measured electrical power (kW)"
+          },
+          "sensible_kw": {
+            "name": "Sensible capacity (kW)"
+          },
+          "rated_cop": {
+            "name": "Rated COP or EER"
+          },
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "inactive": "Pump inactive",
+              "unconfirmed_measurements": "Unconfirmed measurements",
+              "stabilizing": "Stabilizing"
+            }
+          }
+        }
+      },
+      "intelligence_pump_degradation": {
+        "name": "HAI: pump efficiency loss",
+        "state_attributes": {
+          "baseline_cop": {
+            "name": "Baseline COP"
+          },
+          "matched_days": {
+            "name": "Matched days"
+          }
+        }
+      },
+      "intelligence_recommendation": {
+        "name": "HAI: service recommendation",
+        "state": {
+          "none": "No recommendations",
+          "inspect_filters": "Inspect filters",
+          "configure_filter_service": "Set filter service schedule",
+          "calibrate_filter_pressure": "Calibrate filter pressure drop",
+          "check_output_tracking": "Check analog outputs",
+          "check_recovery_probes": "Check heat recovery probes",
+          "calibrate_airflow": "Calibrate airflow",
+          "measure_coil_inlet": "Measure pump coil inlet temperature",
+          "meter_pump": "Use a separate pump meter",
+          "inspect_pump": "Inspect heat pump"
+        },
+        "state_attributes": {
+          "recommendations": {
+            "name": "All recommendations"
+          }
+        }
+      },
+      "intelligence_panel_health": {
+        "name": "HAI: panel communication",
+        "state": {
+          "pending": "Waiting for data",
+          "unsupported": "No recognized data",
+          "critical_data_missing": "Missing safety data",
+          "partial": "Partial data",
+          "ok": "Complete"
+        },
+        "state_attributes": {
+          "groups": {
+            "name": "Group status and timestamps"
+          }
+        }
+      },
+      "intelligence_airflow_source": {
+        "name": "HAI: supply airflow evidence",
+        "state": {
+          "external": "External flow meter",
+          "plc": "Controller flow meter",
+          "pressure": "Pressure sensor",
+          "pressure_switch": "Pressure switch",
+          "unconfirmed": "Unconfirmed"
+        },
+        "state_attributes": {
+          "supply_flow_m3h": {
+            "name": "Supply airflow (m³/h)"
+          },
+          "supply_flow_measured": {
+            "name": "Measured supply airflow"
+          },
+          "exhaust_flow_m3h": {
+            "name": "Exhaust airflow (m³/h)"
+          },
+          "exhaust_flow_measured": {
+            "name": "Measured exhaust airflow"
+          },
+          "supply_pressure_pa": {
+            "name": "Supply pressure (Pa)"
+          },
+          "exhaust_pressure_pa": {
+            "name": "Exhaust pressure (Pa)"
+          },
+          "airflow_limits_met": {
+            "name": "Airflow limits met"
+          },
+          "heater_airflow_permitted": {
+            "name": "Airflow permits heating"
+          }
+        }
+      },
+      "intelligence_water_freeze_margin": {
+        "name": "HAI: fluid freezing margin",
+        "state_attributes": {
+          "water_return_temperature_c": {
+            "name": "Return fluid temperature (°C)"
+          },
+          "water_frost_limit_c": {
+            "name": "Controller frost limit (°C)"
+          },
+          "water_frost_risk": {
+            "name": "Frost risk"
+          }
         }
       }
     },
@@ -1312,6 +1862,36 @@
       "intelligence_heater_4_kw": {
         "name": "HAI: heater 4 rated power"
       },
+      "intelligence_ventilated_volume_m3": {
+        "name": "HAI: Ventilated volume"
+      },
+      "intelligence_occupants": {
+        "name": "HAI: Occupants"
+      },
+      "intelligence_rated_cop": {
+        "name": "HAI: Rated COP at 7°C"
+      },
+      "intelligence_rated_eer": {
+        "name": "HAI: Rated EER at 35°C"
+      },
+      "intelligence_glycol_pct": {
+        "name": "HAI: Glycol concentration"
+      },
+      "intelligence_fluid_freezing_point_c": {
+        "name": "HAI: Manufacturer fluid freezing point"
+      },
+      "intelligence_minimum_supply_flow_m3h": {
+        "name": "HAI: Minimum safe supply airflow"
+      },
+      "intelligence_minimum_exhaust_flow_m3h": {
+        "name": "HAI: Minimum safe exhaust airflow"
+      },
+      "intelligence_supply_filter_loss_pct": {
+        "name": "HAI: Flow loss at final supply filter pressure drop"
+      },
+      "intelligence_exhaust_filter_loss_pct": {
+        "name": "HAI: Flow loss at final exhaust filter pressure drop"
+      },
       "intelligence_rated_wet_flow_m3h": {
         "name": "HAI: Rated wet exhaust airflow"
       },
@@ -1589,6 +2169,22 @@
           "friday": "Friday",
           "saturday": "Saturday",
           "sunday": "Sunday"
+        }
+      },
+      "intelligence_fan_topology": {
+        "name": "HAI: Fan layout",
+        "state": {
+          "wet_exhaust": "Separate wet exhaust",
+          "balanced": "Supply and total extract"
+        }
+      },
+      "intelligence_glycol_type": {
+        "name": "HAI: Water circuit fluid",
+        "state": {
+          "water": "Water",
+          "propylene": "Propylene glycol",
+          "ethylene": "Ethylene glycol",
+          "unconfigured": "Unconfigured"
         }
       },
       "intelligence_coil_type": {
@@ -3095,9 +3691,6 @@
       "intelligence_use_wet_flow": {
         "name": "HAI: wet exhaust flow sensor"
       },
-      "intelligence_panel_diagnostics": {
-        "name": "HAI: panel diagnostics"
-      },
       "intelligence_heater_1": {
         "name": "HAI: allow heater 1"
       },
@@ -3120,6 +3713,14 @@
     "climate": {
       "air_climate": {
         "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "auto": "Automatic",
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
           "preset_mode": {
             "state": {
               "off": "Off",
@@ -3128,14 +3729,6 @@
               "comfort": "Comfort",
               "comfort_plus": "Comfort+",
               "manual": "Manual"
-            }
-          },
-          "fan_mode": {
-            "state": {
-              "auto": "Automatic",
-              "low": "Low",
-              "medium": "Medium",
-              "high": "High"
             }
           }
         }

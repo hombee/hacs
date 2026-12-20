@@ -159,7 +159,7 @@ class HombeeConfigFlow(CapabilitySteps, ConfigFlow, domain=DOMAIN):
 
 
 class HombeeAirOptionsFlow(OptionsFlowWithReload):
-    """Enable optional local Smart Controls diagnostics per controller."""
+    """Configure Air equipment and measurement sources."""
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         return await self.async_step_air(user_input)

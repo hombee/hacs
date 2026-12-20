@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 from datetime import datetime
 
@@ -9,7 +10,9 @@ from homeassistant.components.climate import HVACMode
 
 from ..air_panel import PANEL_ALARMS
 from ..const import FAN_AUTO, FAN_MODE_TO_GEAR, HAI_FAN_MODES, HAI_HVAC_MODES
-from ..registers import REGISTERS, REGISTERS_BY_KEY
+from ..probes import lead_value, panel_values, probe_value
+from ..registers import REGISTERS
+from .auxiliary import read_roles
 from .model import valid
 from .ventilation import PLAN_SECONDS, fan_bounds, profile_inputs
 
@@ -57,18 +60,66 @@ def interlock(raw):
     return panel_interlock(raw)
 
 
+def water_status(raw, options):
+    """Report PLC frost protection separately from the specified fluid limit."""
+    panel = panel_values(raw)
+    flag = "AIN_AFreezeRetWatSens.Enabled"
+    required = (
+        panel.get(flag) == 1 or raw.get("a_freeze_low_water_temperature_enable") == 1
+    )
+    temperature = (
+        probe_value(
+            "ain_afreeze_ret_wat_sens_val",
+            raw.get("ain_afreeze_ret_wat_sens_val"),
+            panel,
+        )
+        if required
+        else None
+    )
+    low = raw.get("a_freeze_return_water_min_temperature")
+    limit = low / 10 if required and valid(low, 30, 250) else None
+    # A mapped probe may inform the displayed margin. It can never satisfy
+    # the PLC's dedicated return-water interlock.
+    risk = (
+        (temperature is None or limit is None or temperature <= limit)
+        if required
+        else None
+    )
+    if temperature is None and options.get("probe_roles"):
+        temperature = read_roles(raw, options).get("water_return_temperature")
+    freezing = options.get("fluid_freezing_point_c")
+    concentration = options.get("glycol_pct")
+    if options.get("glycol_type") == "water":
+        freezing = 0 if concentration in (None, 0) else None
+    elif concentration == 0:
+        freezing = 0
+    # A nonzero glycol percentage alone cannot establish a freezing point.
+    margin = (
+        round(temperature - freezing, 1)
+        if temperature is not None and valid(freezing, -60, 0)
+        else None
+    )
+    if risk is None and margin is not None:
+        risk = margin <= 0
+    return {
+        "water_return_temperature_c": temperature,
+        "water_frost_limit_c": limit,
+        "water_freeze_margin_c": margin,
+        "water_frost_risk": risk,
+    }
+
+
 def panel_interlock(raw):
-    if any(raw.get("panel_" + point.variable) for point in PANEL_ALARMS):
+    """Reject active or incomplete protections, including value-only contacts."""
+    if any(raw.get("panel_" + point.variable, 0) != 0 for point in PANEL_ALARMS):
         return "panel_alarm"
-    if raw.get("panel_UnitWorkPermit") == 0:
+    if raw.get("panel_UnitWorkPermit", 1) != 1:
         return "panel_inhibit"
-    if raw.get("panel_AIN_AFreezeRetWatSens.Enabled") == 1:
-        low = raw.get("a_freeze_return_water_min_temperature", 0)
-        if (
-            not 30 <= low <= 250
-            or raw.get("ain_afreeze_ret_wat_sens_val", -32768) <= low
-        ):
-            return "water_frost"
+    if (
+        raw.get("panel_AIN_AFreezeRetWatSens.Enabled", 0) not in (0, 1)
+        or water_status(raw, {})["water_frost_risk"]
+    ):
+        return "water_frost"
     for channel in (
         "FireAlarm",
         "AFreeze_signal",
@@ -78,7 +129,12 @@ def panel_interlock(raw):
         "Cooler1Alrm",
     ):
         prefix = "panel_DIN_" + channel
-        if raw.get(prefix + ".Enabled") == 1 and raw.get(prefix + ".Val") != 0:
+        flag, value = prefix + ".Enabled", prefix + ".Val"
+        if flag not in raw and value not in raw:
+            continue
+        if raw.get(flag, 1) not in (0, 1) or (
+            raw.get(flag, 1) == 1 and raw.get(value) != 0
+        ):
             return "panel_inhibit"
     return None
 
@@ -115,6 +171,14 @@ def external_value(hass, options, now, name, unit, *, default=None, max_age=900)
     except ValueError:
         return None
     return value if math.isfinite(value) else None
+
+
+def coil_inlet_temperature(hass, options, now):
+    """A commissioned inlet is a live pump protection input."""
+    inlet = external_value(
+        hass, options, now, "coil_inlet_temperature", "°C", max_age=60
+    )
+    return inlet if valid(inlet, -40, 70) else None
 
 
 def quarter_forecast(rows, plan, now):
@@ -154,6 +218,15 @@ def quarter_forecast(rows, plan, now):
     return [slots[start] for start in sorted(slots)]
 
 
+def zone_value(hass, options, now, raw, quantity, *, local, roles):
+    """Use one selection policy for climate and the optimizer."""
+    value = lead_value(raw, panel_values(raw), quantity, local=local)
+    if value is None:
+        value = roles.get("room_" + quantity)
+    unit = "°C" if quantity == "temperature" else "%"
+    return external_value(hass, options, now, quantity, unit, default=value)
+
+
 def make_sample(
     hass,
     options,
@@ -167,31 +240,45 @@ def make_sample(
     meters,
     hint,
     forecast,
+    flow_seen=False,
 ):
+    panel = panel_values(raw)
+    roles = read_roles(raw, options)
+
     def read(key):
-        value = raw.get(key)
-        register = REGISTERS_BY_KEY[key]
-        if value in (None, -32768, register.unavailable_raw_value):
-            return None
-        return register.decode_numeric(value)
+        return probe_value(key, raw.get(key), panel)
 
     def external(name, unit, default=None):
         return external_value(hass, options, now, name, unit, default=default)
 
-    # The supply duct is an actuator observation, not the occupied zone.
-    temp = {0: "return_temperature", 2: "room_temperature"}.get(
-        raw.get("temperature_lead_sensor"), "temp_to_regulation"
-    )
-    humidity = (
-        "room_humidity" if raw.get("humidity_lead_sensor") == 1 else "hum_to_regulation"
-    )
-    native = raw.get("ret_air_co2_lev_mdb")
-    enabled = raw.get("panel_AIN_RetAir_CO2_Lev.Enabled")
-    co2 = external("co2", "ppm", native if enabled != 0 else None)
-    if not valid(co2, 300, 20000) and enabled == 1:
+    def zone(quantity):
+        return zone_value(hass, options, now, raw, quantity, local=True, roles=roles)
+
+    native = read("ret_air_co2_lev_mdb")
+    co2 = external("co2", "ppm", native if native is not None else roles.get("co2"))
+    if not valid(co2, 300, 20000) and panel.get("AIN_RetAir_CO2_Lev.Enabled") == 1:
         co2 = native
     if not valid(co2, 300, 20000):
         co2 = None
+    supply = read("supply_air_flow_val_mdb")
+    supply_source = "plc"
+    if supply in (None, 0) and not flow_seen:
+        supply = roles.get("supply_flow")
+        supply_source = next(
+            (
+                slot
+                for slot, role in options.get("probe_roles", {}).items()
+                if role == "supply_flow"
+            ),
+            "plc",
+        )
+    if entity := options.get("supply_flow_entity"):
+        # Invalidate learned delivery on sensor changes without storing entity IDs.
+        supply_source = hashlib.sha256(entity.encode()).hexdigest()
+        supply = external_value(hass, options, now, "supply_flow", "m³/h", max_age=60)
+    if not valid(supply, 0, 100000):
+        supply = None
+    outdoor = read("outdoor_temperature")
     previous = previous or {}
     # Hold a real boost for one cycle after loss. Missing samples never renew it.
     diag = previous.get("diagnostics", {})
@@ -234,12 +321,18 @@ def make_sample(
         "return_fan_min": r_bounds[0] if r_bounds else None,
         "return_fan_max": r_bounds[1] if r_bounds else None,
         "now": now,
-        "temperature": external("temperature", "°C", read(temp)),
-        "humidity": external("humidity", "%", read(humidity)),
-        "outdoor_temperature": read("outdoor_temperature"),
-        "outdoor_humidity": external(
-            "outdoor_humidity", "%", read("ain_ext_hum_val") or None
+        "temperature": zone("temperature"),
+        "humidity": zone("humidity"),
+        "outdoor_temperature": (
+            outdoor if outdoor is not None else roles.get("outdoor_temperature")
         ),
+        "outdoor_humidity": external(
+            "outdoor_humidity",
+            "%",
+            read("ain_ext_hum_val") or roles.get("outdoor_humidity"),
+        ),
+        "wet_inlet_temperature": external("wet_inlet_temperature", "°C"),
+        "coil_inlet_temperature": coil_inlet_temperature(hass, options, now),
         "co2": co2,
         "co2_boost_until": until if co2 is None and now < until else 0,
         "power_kw": meters.get("power_kw"),
@@ -270,8 +363,10 @@ def make_sample(
         "comfort_band": options.get("comfort_band", 0.5),
         "max_gear": 3,
         "co2_target": options.get("co2_target", 900),
-        "air_flow_m3h": read("supply_air_flow_val_mdb") or None,
-        "fresh_air_m3h": external("fresh_air", "m³/h"),
+        "air_flow_m3h": supply,
+        "supply_meter_source": supply_source,
+        "exhaust_meter_source": "plc" if options.get("use_wet_flow") else None,
+        "fresh_air_m3h": external("fresh_air", "m³/h", roles.get("fresh_air")),
         "ventilation_calibrated": "min_gear" in options,
         "price": external("price", "/kWh"),
         "forecast": forecast,

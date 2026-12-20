@@ -25,9 +25,10 @@ from homeassistant.helpers.update_coordinator import (
 
 from .air_panel import AirPanelCoordinator
 from .const import (
-    CONF_PANEL_DIAGNOSTICS,
     DOMAIN,
     FAST_SCAN_INTERVAL,
+    KEY_PROGRAM_MODE,
+    PROGRAM_OFF,
     SLOW_SCAN_INTERVAL,
 )
 from .modbus_client import (
@@ -40,6 +41,7 @@ from .registers import KIND_HOLDING_REGISTER, REGISTERS, HombeeAirRegister
 
 if TYPE_CHECKING:
     from .intelligence.controller import AirIntelligence
+    from .intelligence.maintenance import AirMaintenance
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +96,7 @@ class HombeeAirRuntime:
     slow: HombeeAirCoordinator
     panel: AirPanelCoordinator | None = None
     intelligence: AirIntelligence | None = None
+    maintenance: AirMaintenance | None = None
     alarm_issue_remove_listener: Callable[[], None] | None = None
     controller_time_remove_listener: Callable[[], None] | None = None
     controller_time_sync_task: asyncio.Task[None] | None = None
@@ -122,13 +125,17 @@ class HombeeAirRuntime:
     async def async_write(self, register: HombeeAirRegister, raw_value: int) -> None:
         """Writes a point and refreshes the owning coordinator."""
         control = self.intelligence
-        if control and (control.enabled or control.owned or control.lock.locked()):
+        if control and (
+            control.enabled or control.has_control_journal or control.lock.locked()
+        ):
             async with control.lock:
                 if control.enabled:
                     raise HomeAssistantError(
                         "Cannot write controller parameters while "
                         "Hombee Air Intelligence is enabled"
                     )
+                if register.key == KEY_PROGRAM_MODE and raw_value != PROGRAM_OFF:
+                    control.require_handback()
                 await self.client.async_write(register, raw_value)
         else:
             await self.client.async_write(register, raw_value)
@@ -151,11 +158,7 @@ def create_runtime(
     return HombeeAirRuntime(
         slug=slug,
         client=client,
-        panel=(
-            AirPanelCoordinator(hass, entry)
-            if entry.options.get(CONF_PANEL_DIAGNOSTICS)
-            else None
-        ),
+        panel=AirPanelCoordinator(hass, entry),
         fast=HombeeAirCoordinator(
             hass,
             entry,

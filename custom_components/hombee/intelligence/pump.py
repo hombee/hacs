@@ -27,6 +27,18 @@ DUCT_MARGIN = {"air_to_water": 2.0, "air_to_air": 1.5}
 HYSTERESIS = {"air_to_water": (0.35, 0.20), "air_to_air": (0.25, 0.15)}
 
 
+def duct_safe(kind, heating, low, high, mixed, *, supply=None, currently_on=False):
+    """Binary operation requires headroom at the inlet and the outlet."""
+    margin = DUCT_MARGIN[kind] + (0 if currently_on else 2.5)
+    mixed_head = high - mixed if heating else mixed - low
+    if mixed_head <= margin:
+        return False
+    if supply is None:
+        return True
+    supply_head = high - supply if heating else supply - low
+    return supply_head > margin
+
+
 @dataclass(frozen=True, slots=True)
 class Pump:
     kind: str
@@ -38,6 +50,8 @@ class Pump:
     initial: float
     band: float
     running: bool = False
+    rated_efficiency: float | None = None
+    rated_flow: float | None = None
 
     @property
     def water(self):
@@ -76,10 +90,16 @@ class Pump:
         hourly steps with partial duty cycle, EN 14825 cycling degradation applies.
         """
         water = self.water
-        lift = self.full_lift()
+        # A commissioned heating COP (+7 °C) or cooling EER (+35 °C) is a
+        # W/W ratio at nominal flow. Only charge the *additional* lift penalty.
+        lift = max(0.0, self.full_lift() - 7.0)
+        if self.rated_efficiency and self.rated_flow:
+            lift -= max(0.0, self.capacity / (self.rated_flow * AIR_KW) - 7.0)
         if self.heating:
-            base = (4.0 if water else 4.3) + 0.085 * (outside - 7.0)
-            lift_penalty = (0.042 if water else 0.032) * max(0.0, lift - 7.0)
+            base = (self.rated_efficiency or (4.0 if water else 4.3)) + 0.085 * (
+                outside - 7.0
+            )
+            lift_penalty = (0.042 if water else 0.032) * lift
             # Outdoor coil frosting peaks around 0..+2 C under humid conditions.
             frost = max(0.0, 1.0 - abs(outside - 1.0) / 6.0)
             if frost > 0:
@@ -92,12 +112,15 @@ class Pump:
             else:
                 frost_factor = 1.0
         else:
-            base = (3.0 if water else 3.4) - 0.075 * (outside - 35.0)
-            lift_penalty = (0.040 if water else 0.032) * max(0.0, lift - 7.0)
+            base = (self.rated_efficiency or (3.0 if water else 3.4)) - 0.075 * (
+                outside - 35.0
+            )
+            lift_penalty = (0.040 if water else 0.032) * lift
             frost_factor = 1.0
         duty_clamped = clamp(duty, 0.0, 1.0)
         part = 1.0 - CYCLING_DEGRADATION[self.kind] * (1.0 - duty_clamped)
-        return clamp((base - lift_penalty) * frost_factor * part, 1.15, 6.0)
+        limits = (1.0, 10.0) if self.rated_efficiency else (1.15, 6.0)
+        return clamp((base - lift_penalty) * frost_factor * part, *limits)
 
     def electric_kw(self, outside, duty=1.0, *, outdoor_rh=None):
         """Average electrical input (kW) for binary ON (duty=1) or hourly duty cycle."""
@@ -124,15 +147,15 @@ class Pump:
 
     def can_run_at(self, mixed, supply=None, *, currently_on=False):
         """Whether binary 100% operation currently has safe supply-duct headroom."""
-        margin = self.duct_margin if currently_on else self.duct_margin + 2.5
-        mixed_head = self.high - mixed if self.heating else mixed - self.low
-        if mixed_head <= margin:
-            return False
-        if supply is not None:
-            supply_head = self.high - supply if self.heating else supply - self.low
-            if supply_head <= margin:
-                return False
-        return True
+        return duct_safe(
+            self.kind,
+            self.heating,
+            self.low,
+            self.high,
+            mixed,
+            supply=supply,
+            currently_on=currently_on,
+        )
 
     def coast_overrun(self, coupling, delivered=None):
         """Residual zone temperature swing (K) delivered after 100 -> 0 stop."""
@@ -200,6 +223,7 @@ def configured_pump(sample, flow):
     initial = percent / 100 if valid(percent, 0, 100) else 0.0
     coil_on = sample.get("coil_on")
     running = bool(coil_on) if isinstance(coil_on, bool) else initial > 0
+    rating = sample.get("rated_cop" if heating else "rated_eer")
     return Pump(
         kind,
         heating,
@@ -210,6 +234,8 @@ def configured_pump(sample, flow):
         initial,
         sample.get("comfort_band", 0.5),
         running,
+        rated_efficiency=rating if valid(rating, 1, 10) else None,
+        rated_flow=nominal,
     )
 
 
@@ -235,6 +261,14 @@ def _planned_binary(
     return BINARY_ON if zone_error >= band and passive_dir <= 0.1 else BINARY_OFF
 
 
+def coil_inlet(sample, outdoor):
+    """Use one live coil inlet temperature for normal demand and minimum run."""
+    measured = sample.get("coil_inlet_temperature")
+    if valid(measured, -40, 70):
+        return measured
+    return sample["temperature"] + (outdoor.delta_t if outdoor else 0.0)
+
+
 def live_demand(sample, plan, flow, outdoor, *, currently_on=None):
     """Return a strictly binary heat pump command (0 or 100) or None if unconfigured.
 
@@ -256,7 +290,7 @@ def live_demand(sample, plan, flow, outdoor, *, currently_on=None):
     supply = sample["supply_temperature"]
     delta = outdoor.delta_t if outdoor else 0.0
     leak = outdoor.leak_t if outdoor else 0.0
-    mixed = air + delta
+    mixed = coil_inlet(sample, outdoor)
     if not pump.can_run_at(mixed, supply, currently_on=on):
         return BINARY_OFF
     diag = plan.get("diagnostics", {})

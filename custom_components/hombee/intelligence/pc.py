@@ -78,12 +78,13 @@ class PumpChangeover(bms.Changeover):
         active = self.command() if self.direction is not None else None
         self.direction = self.run_since = self.off_since = self.start_since = None
         unit = self.unit
-        for key in self.commands:
-            if key not in unit.owned:
-                if raw[key] != components.AUTO:
-                    raise ValueError("pc_override_changed")
-                unit.owned[key] = [components.AUTO, 0, components.AUTO]
-        await unit.save()
+        missing = [key for key in self.commands if key not in unit.owned]
+        if missing:
+            if any(raw[key] != components.AUTO for key in missing):
+                raise ValueError("pc_override_changed")
+            pending = {key: [components.AUTO, 0, components.AUTO] for key in missing}
+            await unit.save(pending=pending)
+            unit.owned.update(pending)
         changed = False
         for key in sorted(self.commands, key=lambda k: (k != active, raw[k] != 100)):
             actual = (await unit.read([key]))[key]
@@ -92,8 +93,7 @@ class PumpChangeover(bms.Changeover):
                 changed = True
                 continue
             if actual:
-                unit.owned[key] = [components.AUTO, 0, actual]
-                await unit.save()
+                await unit.journal_pump_stop(key, actual, writes)
                 if (await unit.read([key]))[key] != actual:
                     changed = True
                     continue

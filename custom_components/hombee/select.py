@@ -19,6 +19,7 @@ from .const import DOMAIN, LIGHTING_UPDATED
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .entity import HombeeAirRegisterEntity, device_info, is_writable
 from .intelligence.defrost import COIL, TYPE_OPTIONS
+from .intelligence.installation import FAN_TOPOLOGIES, FLUIDS
 from .intelligence.options import BMS_MODES, bms_policy
 from .intelligence.pc import CHANNELS
 from .managed_lighting import ManagedLightingManager
@@ -36,6 +37,10 @@ class _HaiSelectSpec:
 _HAI_OPTION_SELECTS: tuple[_HaiSelectSpec, ...] = (
     _HaiSelectSpec(
         "bms_coil_mode", tuple(BMS_MODES), "auto", "mdi:sun-snowflake-variant"
+    ),
+    _HaiSelectSpec("fan_topology", FAN_TOPOLOGIES, "wet_exhaust", "mdi:fan"),
+    _HaiSelectSpec(
+        "glycol_type", ("unconfigured", *FLUIDS), "unconfigured", "mdi:water"
     ),
     _HaiSelectSpec("pump_channel", CHANNELS, "coil", "mdi:heat-pump"),
     _HaiSelectSpec("min_gear", ("auto", "1", "2", "3"), "auto", "mdi:fan-speed-1"),
@@ -157,7 +162,9 @@ class AirOptionSelect(SelectEntity):
         if self._option_key == "pump_channel":
             await self.control.async_set_pump_channel(option)
             return
-        if self._option_key == "min_gear":
+        if self._option_key == "glycol_type" and option == "unconfigured":
+            value = None
+        elif self._option_key == "min_gear":
             value = None if option == "auto" else int(option)
         else:
             value = option

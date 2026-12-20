@@ -17,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hombee import controller_time
-from custom_components.hombee.const import CONF_PANEL_DIAGNOSTICS, DOMAIN
+from custom_components.hombee.const import DOMAIN
 from custom_components.hombee.modbus_client import HombeeAirModbusError
 from custom_components.hombee.registers import REGISTERS_BY_KEY, HombeeAirRegister
 from custom_components.hombee.repairs import active_alarm_issue_id
@@ -95,7 +95,7 @@ async def _setup_mock_client(
     hass: HomeAssistant,
     raw_overrides: dict[str, int | bool] | None = None,
     *,
-    panel: bool = False,
+    old_options: dict | None = None,
 ) -> tuple[MockModbusClient, MockConfigEntry]:
     client = MockModbusClient("127.0.0.1", 502)
     if raw_overrides is not None:
@@ -103,7 +103,7 @@ async def _setup_mock_client(
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="test_unit",
-        options={CONF_PANEL_DIAGNOSTICS: panel},
+        options=old_options or {},
         title="Hombee Air",
         data={
             "host": "127.0.0.1",
@@ -113,6 +113,13 @@ async def _setup_mock_client(
         },
     )
     entry.add_to_hass(hass)
+    if old_options and "panel_diagnostics" in old_options:
+        er.async_get(hass).async_get_or_create(
+            "switch",
+            DOMAIN,
+            "hombee_test_unit_intelligence_panel_diagnostics",
+            config_entry=entry,
+        )
     with patch(
         "custom_components.hombee.HombeeAirModbusClient",
         return_value=client,
@@ -837,7 +844,7 @@ async def test_panel_diagnostics(hass, aioclient_mock):
 """,
     )
     with patch("custom_components.hombee.async_start_controller_time_sync"):
-        client, entry = await _setup_mock_client(hass, panel=True)
+        client, entry = await _setup_mock_client(hass)
     assert not client.writes
     panel = entry.runtime_data.panel
     room = er.async_get(hass).async_get_entity_id(
@@ -872,7 +879,7 @@ async def test_panel_diagnostics(hass, aioclient_mock):
 
 async def test_optional_panel_failure_does_not_break_modbus(hass, aioclient_mock):
     aioclient_mock.get("http://127.0.0.1/getvar.csv", status=401)
-    _, entry = await _setup_mock_client(hass, panel=True)
+    _, entry = await _setup_mock_client(hass)
     assert entry.state is ConfigEntryState.LOADED
     assert hass.states.get(CLIMATE_ENTITY).state == "auto"
     assert _panel_state(hass, "binary_sensor", "work_permit").state == "unavailable"
@@ -880,24 +887,29 @@ async def test_optional_panel_failure_does_not_break_modbus(hass, aioclient_mock
     assert _panel_state(hass, "binary_sensor", "work_permit").state == "on"
 
 
-async def test_legacy_air_options_default_to_modbus_only(hass, aioclient_mock):
-    _, entry = await _setup_mock_client(hass)
-    assert entry.runtime_data.panel is None
-    assert not aioclient_mock.mock_calls
+@pytest.mark.parametrize("old", [True, False])
+async def test_panel_is_automatic_and_retires_only_old_option(
+    hass, aioclient_mock, old
+):
+    aioclient_mock.get(
+        "http://127.0.0.1/getvar.csv", text="name,val\nUnitWorkPermit,1\n"
+    )
+    _, entry = await _setup_mock_client(
+        hass, old_options={"panel_diagnostics": old, "co2_target": 850}
+    )
+    assert entry.runtime_data.panel is not None
+    assert aioclient_mock.mock_calls
+    assert dict(entry.options) == {"co2_target": 850}
+    assert _panel_state(hass, "binary_sensor", "work_permit").state == "on"
+    assert (
+        er.async_get(hass).async_get_entity_id(
+            "switch", DOMAIN, "hombee_test_unit_intelligence_panel_diagnostics"
+        )
+        is None
+    )
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["step_id"] == "air"
-    assert not result["data_schema"]({})[CONF_PANEL_DIAGNOSTICS]
-    aioclient_mock.get("http://127.0.0.1/getvar.csv", status=401)
-    with patch(
-        "custom_components.hombee.HombeeAirModbusClient",
-        return_value=entry.runtime_data.client,
-    ):
-        await hass.config_entries.options.async_configure(
-            result["flow_id"], {CONF_PANEL_DIAGNOSTICS: True}
-        )
-        await hass.async_block_till_done()
-    assert entry.runtime_data.panel is not None
-    assert entry.state is ConfigEntryState.LOADED
+    assert "panel_diagnostics" not in result["data_schema"]({})
 
 
 async def test_native_hvac_modes_range_and_safety_interlocks(

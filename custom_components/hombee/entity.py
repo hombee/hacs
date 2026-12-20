@@ -7,7 +7,10 @@ from time import monotonic
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.update_coordinator import (
+    BaseCoordinatorEntity,
+    CoordinatorEntity,
+)
 
 from .air_panel import AirPanelCoordinator, PanelPoint
 from .const import DOMAIN, MANUFACTURER, MODEL, OPTIMISTIC_HOLD_SECONDS
@@ -138,8 +141,8 @@ def _entity_category(register: HombeeAirRegister) -> EntityCategory | None:
     return None
 
 
-class AirPanelEntity(CoordinatorEntity[AirPanelCoordinator]):
-    """Optional diagnostic on the same device as the Modbus entities."""
+class AirPanelEntity(BaseCoordinatorEntity[AirPanelCoordinator]):
+    """A panel point stays available while its own inputs are fresh."""
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -155,4 +158,8 @@ class AirPanelEntity(CoordinatorEntity[AirPanelCoordinator]):
 
     @property
     def available(self) -> bool:
-        return super().available and self.coordinator.value(self._point) is not None
+        return self.coordinator.value(self._point) is not None
+
+    async def async_update(self) -> None:
+        if self.enabled:
+            await self.coordinator.async_request_refresh()

@@ -400,3 +400,35 @@ async def test_automatic_pairing_rechecks_activation_and_drains(
     assert reporter.pending == 0
     await reporter.async_disable()
     assert not (await _request(client, "configure", **grant))["success"]
+
+
+def test_reading_deltas_represent_panel_loss_and_recovery_on_the_wire():
+    good = {"panel_UnitWorkPermit": 1, "panel_BIn[6].RealVal": 0}
+    lost = {"panel_UnitWorkPermit": None}
+
+    def delta(previous, current):
+        event = {**_EVENT, "readings": telemetry.reading_delta(previous, current)}
+        return telemetry._record(event, "device")["readings"]
+
+    assert delta(good, lost) == {
+        "panel_UnitWorkPermit.valid": False,
+        "panel_BIn[6].RealVal.valid": False,
+    }
+    assert delta(lost, lost) == {}
+    assert delta(lost, good) == {
+        **good,
+        "panel_UnitWorkPermit.valid": True,
+        "panel_BIn[6].RealVal.valid": True,
+    }
+
+
+def test_full_cycle_marks_missing_known_panel_readings():
+    event = {
+        **_EVENT,
+        "kind": "cycle",
+        "readings": {"panel_UnitWorkPermit": None, "room_temperature": 0},
+    }
+    assert telemetry._record(event, "device")["readings"] == {
+        "panel_UnitWorkPermit.valid": False,
+        "room_temperature": 0,
+    }

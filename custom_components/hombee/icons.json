@@ -758,9 +758,6 @@
       "intelligence_heater_4": {
         "default": "mdi:radiator"
       },
-      "intelligence_panel_diagnostics": {
-        "default": "mdi:lan"
-      },
       "intelligence_use_wet_flow": {
         "default": "mdi:weather-windy"
       }

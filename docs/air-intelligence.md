@@ -102,7 +102,7 @@ alarms, change protection settings or write equipment enable flags.
 
 The unit must already be running. The controller checks physical run and
 direction contacts, installed equipment and safety limits before modulation.
-With panel diagnostics, enabled fire, frost, fan pressure switch, cooler
+Smart Controls is read automatically. Enabled fire, frost, fan pressure switch, cooler
 alarm and heater overload signals inhibit control. An enabled water return
 probe also inhibits control at or below its frost limit. A disabled probe
 cannot provide this protection. Normal thermal,
@@ -133,6 +133,11 @@ PLC programs, comfort targets or schedules.
 | Comfort | 3 (2–3 people) | 60 m³/h |
 | Comfort+ | 10 (8–10 people) | 200 m³/h |
 
+The table shows defaults. The configured occupant count replaces the Comfort
+count. Comfort+ assumes at least ten people. A configured ventilated volume
+lets HAI calculate air changes and model moisture dilution and occupant
+gains. Use the actual served volume, excluding unventilated areas.
+
 The planner takes the greater of the configured building minimum and
 20 m³/h per assumed person. Set the minimum from the building design,
 including extraction requirements. The 30 m³/h default is a planning
@@ -160,7 +165,10 @@ If both CO₂ and the nominal airflow rating are missing, automatic fan
 control uses the local fan level as its minimum.
 
 The model prefers measured total supply and scales it for planned fan speed
-changes. Otherwise it multiplies nominal flow by the supply speed fraction.
+changes using the configured fan curve. Without a curve or meter, it
+multiplies nominal flow by the supply speed fraction. See [Air
+commissioning](air-commissioning.md) for topology, calibration and meter
+requirements.
 It estimates outdoor airflow as the supply flow times the opening fraction,
 limited to one sixth of nominal flow. The independent 16% command limit
 rounds down, so modeled delivery at full speed can be less than one sixth.
@@ -388,10 +396,13 @@ pulse. Check the circuit capacity before enabling a bank.
   minimum and the winter maximum minus 0.5 °C.
 * Use measured supply airflow from the PLC or select a local m³/h sensor
   reporting at least once per minute. A missing, stale or invalid selected
-  sensor blocks resistance heating. Once HAI sees a positive PLC flow in a
-  session it treats a subsequent zero as loss of flow.
+  sensor blocks resistance heating. Once HAI observes a positive PLC flow,
+  a subsequent zero signals loss of flow, including after a restart.
 * On speed-controlled units without a flow meter, HAI estimates supply
-  flow from the nominal rating and the PLC's current final fan request.
+  flow from the commissioned curve or rating and the final PLC request.
+  The estimate allows for the full configured filter loss. A configured
+  minimum flow requires a meter. PWM quantization must fit within the
+  remaining duct temperature margin.
   For example, 3,600 m³/h at 50% gives an estimate of 1,800 m³/h. The fan
   percentage alone cannot verify airflow. HAI also requires positive
   supply pressure or a healthy, enabled supply pressure switch reported by
@@ -439,6 +450,15 @@ shutdown and entry unload attempt release. The switch setting, targets, model
 and pending output journal survive restart. After an HA restart or controller
 reconnect, Intelligence checks the running state and live overrides, then
 recomputes demand from current readings. No separate watchdog is used.
+
+An OFF request can stop the PLC program even when an output has yet to
+confirm its release. While `restore_pending` is set, HAI retains the saved
+program and blocks restart through HA. Check the actual pump output and
+restore communication before requesting a running program again. After
+disabling HAI with a failed release, verify the PLC program on site.
+If the pump has already reverted to AUTO, a remaining season selection
+waits for neutral feedback. A technician may need to stop the unit locally
+before HAI can restore that selection.
 
 ## Sensors and power
 

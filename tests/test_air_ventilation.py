@@ -305,32 +305,32 @@ def test_nominal_and_maximum_airflow_govern_speeds_and_capacity():
     assert nominal == 3300.0 and maximum == 3000.0
     assert ratio == pytest.approx(3000.0 / 3300.0)
 
-    # PLC allows 30..100%, but 6 ACH cap (3000/3300) restricts max speed to 91%.
-    assert fan_bounds(INPUTS, "supply_fan", options) == (30, 91)
-    assert fan_bounds(INPUTS, "return_fan", options) == (30, 91)
+    # PLC allows 30..100%, but 6 ACH cap (3000/3300) restricts max speed to 90%.
+    assert fan_bounds(INPUTS, "supply_fan", options) == (30, 90)
+    assert fan_bounds(INPUTS, "return_fan", options) == (30, 90)
     assert fan_commands(INPUTS, 1, options) == {"supply_fan": 36, "return_fan": 36}
     assert fan_commands(INPUTS, 2, options) == {"supply_fan": 68, "return_fan": 68}
-    assert fan_commands(INPUTS, 3, options) == {"supply_fan": 91, "return_fan": 91}
+    assert fan_commands(INPUTS, 3, options) == {"supply_fan": 90, "return_fan": 90}
 
     # Mixing outdoor capacity uses maximum building flow (3000/6 = 500 m3/h = 1 ACH),
-    # while supply flow maps fan % against nominal (3300 * 91% ≈ 3003 m3/h = 6 ACH).
+    # while supply flow maps fan % against nominal (3300 * 90% = 2970 m³/h).
     data = {
         **zone(),
         **profile_inputs(options, INPUTS, "comfort_plus", True),
         "supply_fan_min": 30,
-        "supply_fan_max": 91,
+        "supply_fan_max": 90,
         "return_fan_min": 30,
-        "return_fan_max": 91,
+        "return_fan_max": 90,
         "air_flow_m3h": None,
         "co2": 1400,
     }
     mix = mixing(data, 3)
     assert mix is not None
     assert mix.capacity == pytest.approx(500.0)
-    assert mix.flow == pytest.approx(3300.0 * 0.91)
-    # Even under severe CO2 (1400 ppm), continuous auto fan never exceeds 91% (6 ACH).
+    assert mix.flow == pytest.approx(3300.0 * 0.90)
+    # Even under severe CO2 (1400 ppm), continuous auto fan never exceeds 90%.
     s, r = continuous_fan_speeds(data, pump_on=False)
-    assert s == 91 and r <= 91
+    assert s == 90 and r <= 90
 
 
 def test_no_co2_or_rated_flow_keeps_local_auto_fan_baseline():

@@ -6,11 +6,12 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_PANEL_DIAGNOSTICS, DOMAIN, LIGHTING_UPDATED
+from .const import DOMAIN, LIGHTING_UPDATED
 from .coordinator import HombeeAirConfigEntry
 from .entity import HombeeAirRegisterEntity, device_info, is_writable
 from .intelligence.components import HEATERS
@@ -19,7 +20,6 @@ from .registers import REGISTERS
 
 _HAI_OPTION_SWITCHES: tuple[tuple[str, str], ...] = (
     ("use_wet_flow", "mdi:weather-windy"),
-    (CONF_PANEL_DIAGNOSTICS, "mdi:lan"),
 )
 
 
@@ -35,6 +35,12 @@ async def async_setup_entry(
             [HombeeCircadianSwitch(runtime), HombeeBrightnessSwitch(runtime)]
         )
         return
+    registry = er.async_get(hass)
+    retired = registry.async_get_entity_id(
+        "switch", DOMAIN, f"{DOMAIN}_{runtime.slug}_intelligence_panel_diagnostics"
+    )
+    if retired and registry.async_get(retired).config_entry_id == entry.entry_id:
+        registry.async_remove(retired)
     async_add_entities(
         [
             AirIntelligenceSwitch(runtime, entry.title),

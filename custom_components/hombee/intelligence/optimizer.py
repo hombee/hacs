@@ -9,10 +9,17 @@ Power and cost are estimates, never a dispatch guarantee or proof of savings.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import ceil, exp, floor
+from math import ceil, exp, expm1, floor
 from typing import NamedTuple
 
 from ..const import FAN_AUTO
+from .airflow import (
+    EXHAUST,
+    SUPPLY,
+    calibration_inputs,
+    flow_evidence,
+    update_calibration,
+)
 from .model import (
     AIR_TO_MASS,
     MASS_TO_AIR,
@@ -29,14 +36,17 @@ from .ratings import ratings
 from .ventilation import (
     PLAN_SECONDS,
     Mixing,
+    airflow_conflict,
     continuous_fan_speeds,
     exchange,
     fan_power_kw,
     mixing,
     nearest_gear,
+    projected_gears,
     steam_fraction,
     supply_flow,
     ventilation_gear,
+    wet_flow,
 )
 
 # Minutes, with all hourly tariff boundaries represented.
@@ -75,9 +85,9 @@ def sample_fault(sample: dict) -> str | None:
         return "invalid_ventilation_range"
     if sample.get("heating") and sample.get("cooling"):
         return "conflicting_demands"
-    if sample.get("window_open") is True:
-        return "window_open"
-    return None
+    if airflow_conflict(sample):
+        return "infeasible_airflow_limits"
+    return "window_open" if sample.get("window_open") is True else None
 
 
 def _profile_gear(sample, current, demand):
@@ -163,6 +173,9 @@ class _Plant:
     temp_low: float | None = None
     temp_high: float | None = None
     pump_allowed: bool = True
+    volume: float | None = None
+    people: float = 0
+    measured_fresh: float | None = None
 
 
 def _fan_power(sample, gear, supply_speed=None, wet_speed=None):
@@ -302,6 +315,9 @@ def _plant(sample: dict, model: dict, request: dict, gear: int) -> _Plant:
         temp_low=temp_low,
         temp_high=temp_high,
         pump_allowed=pump_allowed,
+        volume=_get(sample, "ventilated_volume_m3", 1, 1000000),
+        people=_get(sample, "people", 0, 1000, 0),
+        measured_fresh=_get(sample, "fresh_air_m3h", 0, 100000),
     )
 
 
@@ -509,6 +525,36 @@ def _discomfort(
     return temp_discomfort + hum_discomfort + 0.2 * max(0, rh - 65) ** 2 + duct_penalty
 
 
+def _moisture_load(plant, interval, mix, outdoor_air, *, ratio, condensate):
+    """Average change in g/kg per hour and effective dilution volume for steam."""
+    ambient = interval.outside_ratio
+    if not plant.volume:
+        exchange_rate = (
+            outdoor_air.delta_w + outdoor_air.leak_w
+            if outdoor_air
+            else 0 if ambient is None else 0.025 * plant.gear * (ambient - ratio)
+        )
+        return exchange_rate + condensate, plant.flow
+
+    # Integrate a well-mixed zone over the step. Only intake and infiltration
+    # exchange air with outdoors. Recirculation carries condensate out at the coil.
+    flow = mix.flow if mix else plant.flow
+    gain = condensate * flow + 50 * plant.people / DENSITY
+    turnover = 0
+    if outdoor_air and ambient is not None:
+        fresh = outdoor_air.fresh
+        inflow = max(fresh, mix.exhaust(fresh) or 0)
+        turnover = inflow * interval.hours / plant.volume
+        gain += (outdoor_air.delta_w + outdoor_air.leak_w) * flow
+    elif ambient is not None and plant.measured_fresh is not None:
+        # A dedicated outdoor meter still establishes dilution with no supply rating.
+        turnover = plant.measured_fresh * interval.hours / plant.volume
+        gain += plant.measured_fresh * (ambient - ratio)
+    dilution = -expm1(-turnover) / turnover if turnover else 1
+    effective = plant.volume / dilution
+    return gain / effective, effective
+
+
 def _transition(
     plant: _Plant, interval: _Weather, state: tuple, action: _Action, scenario: int
 ) -> tuple:
@@ -600,14 +646,9 @@ def _transition(
         passive + lift + bias + transient + scenario * 0.08
     )
     next_mass = mass + interval.hours * MASS_TO_AIR * (air - mass)
-    # Use humidity ratio to preserve water when the temperature changes.
-    ambient = interval.outside_ratio
-    moisture_gain = (
-        outdoor_air.delta_w + outdoor_air.leak_w
-        if outdoor_air
-        else 0 if ambient is None else 0.025 * plant.gear * (ambient - ratio)
+    moisture_gain, steam_volume = _moisture_load(
+        plant, interval, active_mix, outdoor_air, ratio=ratio, condensate=condensate
     )
-    moisture_gain += condensate
     if action.humidity <= 0:
         latent = latent_kw = 0.0
     elif plant.steam:
@@ -624,7 +665,7 @@ def _transition(
             - ratio
             - interval.hours * moisture_gain,
         )
-        full = plant.steam.rate * 1000 / (DENSITY * plant.flow)
+        full = plant.steam.rate * 1000 / (DENSITY * steam_volume)
         latent = min(full * fraction, deficit / interval.hours)
         latent_kw = plant.steam.power * latent / full
     elif plant.pump:
@@ -907,7 +948,9 @@ def _flexibility(sample, plant, request, path):
             (
                 "cop",
                 (
-                    plant.pump.cop(step.outdoor, 1.0, outdoor_rh=outdoor_rh)
+                    (plant.on_pump or plant.pump).cop(
+                        step.outdoor, 1.0, outdoor_rh=outdoor_rh
+                    )
                     if plant.pump
                     else 0
                 ),
@@ -929,6 +972,40 @@ def _flexibility(sample, plant, request, path):
     return result
 
 
+def _flow_summary(sample, gear, speeds):
+    """Expose projections, confidence and unmet minimums without synthetic readings."""
+    supply, exhaust = speeds or (None, None)
+    projected = {
+        SUPPLY: supply_flow(sample, gear, supply),
+        EXHAUST: wet_flow(sample, gear, exhaust),
+    }
+    result = {"fan_topology": sample.get("fan_topology", "wet_exhaust")}
+    for stream, flow in projected.items():
+        meter, source = flow_evidence(
+            sample, stream, gear, supply if stream == SUPPLY else exhaust
+        )
+        result[f"{stream}_flow_m3h"] = round(flow, 1) if flow is not None else None
+        result[f"measured_{stream}_flow_m3h"] = meter
+        result[f"{stream}_flow_source"] = source
+        result[f"{stream}_flow_measured"] = source == "measured"
+        minimum = sample.get(f"minimum_{stream}_flow_m3h")
+        if valid(minimum, 1, 100000):
+            result[f"{stream}_flow_shortfall_m3h"] = (
+                round(max(0, minimum - flow), 1) if flow is not None else None
+            )
+        for field in ("calibration", "filter_loading_pct"):
+            key = f"{stream}_{field}"
+            if key in sample:
+                result[key] = sample[key]
+    volume = sample.get("ventilated_volume_m3")
+    if valid(volume, 1, 1000000):
+        if projected[SUPPLY] is not None:
+            result["supply_ach"] = round(projected[SUPPLY] / volume, 3)
+        if valid(sample.get("fresh_air_m3h"), 0, 100000):
+            result["measured_outdoor_ach"] = round(sample["fresh_air_m3h"] / volume, 3)
+    return result
+
+
 def decide(sample: dict, model: dict) -> tuple[dict, dict]:
     """Return a proposal and new bounded JSON model without mutating inputs."""
     fault = sample_fault(sample)
@@ -945,6 +1022,11 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
             "hold": True,
             "diagnostics": {},
         }, updated
+    if calibration := update_calibration(sample, model):
+        updated["fan_calibration"] = calibration
+        sample = {**sample, **calibration_inputs(sample, updated)}
+    if speeds := projected_gears(sample):
+        sample = {**sample, **speeds}
     request = sample.get("autopilot")
     if not isinstance(request, dict):
         request = {}
@@ -958,7 +1040,6 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
     action = path.first
     chosen_speeds = None
     active_fan_kw = plant.fan_kw
-    active_flow = plant.flow
     if plant.auto_fan:
         # In auto fan mode, pick optimal ON or OFF continuous speeds.
         use_on = (
@@ -974,7 +1055,6 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         active_fan_kw = plant.on_fan_kw if use_on else plant.off_fan_kw
         if chosen_speeds is not None:
             gear = nearest_gear(chosen_speeds[0], sample)
-            active_flow = supply_flow(sample, gear, chosen_speeds[0]) or active_flow
             if ventilation not in ("co2_boost", "co2_boost_hold"):
                 ventilation = "auto_fan"
     forecast = sample.get("forecast")
@@ -983,6 +1063,18 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         and bool(forecast)
         and isinstance(forecast[0], dict)
         and "start" in forecast[0]
+    )
+    running_pump = plant.on_pump or plant.pump
+    efficiency = (
+        round(
+            running_pump.cop(
+                sample["outdoor_temperature"],
+                outdoor_rh=_get(sample, "outdoor_humidity", 1, 100),
+            ),
+            2,
+        )
+        if running_pump
+        else None
     )
     diagnostics = {
         "dew_point": round(dew_point(sample["temperature"], sample["humidity"]), 2),
@@ -1011,7 +1103,8 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "fan_mode": sample.get("fan_mode"),
         "supply_speed_target": chosen_speeds[0] if chosen_speeds else None,
         "return_speed_target": chosen_speeds[1] if chosen_speeds else None,
-        "supply_flow_m3h": round(active_flow, 1),
+        **_flow_summary(sample, gear, chosen_speeds),
+        "required_fresh_air_m3h": sample.get("required_fresh_air_m3h"),
         "nominal_air_flow_m3h": sample.get("nominal_air_flow_m3h"),
         "maximum_air_flow_m3h": sample.get("maximum_air_flow_m3h"),
         "supply_coupling": updated["physics"][1],
@@ -1023,17 +1116,9 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "coil_lag_s": plant.pump.lag if plant.pump else None,
         "pump_control_mode": "binary" if plant.pump else None,
         "pump_on": action.pump_on,
-        "estimated_full_load_cop": (
-            round(
-                (plant.on_pump or plant.pump).cop(
-                    sample["outdoor_temperature"],
-                    1.0,
-                    outdoor_rh=_get(sample, "outdoor_humidity", 1, 100),
-                ),
-                2,
-            )
-            if plant.pump
-            else None
+        "estimated_full_load_cop": efficiency,
+        "estimated_full_load_eer": (
+            efficiency if running_pump and not running_pump.heating else None
         ),
         "estimated_fan_kw": round(active_fan_kw * plant.power_scale, 3),
         "people": sample.get("people"),

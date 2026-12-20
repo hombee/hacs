@@ -27,6 +27,7 @@ from custom_components.hombee.sensor import (
     _HAI_BMS_PHASE_OPTIONS,
     _HAI_STATUS_OPTIONS,
 )
+from scripts.observation_translations import observation_translations
 
 COMPONENT_PATH = Path("custom_components/hombee")
 
@@ -60,13 +61,14 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     permissions = {f"intelligence_heater_{n}" for n in range(1, 5)}
     hai_entities = (
         1  # switch.intelligence
-        + 2  # option switches
+        + 1  # wet flow switch
         + len(permissions)
         + 5  # coil + heater types
-        + 3  # option selects
+        + 5  # option selects
         + 11  # existing option numbers
         + len(FIELDS)
         + 2  # diagnostic sensors
+        + len(observation_translations("en"))
     )
     expected = (
         len(REGISTERS)

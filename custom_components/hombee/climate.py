@@ -9,7 +9,7 @@ local objectives. Otherwise they edit the active program's register pair.
 
 from __future__ import annotations
 
-from time import monotonic
+from time import monotonic, time
 from typing import Any, ClassVar
 
 from homeassistant.components.climate import (
@@ -44,8 +44,6 @@ from .const import (
     KEY_FANS_RUNNING,
     KEY_HEATING_DEMAND,
     KEY_PROGRAM_MODE,
-    KEY_ROOM_HUMIDITY,
-    KEY_ROOM_TEMPERATURE,
     KEY_SEASON_SOURCE,
     KEY_UNIT_SEASON_BMS,
     NATIVE_FAN_MODES,
@@ -66,6 +64,8 @@ from .coordinator import (
     HombeeAirRuntime,
 )
 from .entity import device_info
+from .intelligence.auxiliary import read_roles
+from .intelligence.inputs import zone_value
 from .intelligence.ventilation import PEOPLE
 from .modbus_client import HombeeAirModbusError
 from .registers import REGISTERS_BY_KEY, HombeeAirRegister
@@ -123,6 +123,10 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
             self._runtime.slow.async_add_listener(self._handle_coordinator_update)
         )
 
+        if panel := self._runtime.panel:
+            self.async_on_remove(
+                panel.async_add_listener(self._handle_coordinator_update)
+            )
         if control := self._runtime.intelligence:
             self.async_on_remove(
                 async_dispatcher_connect(
@@ -150,37 +154,34 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
             and self._runtime.slow.last_update_success
         )
 
+    def _zone_value(self, quantity: str) -> float | None:
+        control = self._runtime.intelligence
+        raw = (
+            control.raw()
+            if control
+            else {
+                **(self._runtime.fast.data or {}),
+                **(self._runtime.slow.data or {}),
+            }
+        )
+        options = control.entry.options if self._local else {}
+        return zone_value(
+            self.hass,
+            options,
+            time(),
+            raw,
+            quantity,
+            local=bool(self._local),
+            roles=read_roles(raw, options),
+        )
+
     @property
     def native_current_temperature(self) -> float | None:
-        lead = self._raw("temperature_lead_sensor")
-        if self._local and lead == 0:
-            return (
-                self._numeric("return_temperature")
-                if self._raw("return_temperature") != -32768
-                else None
-            )
-        if lead in (0, 1):
-            return self._regulation_value(
-                "temp_to_regulation",
-                "supply_temperature" if lead == 0 else "return_temperature",
-            )
-        return self._numeric(KEY_ROOM_TEMPERATURE)
+        return self._zone_value("temperature")
 
     @property
     def current_humidity(self) -> float | None:
-        if self._raw("humidity_lead_sensor") == 0:
-            return self._regulation_value("hum_to_regulation", "return_humidity")
-        return self._numeric(KEY_ROOM_HUMIDITY)
-
-    def _regulation_value(self, key: str, fallback: str) -> float | None:
-        """Prefer the controller feedback, retaining real zero readings."""
-        for source in (key, fallback):
-            if (
-                self._raw(source) != -32768
-                and (value := self._numeric(source)) is not None
-            ):
-                return value
-        return None
+        return self._zone_value("humidity")
 
     def _uses_temperature_range(self) -> bool:
         if self.hvac_mode != HVACMode.HEAT_COOL:

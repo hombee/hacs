@@ -24,6 +24,13 @@ from custom_components.hombee.registers import (  # noqa: E402
     REGISTERS,
     HombeeAirRegister,
 )
+from scripts.installation_translations import (  # noqa: E402
+    choices,
+    installation_help,
+    installation_labels,
+    ratings_labels,
+)
+from scripts.observation_translations import observation_translations  # noqa: E402
 
 COMPONENT_PATH = ROOT / "custom_components/hombee"
 TRANSLATIONS_PATH = COMPONENT_PATH / "translations"
@@ -81,6 +88,7 @@ def _entity_entry(
 
 def _ratings(pl: bool) -> dict[str, str]:
     return {
+        **ratings_labels(pl),
         "rated_wet_flow_m3h": (
             "Nominalny przepływ wywiewu mokrego" if pl else "Rated wet exhaust airflow"
         ),
@@ -154,9 +162,13 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
             "HAI: pomiar wywiewu mokrego" if pl else "HAI: wet exhaust flow sensor"
         )
     }
-    entities["switch"]["intelligence_panel_diagnostics"] = {
-        "name": "HAI: diagnostyka panelu" if pl else "HAI: panel diagnostics"
-    }
+    for key, states in choices(pl).items():
+        if key == "glycol_type":
+            states["unconfigured"] = "Nie ustawiono" if pl else "Unconfigured"
+        entities["select"][f"intelligence_{key}"] = {
+            "name": f"HAI: {installation_labels(pl)[key]}",
+            "state": states,
+        }
     entities["select"]["intelligence_coil_type"] = {
         "name": "HAI: typ chłodnico-nagrzewnicy" if pl else "HAI: reversible coil type",
         "state": pumps,
@@ -278,6 +290,7 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
             "external": "Zewnętrzna" if pl else "External",
         },
     }
+    entities["sensor"].update(observation_translations(language))
     return entities
 
 
@@ -329,26 +342,36 @@ def _with_generated_sections(
         }
     }
     options.setdefault("error", {}).pop("missing_coil", None)
-    options["error"]["invalid_fan_curve"] = (
-        "Podaj trzy niemalejące liczby całkowite od 1 do 100 oddzielone przecinkami."
+    options["error"].pop("invalid_fan_curve", None)
+    options["error"]["minimum_above_capacity"] = (
+        "Minimalny przepływ przekracza skonfigurowaną wydajność."
         if pl
-        else "Enter three nondecreasing integers from 1 to 100 separated by commas."
+        else "Minimum airflow exceeds the configured capacity."
     )
+    options["error"]["exhaust_meter_required"] = (
+        "Najpierw włącz potwierdzony pomiar przepływu wywiewu z centrali."
+        if pl
+        else "Enable the verified return airflow meter first."
+    )
+    for key, states in choices(pl).items():
+        selectors[key] = {"options": states}
     options.setdefault("step", {})["air"] = {
         "title": "Hombee Air",
         "description": (
+            "Smart Controls jest odczytywany lokalnie przez HTTP na porcie 80. "
             "Przełącznik „HAI: sterowanie” na urządzeniu włącza lokalne "
             "sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji "
             "do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, "
             "aby wykryć je na urządzeniu centrali."
             if language == "pl"
-            else "The HAI: control switch enables local control and "
+            else "Smart Controls is read automatically over local HTTP on port 80. "
+            "The HAI: control switch enables local control and "
             "sends measurement, energy and decision history to Hombee. Sensors "
             "are optional. Leave meters blank to detect them on the Air device."
         ),
         "data": {
             **{
-                key: f"{label} ({FIELDS[key].unit})"
+                key: f"{label} ({FIELDS[key].unit})" if FIELDS[key].unit else label
                 for key, label in _ratings(pl).items()
             },
             "use_wet_flow": (
@@ -479,12 +502,9 @@ def _with_generated_sections(
                 if language == "pl"
                 else "Purchase price per kWh"
             ),
-            "panel_diagnostics": (
-                "Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)"
-                if language == "pl"
-                else "Read local Smart Controls diagnostics (HTTP, port 80)"
-            ),
+            **installation_labels(pl),
         },
+        "data_description": installation_help(pl),
     }
     air = options["step"]["air"]
     air["data"] = {key: f"HAI: {label}" for key, label in air["data"].items()}

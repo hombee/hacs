@@ -252,7 +252,7 @@ async def test_ui_can_save_and_clear_air_options(hass, direct):
         for flows in (FLOWS, {}):
             result = await flow.async_init(control.entry.entry_id)
             assert result["step_id"] == "air"
-            data = {"panel_diagnostics": False, **flows}
+            data = flows
             saved = await flow.async_configure(result["flow_id"], data)
             await hass.async_block_till_done()
             assert saved["type"] == "create_entry"
@@ -284,10 +284,10 @@ async def test_rereads_permit_before_command(hass, direct):
     client, control = direct
     original = control.verify
 
-    async def lose_permit(raw, key, value):
+    async def lose_permit(raw, key, value, **kwargs):
         if key == COIL:
             client.raw["do_heat_cool_heat_dout_val"] = False
-        await original(raw, key, value)
+        await original(raw, key, value, **kwargs)
 
     with patch.object(control, "verify", lose_permit):
         await _switch(hass, True)
@@ -391,7 +391,7 @@ async def _select(hass, key, option):
     assert hass.states.get(entity).state == option
 
 
-async def _commission(hass, direct, source="air_to_air", **options):
+async def _commission(hass, direct, source="air_to_air", *, flow=600, **options):
     client, control = direct
     hass.config_entries.async_update_entry(
         control.entry, options={**control.entry.options, **BACKUP, **options}
@@ -404,7 +404,7 @@ async def _commission(hass, direct, source="air_to_air", **options):
         en_heater1=True,
         en_pc1=True,
         supply_temperature=190,
-        supply_air_flow_val_mdb=600,
+        supply_air_flow_val_mdb=flow,
     )
     orig_write = client.async_write
 
@@ -451,7 +451,7 @@ async def test_defrost_closed_loop(hass, direct):
 
 
 async def test_defrost_with_pressure_and_rated_fan(hass, direct):
-    client, control = await _commission(hass, direct, nominal_air_flow_m3h=3600)
+    client, control = await _commission(hass, direct, flow=0, nominal_air_flow_m3h=3600)
     client.raw.update(
         alarm_pc1_defrost=True,
         supply_air_flow_val_mdb=0,
@@ -494,7 +494,7 @@ async def test_defrost_meter_takes_priority_and_loss_blocks_estimation(hass, dir
 
 
 async def test_defrost_pressure_switch_and_inhibits(hass, direct):
-    client, control = await _commission(hass, direct, nominal_air_flow_m3h=3600)
+    client, control = await _commission(hass, direct, flow=0, nominal_air_flow_m3h=3600)
     raw = {
         **client.raw,
         **await control.read(components.PERMITS),
@@ -606,10 +606,10 @@ async def test_recheck_before_backup_write(hass, direct):
     await _scan(hass, control)
     original = control.verify
 
-    async def lost_defrost(raw, key, value):
+    async def lost_defrost(raw, key, value, **kwargs):
         if key == RESISTOR:
             client.raw["alarm_pc1_defrost"] = False
-        await original(raw, key, value)
+        await original(raw, key, value, **kwargs)
 
     with patch.object(control, "verify", lost_defrost):
         await _switch(hass, True)
@@ -706,9 +706,7 @@ async def test_options_save_and_clear_backup(hass, direct):
             {},
         ):
             result = await flow.async_init(control.entry.entry_id)
-            saved = await flow.async_configure(
-                result["flow_id"], {"panel_diagnostics": False, **options}
-            )
+            saved = await flow.async_configure(result["flow_id"], options)
             await hass.async_block_till_done()
             assert saved["type"] == "create_entry"
             for key in (*BACKUP, "defrost_entity", "supply_flow_entity"):
@@ -720,27 +718,26 @@ async def test_max_airflow_validated_and_caps_fan_speeds(hass, direct):
     flow = hass.config_entries.options
     result = await flow.async_init(control.entry.entry_id)
     data = {
-        "panel_diagnostics": False,
         "nominal_air_flow_m3h": 3000,
         "maximum_air_flow_m3h": 3300,
     }
     saved = await flow.async_configure(result["flow_id"], data)
     assert saved["errors"] == {"maximum_air_flow_m3h": "invalid_max_air_flow"}
 
-    # With 3300 nominal / 3000 max, high gear and auto mode cap at 91% (6 ACH).
+    # With 3300 nominal / 3000 max, high gear and auto mode cap at 90% (2970 m³/h).
     client.raw["ret_air_co2_lev_mdb"] = 600
     await _scan(hass, control)
     hass.config_entries.async_update_entry(control.entry, options=FLOWS)
     await control.async_set_target("fan_mode", "high", allow_inactive=True)
     await _switch(hass, True)
     assert control.status == "active"
-    assert client.raw[SUPPLY] == 91 and client.raw[RETURN] == 91
+    assert client.raw[SUPPLY] == 90 and client.raw[RETURN] == 90
     await control.async_set_target("fan_mode", "medium")
     assert client.raw[SUPPLY] == 68 and client.raw[RETURN] == 68
     await control.async_set_target("fan_mode", "low")
     assert client.raw[SUPPLY] == 36 and client.raw[RETURN] == 36
     await control.async_set_target("fan_mode", "auto")
-    assert 30 <= client.raw[SUPPLY] <= 91 and 30 <= client.raw[RETURN] <= 91
+    assert 30 <= client.raw[SUPPLY] <= 90 and 30 <= client.raw[RETURN] <= 90
 
 
 async def test_control_without_native_pid_demand(hass, direct):
@@ -861,9 +858,7 @@ async def test_flow_configuration_and_clear(hass, direct):
             {},
         ):
             result = await flow.async_init(control.entry.entry_id)
-            saved = await flow.async_configure(
-                result["flow_id"], {"panel_diagnostics": False, **values}
-            )
+            saved = await flow.async_configure(result["flow_id"], values)
             await hass.async_block_till_done()
             assert saved["type"] == "create_entry"
             for key in (
@@ -893,7 +888,7 @@ async def test_supply_lead_uses_return_for_the_building(hass, direct):
 
 
 async def test_estimated_ventilation_never_authorizes_resistance(hass, direct):
-    client, control = await _commission(hass, direct, nominal_air_flow_m3h=1500)
+    client, control = await _commission(hass, direct, flow=0, nominal_air_flow_m3h=1500)
     client.raw.update(alarm_pc1_defrost=True, supply_air_flow_val_mdb=0)
     await _scan(hass, control)
     await _switch(hass, True)
@@ -985,7 +980,9 @@ async def test_equipment_ratings_and_pump_reach_ha_dispatch(hass, direct):
     plan = control.last_decision
     assert plan["diagnostics"]["coil_type"] == "air_to_water"
     assert plan["nominal_air_flow_m3h"] == 2200
-    assert plan["wet_flow_measured"]
+    assert plan["measured_return_flow_m3h"] == 225
+    assert plan[RETURN] != 75 and not plan["wet_flow_measured"]
+    assert plan["return_flow_source"] == "measurement_projection"
     assert client.raw[COIL] == 0
     assert all(k in components.DIRECT for k, _ in client.writes)
 
