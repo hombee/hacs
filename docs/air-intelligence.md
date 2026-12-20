@@ -451,6 +451,15 @@ and pending output journal survive restart. After an HA restart or controller
 reconnect, Intelligence checks the running state and live overrides, then
 recomputes demand from current readings. No separate watchdog is used.
 
+An OFF request can stop the PLC program even when an output has yet to
+confirm its release. While `restore_pending` is set, HAI retains the saved
+program and blocks restart through HA. Check the actual pump output and
+restore communication before requesting a running program again. After
+disabling HAI with a failed release, verify the PLC program on site.
+If the pump has already reverted to AUTO, a remaining season selection
+waits for neutral feedback. A technician may need to stop the unit locally
+before HAI can restore that selection.
+
 ## Sensors and power
 
 Use **Configure** on the Air entry. Leave optional entities blank to use

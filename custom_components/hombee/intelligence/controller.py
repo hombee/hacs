@@ -52,6 +52,7 @@ from .options import OPTION_KEYS, airflow_errors, option_error_message, option_s
 from .pc import CHANNELS, PumpChangeover
 from .telemetry import Telemetry, reading_delta
 from .ventilation import (
+    FAN_KEYS,
     MAX_OPENING,
     MIXER,
     PEOPLE,
@@ -237,7 +238,7 @@ class AirIntelligence:
             "analytics": self.telemetry.status(),
             "bms": self.bms.snapshot(),
             "pump_channel": self.bms.channel,
-            "restore_pending": bool(self.owned) and self.status == "error",
+            "restore_pending": self.has_control_journal and self.status == "error",
             "meter_checkpoint_pending": self._meter_pending,
             "autopilot": bool(advice),
             "autopilot_site": advice.get("site_id"),
@@ -353,8 +354,7 @@ class AirIntelligence:
             raise HomeAssistantError("Unknown saved pump channel")
         if channel in CHANNELS[1:]:
             self.bms = PumpChangeover(self, channel)
-        if any(k in self.owned for k in self.bms.commands):
-            self.bms.load(state.get("bms"))
+        self.bms.load(state.get("bms"))
         await self.telemetry.async_load()
         if self.enabled:
             await self.telemetry.async_enable()
@@ -371,7 +371,7 @@ class AirIntelligence:
         self.stop_listener = self.hass.bus.async_listen_once(
             EVENT_HOMEASSISTANT_STOP, self.stop
         )
-        if self.enabled or self.owned or self._meter_pending:
+        if self.enabled or self.has_control_journal or self._meter_pending:
             await self.run(force=True)
 
     @callback
@@ -392,7 +392,7 @@ class AirIntelligence:
         if self.runtime.fast.last_update_success:
             self.trim.remember_meter(self.runtime.fast.data or {})
         if (
-            (self.enabled or self.owned or self._meter_pending)
+            (self.enabled or self.has_control_journal or self._meter_pending)
             and not self.closed
             and (self._task is None or self._task.done())
         ):
@@ -466,8 +466,15 @@ class AirIntelligence:
                     self.notify()
                     raise
             self.notify()
-            if not enabled and self.owned:
-                raise HomeAssistantError("Control restore pending until reconnection")
+
+    @property
+    def has_control_journal(self):
+        """Include season selections even if a command was never acquired."""
+        return bool(self.owned or self.bms.journal)
+
+    def require_handback(self):
+        if self.has_control_journal:
+            raise HomeAssistantError("Control restore pending until reconnection")
 
     @property
     def current_profile(self):
@@ -486,6 +493,7 @@ class AirIntelligence:
 
     async def _restore_pre_off_program(self) -> None:
         """Restore PLC program_mode if HAI turned the unit off."""
+        self.require_handback()
         if self.pre_off_program is None:
             return
         await self._resume_program(self.pre_off_program)
@@ -510,10 +518,14 @@ class AirIntelligence:
             self.pre_off_program = current_program
             await self.save()
         self.clear_hint()
-        if self.owned:
+        if self.has_control_journal:
             await self.handback("hvac_off")
-        self.status = "off"
-        self.reason = "hvac_off"
+        # Stopping the PLC is still safe if a pump stop failed. It does not
+        # confirm that an active override was removed.
+        if self.has_control_journal:
+            self.status, self.reason = "error", "restore_pending"
+        else:
+            self.status, self.reason = "off", "hvac_off"
         if (
             self.runtime.slow.last_update_success
             and self.raw().get(KEY_PROGRAM_MODE) != PROGRAM_OFF
@@ -598,6 +610,18 @@ class AirIntelligence:
             )
             if self.closed or (not self.enabled and not allow_inactive) or not valid:
                 raise HomeAssistantError("Invalid or inactive Air Intelligence target")
+            resume = (
+                self.enabled
+                and key == "hvac_mode"
+                and value != HVACMode.OFF
+                and (
+                    self.pre_off_program is not None
+                    or self.raw().get(KEY_PROGRAM_MODE) == PROGRAM_OFF
+                )
+            )
+            if resume:
+                # Do not persist a restart request over a failed OFF handback.
+                self.require_handback()
             old, old_profile = self.targets, self.profile
             if is_profile:
                 self.profile = value
@@ -614,10 +638,7 @@ class AirIntelligence:
                 if key == "hvac_mode" and value == HVACMode.OFF:
                     await self._apply_hvac_off()
                 else:
-                    if key == "hvac_mode" and (
-                        self.pre_off_program is not None
-                        or self.raw().get(KEY_PROGRAM_MODE) == PROGRAM_OFF
-                    ):
+                    if resume:
                         try:
                             await self._resume_program(
                                 self.pre_off_program or PROGRAM_COMFORT
@@ -910,6 +931,10 @@ class AirIntelligence:
 
     async def verify_selection(self, points=()):
         """No season change or restart under an alarm or lost panel permit."""
+        # BMS selections supply their own neutral checks. A program restart
+        # requires the entire previous set of overrides to be released.
+        if not points:
+            self.require_handback()
         fresh = await self.read(dict.fromkeys((*_SAFETY_READS, *OVERRIDES, *points)))
         await self.refresh_panel(force=True)
         live = {**self.raw(), **fresh}
@@ -977,7 +1002,20 @@ class AirIntelligence:
         linked.publish(self.hass, self.entry.entry_id, None, [])
         self.status = "hold" if self.enabled else "off"
         self.reason = reason
-        return await self.restore(self.owned)
+        writes = await self.restore(self.owned)
+        if self.bms.journal and self.owned.keys().isdisjoint(self.bms.commands):
+            # A failed takeover can leave only the season checkpoint. Never
+            # acquire a pump just to release these settings.
+            journal = self.bms.journal
+            try:
+                await self.bms.release(writes)
+                self.bms.journal = {}
+                await self.save()
+            except _ERRORS:
+                self.bms.journal = journal
+                self.status, self.reason = "error", "restore_pending"
+                _LOGGER.warning("BMS restoration pending", exc_info=True)
+        return writes
 
     async def restore_pc(self, writes):
         if self.bms.journal:
@@ -1110,9 +1148,9 @@ class AirIntelligence:
         status = self.trim.flow_status(self.hass, options, now, raw)
         return None if status["airflow_limits_met"] else "airflow_unconfirmed"
 
-    async def verify(self, raw, key, value):
+    async def verify(self, raw, key, value, *, commands=None):
         extra = self.bms.extra if key in self.bms.commands and self.bms.enabled else ()
-        if key in ("supply_fan_manual_override", "return_fan_manual_override"):
+        if key in FAN_KEYS:
             roles = self.entry.options.get("probe_roles", {})
             extra = tuple(
                 f"ain_aux{slot[-1]}_prb_val"
@@ -1135,10 +1173,15 @@ class AirIntelligence:
         if reason := self.check(live, now):
             raise ValueError(reason)
         if value != components.AUTO:
-            self.verify_probes(live, key, now, value=value)
-        if (
-            fresh[key] != raw[key]
-            or fresh["unit_cool_heat_mode"] != raw["unit_cool_heat_mode"]
+            self.verify_probes(live, key, now, value=value, commands=commands)
+        paired = (
+            key in FAN_KEYS
+            and value != components.AUTO
+            and self.entry.options.get("fan_topology") == "balanced"
+        )
+        expected = FAN_KEYS if paired else (key,)
+        if any(fresh[k] != raw[k] for k in expected) or (
+            fresh["unit_cool_heat_mode"] != raw["unit_cool_heat_mode"]
         ):
             raise ValueError("actuator_or_direction_changed")
         if backup and value != components.AUTO:
@@ -1165,7 +1208,7 @@ class AirIntelligence:
         filters = maintenance.snapshot().get("filters") if maintenance else None
         sample.update(calibration_inputs(sample, self.model, filters))
 
-    def verify_probes(self, live, key, now, *, value=None):
+    def verify_probes(self, live, key, now, *, value=None, commands=None):
         """Recheck planner inputs that could expire while saving the journal."""
         sample = make_sample(
             self.hass,
@@ -1180,7 +1223,16 @@ class AirIntelligence:
             flow_seen=self.trim.flow_seen,
         )
         self._calibrate_flows(sample)
-        verify_fan_speed(sample, key, value)
+        if key in FAN_KEYS:
+            # Include unchanged targets in this batch. If a partner command was
+            # omitted, use the active override or the freshly read native speed.
+            targets = {
+                name: target
+                for name in FAN_KEYS
+                if (target := (commands or {}).get(name, live.get(name)))
+                != components.AUTO
+            }
+            verify_fan_speed(sample, key, value, fan_targets=targets)
         if reason := sample_fault(sample):
             raise ValueError(reason)
         if self.entry.options.get("window_entity") and sample["window_open"] is None:
@@ -1227,7 +1279,7 @@ class AirIntelligence:
             pending = [base, value, raw[key]]
             await self.save(pending={key: pending})
             try:
-                await self.verify(snapshot, key, value)
+                await self.verify(snapshot, key, value, commands=changes)
             except _ERRORS:
                 await self.save()
                 raise
@@ -1294,7 +1346,7 @@ class AirIntelligence:
                 return
             if self.enabled:
                 await self._process(force)
-            elif self.owned:
+            elif self.has_control_journal:
                 await self.handback("native")
             await self._retry_meter_checkpoint()
             self.notify()

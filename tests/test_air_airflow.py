@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 from test_air_components import INPUTS, direct
+from test_air_components import RETURN as RETURN_COMMAND
 from test_air_components import SUPPLY as SUPPLY_COMMAND
 from test_air_pump import commissioned
 from test_air_ventilation import PLAN
@@ -365,6 +366,24 @@ def test_flow_readings_are_distinct_from_projections_at_changed_speeds():
     assert projected["fresh_air_measured"] and projected["measured_fresh_air_m3h"] == 50
 
 
+@pytest.mark.parametrize("loss", [None, 0])
+def test_uncommissioned_filter_loss_does_not_disrupt_calibration(loss):
+    sample = {
+        "nominal_air_flow_m3h": 1000,
+        "supply_speed": 50,
+        "air_flow_m3h": 400,
+        "supply_filter_loss_pct": loss,
+    }
+    model = {}
+    for minute in range(10):
+        sample.update(
+            now=minute * 60, supply_filter_loading_pct=50 + 0.1 * (minute % 2)
+        )
+        model["fan_calibration"] = update_calibration(sample, model)
+    sample.update(air_flow_m3h=None, supply_filter_loading_pct=None)
+    assert calibration_inputs(sample, model) == {"supply_calibration": 0.8}
+
+
 def test_filter_evidence_invalidates_prior_before_applying_a_new_loss():
     data = {
         "nominal_air_flow_m3h": 1000,
@@ -456,6 +475,114 @@ def test_measured_total_return_also_respects_building_cap_at_write():
         "wet_speed": 50,
         "wet_flow_m3h": 500,
     }
+    data["supply_speed"] = 74
     verify_fan_speed(data, "return_fan_manual_override", 66)
     with pytest.raises(ValueError, match="fan_limits_changed"):
         verify_fan_speed(data, "return_fan_manual_override", 75)
+
+
+def _balanced_inputs():
+    return {
+        "fan_topology": "balanced",
+        "supply_fan_curve": [[0, 0], [100, 1000]],
+        "exhaust_fan_curve": [[0, 0], [100, 1000]],
+        "use_wet_flow": True,
+    }
+
+
+@pytest.mark.parametrize("flow", [400, 450])
+def test_balanced_pair_rechecked_even_if_each_command_still_fits(flow):
+    options = _balanced_inputs()
+    raw = {
+        **INPUTS,
+        "supply_fan_request": 500,
+        "return_fan_request": 500,
+        "supply_air_flow_val_mdb": 500,
+        "return_air_flow_val_mdb": flow,
+    }
+    sample = make_sample(
+        None,
+        options,
+        time(),
+        raw,
+        {
+            **DEFAULT_TARGETS,
+            "fan_mode": "medium",
+        },
+        meters={},
+        hint={},
+        forecast=[],
+    )
+    commands = {SUPPLY_COMMAND: 75, RETURN_COMMAND: 75}
+    # At 450 the mixer can admit enough outdoor air but the pair is still unbalanced.
+    assert (mixing(sample, 2, supply_speed=75, wet_speed=75) is None) == (flow == 400)
+    for key in commands:
+        with pytest.raises(ValueError, match="fan_balance_changed"):
+            verify_fan_speed(sample, key, 75, fan_targets=commands)
+    fresh = fan_commands(raw, 2, options, sample=sample)
+    if flow == 400:
+        assert fresh == {"supply_fan": 60, "return_fan": 75}
+    pair = {SUPPLY_COMMAND: fresh["supply_fan"], RETURN_COMMAND: fresh["return_fan"]}
+    for key, target in pair.items():
+        verify_fan_speed(sample, key, target, fan_targets=pair)
+
+
+@pytest.mark.parametrize(
+    ("unchanged", "omit", "changed_before"),
+    [
+        (None, False, SUPPLY_COMMAND),
+        (None, False, RETURN_COMMAND),
+        (RETURN_COMMAND, False, SUPPLY_COMMAND),
+        (SUPPLY_COMMAND, False, RETURN_COMMAND),
+        (RETURN_COMMAND, True, SUPPLY_COMMAND),
+        (SUPPLY_COMMAND, True, RETURN_COMMAND),
+    ],
+)
+async def test_balanced_pair_rechecked_at_each_journal_boundary(
+    hass, direct, unchanged, omit, changed_before
+):
+    client, control = direct
+    hass.config_entries.async_update_entry(control.entry, options=_balanced_inputs())
+    client.raw.update(
+        supply_fan_request=500,
+        return_fan_request=500,
+        supply_air_flow_val_mdb=500,
+        return_air_flow_val_mdb=500,
+    )
+    commands = {SUPPLY_COMMAND: 75, RETURN_COMMAND: 75}
+    await control.runtime.fast.async_refresh()
+    await control.runtime.slow.async_refresh()
+    await hass.async_block_till_done()
+    control.targets.update(fan_mode="medium", fan_gear=2)
+    raw = control.raw()
+    if unchanged:
+        raw[unchanged] = client.raw[unchanged] = 75
+        control.owned[unchanged] = [101, 75]
+        if omit:
+            del commands[unchanged]
+    control.trim.remember_meter(raw)
+    await control.save()
+    await control.verify(raw, changed_before, 75, commands=commands)
+    if unchanged and not omit:
+        # A partner skipped by write_changes must still match its snapshot.
+        client.raw[unchanged] = 40
+        with pytest.raises(ValueError, match="actuator_or_direction_changed"):
+            await control.verify(raw, changed_before, 75, commands=commands)
+        client.raw[unchanged] = 75
+    save = control.save
+
+    async def meter_changed(**kwargs):
+        await save(**kwargs)
+        if changed_before in kwargs.get("pending", {}):
+            client.raw["return_air_flow_val_mdb"] = 400
+
+    with (
+        patch.object(control, "save", meter_changed),
+        pytest.raises(ValueError, match="fan_balance_changed"),
+    ):
+        await control.apply(raw, commands)
+    assert (changed_before, 75) not in client.writes
+    if unchanged is None and changed_before == RETURN_COMMAND:
+        assert client.writes == [(SUPPLY_COMMAND, 75)]
+    else:
+        assert not client.writes

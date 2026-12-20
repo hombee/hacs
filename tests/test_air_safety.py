@@ -12,7 +12,7 @@ from test_air_intelligence import COIL, _panel, _switch, unit
 from test_air_panel_transport import Panel
 from test_air_pump import commissioned
 from test_air_ventilation import PLAN
-from test_climate import CLIMATE_ENTITY, _setup_mock_client
+from test_climate import CLIMATE_ENTITY, MockModbusClient, _setup_mock_client
 
 from custom_components.hombee.intelligence import bms
 from custom_components.hombee.intelligence.controller import AirIntelligence
@@ -25,6 +25,7 @@ from custom_components.hombee.intelligence.inputs import (
 )
 from custom_components.hombee.modbus_client import HombeeAirModbusError
 from custom_components.hombee.probes import probe_value
+from custom_components.hombee.registers import REGISTERS_BY_KEY
 
 __all__ = ["direct", "pc_unit", "pump", "unit"]
 
@@ -567,3 +568,78 @@ async def test_failed_meter_checkpoint_retains_modbus_and_retries(hass):
     assert not control.attributes["meter_checkpoint_pending"]
     assert (await control.store.async_load())["supply_meter_seen"]
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("disable", [False, True])
+async def test_failed_coil_release_blocks_program_restart(pump, disable, monkeypatch):
+    client, control, _ = pump
+    await heating(pump)
+    client.writes.clear()
+    write = client.async_write
+    reject_stop = True
+
+    async def reject_only_pump_stop(point, value):
+        if point.key == "program_mode":
+            return await MockModbusClient.async_write(client, point, value)
+        if reject_stop and point.key == COIL and value == 0:
+            raise HombeeAirModbusError("pump stop rejected")
+        return await write(point, value)
+
+    monkeypatch.setattr(client, "async_write", reject_only_pump_stop)
+    await control.async_set_target("hvac_mode", "off")
+    assert client.raw["program_mode"] == 0 and client.raw[COIL] == 100
+    assert control.reason == "restore_pending"
+    assert control.status == "error" and control.attributes["restore_pending"]
+    with pytest.raises(HomeAssistantError, match=r"restore pending|resume"):
+        if disable:
+            await control.async_set_enabled(False)
+        else:
+            await control.async_set_target("hvac_mode", "heat")
+    assert client.writes == [("program_mode", 0)]
+    assert control.attributes["restore_pending"] and control.reason == "restore_pending"
+    state = await control.store.async_load()
+    assert state["targets"]["hvac_mode"] == control.targets["hvac_mode"] == "off"
+    assert state["pre_off_program"] == control.pre_off_program == 3
+    assert state["outputs"][COIL] == [101, 0, 100]
+
+    program = REGISTERS_BY_KEY["program_mode"]
+    if disable:
+        with pytest.raises(HomeAssistantError, match="restore pending"):
+            await control.runtime.async_write(program, 3)
+        await control.runtime.async_write(program, 0)
+        assert client.raw["program_mode"] == 0
+    reject_stop = False
+    await control.run(force=True)
+    assert not control.owned and not control.bms.journal
+    assert client.raw[COIL] == 101 and client.raw["program_mode"] == 0
+    if disable:
+        await control.runtime.async_write(program, 3)
+        assert client.raw["program_mode"] == 3
+    else:
+        await control.async_set_target("hvac_mode", "heat")
+        assert client.raw["program_mode"] == 3 and control.pre_off_program is None
+
+
+async def test_off_reconciles_unacquired_bms_journal_without_taking_over(unit):
+    client, control = unit
+    control.bms.journal = {bms.SOURCE: [3, 3]}
+    await control._apply_hvac_off()
+    assert not control.has_control_journal
+    assert client.writes == [("program_mode", 0)]
+    assert client.raw[COIL] == 101
+
+
+async def test_unowned_bms_settings_wait_for_neutral_then_retry(unit):
+    client, control = unit
+    client.raw[bms.SOURCE] = 1
+    control.bms.journal = {bms.SOURCE: [3, 1]}
+    await control._apply_hvac_off()
+    assert client.writes == [("program_mode", 0)]
+    assert control.attributes["restore_pending"] and control.bms.journal
+    client.raw.update(
+        dict.fromkeys((COIL, bms.START, bms.HEAT, bms.COOL, bms.OUTPUT), 0)
+    )
+    await control.run()
+    assert client.writes == [("program_mode", 0), (bms.SOURCE, 3)]
+    assert not control.has_control_journal
+    assert not (await control.store.async_load())["bms"]

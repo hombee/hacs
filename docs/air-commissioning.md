@@ -19,6 +19,9 @@ in local HA storage. Removing the integration removes that local history.
    and HR417 controls the wet exhaust. With balanced return, HR417 controls
    total extract. A bank with two fans on one output uses their combined
    curve. The planner accounts for recirculation when comparing streams.
+   In balanced mode HAI checks both pending speeds together before each
+   fan write. A changed override, insufficient return or an infeasible
+   damper position invalidates the plan.
 3. Enter each fan curve as 2 to 21 increasing pairs of speed in percent
    and flow in m³/h, for example `[[0, 0], [50, 1650], [100, 3600]]`.
    Use data from the installed operating point. Where a meter is available,

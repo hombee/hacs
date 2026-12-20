@@ -300,12 +300,24 @@ class Changeover:
         """Stop first, restore pre-HAI season registers, then allow HR425 restore."""
         self.phase, self.request = "restoring", "off"
         raw = await self.read()
-        await self.stop(raw, writes)
+        owned = not self.unit.owned.keys().isdisjoint(self.commands)
+        if owned:
+            await self.stop(raw, writes)
+        elif not any(
+            raw[key] != values[0] and raw[key] in values[1:]
+            for key, values in self.journal.items()
+        ):
+            self.phase = "disabled"
+            return
         if not neutral(self.feedback):
             raise ValueError("bms_stop_unconfirmed")
         for key in _RESTORE_ORDER:
             values = self.journal.get(key)
-            if values is not None and self.feedback[key] != values[0]:
+            if (
+                values is not None
+                and self.feedback[key] != values[0]
+                and (owned or self.feedback[key] in values[1:])
+            ):
                 await self.select(key, values[0], writes, restoring=True)
         fresh = await self.read()
         if not neutral(fresh) or (

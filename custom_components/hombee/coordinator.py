@@ -27,6 +27,8 @@ from .air_panel import AirPanelCoordinator
 from .const import (
     DOMAIN,
     FAST_SCAN_INTERVAL,
+    KEY_PROGRAM_MODE,
+    PROGRAM_OFF,
     SLOW_SCAN_INTERVAL,
 )
 from .modbus_client import (
@@ -123,13 +125,17 @@ class HombeeAirRuntime:
     async def async_write(self, register: HombeeAirRegister, raw_value: int) -> None:
         """Writes a point and refreshes the owning coordinator."""
         control = self.intelligence
-        if control and (control.enabled or control.owned or control.lock.locked()):
+        if control and (
+            control.enabled or control.has_control_journal or control.lock.locked()
+        ):
             async with control.lock:
                 if control.enabled:
                     raise HomeAssistantError(
                         "Cannot write controller parameters while "
                         "Hombee Air Intelligence is enabled"
                     )
+                if register.key == KEY_PROGRAM_MODE and raw_value != PROGRAM_OFF:
+                    control.require_handback()
                 await self.client.async_write(register, raw_value)
         else:
             await self.client.async_write(register, raw_value)

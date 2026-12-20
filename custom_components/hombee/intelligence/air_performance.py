@@ -185,9 +185,9 @@ def _compare(history, key, day, ratio, elapsed):
     if not days or days[-1][0] != day:
         # Pin the first three qualifying days independently of the rolling
         # comparison window. Keep chronological order across storage reloads.
-        reference = [row for row in days if _qualified(row)][:3]
-        recent = [row for row in days if row[0] > day - 180 and row not in reference]
-        days[:] = sorted(reference + recent[-10:])
+        qualified = [row for row in days if _qualified(row)]
+        recent = [row for row in qualified[3:] if row[0] > day - 180]
+        days[:] = qualified[:3] + recent[-10:]
         days.append([day, 0, ratio])
     _, seconds, mean = days[-1]
     if elapsed:

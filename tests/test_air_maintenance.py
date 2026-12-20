@@ -379,3 +379,13 @@ def test_only_recent_comparison_days_expire_after_a_gap():
         result = _compare(history, "heating", day, 3, 600)
         assert "degradation_pct" not in result
     assert _compare(history, "heating", 202, 3, 600)["degradation_pct"] == 25
+
+
+def test_short_runs_do_not_displace_qualified_pump_history():
+    history = {}
+    for day in range(1, 18):
+        elapsed = 60 if 7 <= day <= 16 else 600
+        result = _compare(history, "heating", day, 4 if day <= 3 else 3, elapsed)
+        if day >= 6:
+            assert result["degradation_pct"] == 25
+    assert result["matched_days"] == 7

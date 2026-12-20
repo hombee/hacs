@@ -24,6 +24,7 @@ from .ratings import ratings
 
 PLAN_SECONDS = 60
 MIXER = "mix_damper_manual_override"
+FAN_KEYS = ("supply_fan_manual_override", "return_fan_manual_override")
 PEOPLE = {PRESET_ECONOMY: 0, PRESET_COMFORT: 3, PRESET_COMFORT_PLUS: 10}
 # Local planning defaults, independent of programmed controller targets.
 BASE_FLOW = 30
@@ -456,10 +457,33 @@ def airflow_conflict(sample):
     )
 
 
-def verify_fan_speed(sample, key, value):
+def _verify_balanced_pair(sample, targets, limits):
+    """Match both commands under the same evidence, including mixer travel."""
+    supply, exhaust = targets
+    if not all(valid(v, *bounds) for v, bounds in zip(targets, limits, strict=True)):
+        raise ValueError("fan_limits_changed")
+    # Allow one whole-percent command step for feedback quantization.
+    matched = _balanced_return_speed(sample, supply, False, *limits[1])
+    if abs(exhaust - matched) > 1:
+        raise ValueError("fan_balance_changed")
+    total = supply_flow(sample, 2, supply)
+    returned = wet_flow(sample, 2, exhaust)
+    if total is None or returned is None:
+        return
+    if sample.get("mix_control") and not valid(
+        sample.get("nominal_air_flow_m3h"), 1, 100000
+    ):
+        # Even with no rated capacity, HR414 cannot admit more than 16%.
+        feasible = total * (1 - MAX_OPENING / 100) <= returned
+    else:
+        feasible = mixing(sample, 2, supply_speed=supply, wet_speed=exhaust) is not None
+    if not feasible:
+        raise ValueError("fan_balance_changed")
+
+
+def verify_fan_speed(sample, key, value, *, fan_targets=None):
     """Veto a journaled fan command if the latest projected bounds exclude it."""
-    keys = ("supply_fan_manual_override", "return_fan_manual_override")
-    if key not in keys:
+    if key not in FAN_KEYS:
         return
     bounds = _sample_bounds(sample)
     limits = _operating_bounds(sample, *bounds) if bounds else None
@@ -471,8 +495,15 @@ def verify_fan_speed(sample, key, value):
             sample.get("wet_speed"),
             AUTO_FAN_SAFETY_STEP,
         )
-    if not limits or not valid(value, *limits[keys.index(key)]):
+    if not limits or not valid(value, *limits[FAN_KEYS.index(key)]):
         raise ValueError("fan_limits_changed")
+    if sample.get("fan_topology") == "balanced":
+        targets = {**(fan_targets or {}), key: value}
+        pair = (
+            targets.get(FAN_KEYS[0], sample.get("supply_speed")),
+            targets.get(FAN_KEYS[1], sample.get("wet_speed")),
+        )
+        _verify_balanced_pair(sample, pair, limits)
 
 
 def continuous_fan_speeds(

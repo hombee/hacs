@@ -284,10 +284,10 @@ async def test_rereads_permit_before_command(hass, direct):
     client, control = direct
     original = control.verify
 
-    async def lose_permit(raw, key, value):
+    async def lose_permit(raw, key, value, **kwargs):
         if key == COIL:
             client.raw["do_heat_cool_heat_dout_val"] = False
-        await original(raw, key, value)
+        await original(raw, key, value, **kwargs)
 
     with patch.object(control, "verify", lose_permit):
         await _switch(hass, True)
@@ -606,10 +606,10 @@ async def test_recheck_before_backup_write(hass, direct):
     await _scan(hass, control)
     original = control.verify
 
-    async def lost_defrost(raw, key, value):
+    async def lost_defrost(raw, key, value, **kwargs):
         if key == RESISTOR:
             client.raw["alarm_pc1_defrost"] = False
-        await original(raw, key, value)
+        await original(raw, key, value, **kwargs)
 
     with patch.object(control, "verify", lost_defrost):
         await _switch(hass, True)

@@ -130,12 +130,13 @@ def flow_evidence(data, stream, gear, speed):
 
 
 def _basis(sample, stream):
-    """Fingerprint the exact evidence underlying the learned delivery ratio."""
+    """Only inputs affecting the delivery ratio can invalidate calibration."""
+    loss = sample.get(f"{stream}_filter_loss_pct")
     return {
         "curve": _points(sample, stream),
         "topology": sample.get("fan_topology"),
-        "loss": sample.get(f"{stream}_filter_loss_pct"),
-        "loading": sample.get(f"{stream}_filter_loading_pct"),
+        "loss": loss,
+        "loading": sample.get(f"{stream}_filter_loading_pct") if loss else None,
         "meter": sample.get(f"{stream}_meter_source"),
     }
 
