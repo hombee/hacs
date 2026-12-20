@@ -280,7 +280,6 @@ class AirIntelligence:
                 in (*defrost.PUMPS, "resistive")
             )
         self.model = state.get("model", {})
-        # Never replay a previous version's program journal, even on disable.
         self._restore_saved_targets(state)
         outputs = state.get("outputs")
         for key, values in (outputs if isinstance(outputs, dict) else {}).items():
@@ -298,8 +297,6 @@ class AirIntelligence:
             self.bms = PumpChangeover(self, channel)
         if any(k in self.owned for k in self.bms.commands):
             self.bms.load(state.get("bms"))
-        if "owned" in state:
-            await self.save()
         await self.telemetry.async_load()
         if self.enabled:
             await self.telemetry.async_enable()
@@ -562,10 +559,6 @@ class AirIntelligence:
                         await self.runtime.fast.async_refresh()
                     await self._process(True)
             self.notify()
-
-    @property
-    def direct_configured(self):
-        return bool(self.heaters) or components.configured(self.entry.options)
 
     @property
     def managed_overrides(self):
@@ -945,8 +938,6 @@ class AirIntelligence:
             return "communication"
         if self.blocked():
             return "manual"
-        if not self.direct_configured:
-            return "no_direct_outputs"
         return guard(self.native_view(raw, defrost_only=self.defrost_active(raw, now)))
 
     async def verify(self, raw, key, value):
@@ -1129,28 +1120,26 @@ class AirIntelligence:
             "panel_unavailable",
         )
         planning = force or now >= self.next_cycle or resume
-        direct = self.direct_configured
         if planning or not self.runtime.slow.last_update_success:
             await self.runtime.slow.async_refresh()
         raw = self.raw()
         if not self.runtime.slow.last_update_success:
             return raw, "communication", force
-        if direct and self.runtime.panel and not self.runtime.panel.last_update_success:
+        if self.runtime.panel and not self.runtime.panel.last_update_success:
             return raw, "panel_unavailable", force
-        if direct and not planning and self.status == "active":
+        if not planning and self.status == "active":
             raw.update(await self.read(OVERRIDES))
-        if direct or any(t in defrost.PUMPS for t in self.heater_types.values()):
-            raw.update(
-                await self.read(
-                    [
-                        *components.PERMITS,
-                        *ALARMS,
-                        "unit_status",
-                        "fans_running",
-                        "unit_cool_heat_mode",
-                    ]
-                )
+        raw.update(
+            await self.read(
+                [
+                    *components.PERMITS,
+                    *ALARMS,
+                    "unit_status",
+                    "fans_running",
+                    "unit_cool_heat_mode",
+                ]
             )
+        )
         # Reconcile a reboot or an interrupted write against live overrides.
         if self.bms.enabled or self.bms.journal:
             raw.update(await self.read(self.bms.points))
@@ -1234,9 +1223,7 @@ class AirIntelligence:
         )
         active = self.defrost_active(raw, now)
         planning = planning or bool(active) or self.reason == "defrost"
-        if not planning and not (
-            self.status == "active" and (reason or self.direct_configured)
-        ):
+        if not planning and self.status != "active":
             await self.record("sample", raw)
             return
         meters = read_meters(self.hass, self.entry, self.runtime.slug)
@@ -1315,7 +1302,7 @@ class AirIntelligence:
                 resistive=self.resistive,
                 water=water,
             )
-            if self.direct_configured and not active
+            if not active
             else {}
         )
         backup, diagnostics = self.backup(raw, sample["now"], active)
@@ -1325,8 +1312,12 @@ class AirIntelligence:
                     sample,
                     decision["fan_gear"],
                     direct.get(MIXER),
-                    supply_speed=decision.get("supply_speed"),
-                    wet_speed=decision.get("return_speed"),
+                    supply_speed=direct.get(
+                        "supply_fan_manual_override", decision.get("supply_speed")
+                    ),
+                    wet_speed=direct.get(
+                        "return_fan_manual_override", decision.get("return_speed")
+                    ),
                 )
             )
         off = {k: 0 for k, v in backup.items() if not v}

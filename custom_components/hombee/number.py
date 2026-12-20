@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -14,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .entity import HombeeAirRegisterEntity, device_info, is_writable
-from .intelligence.options import CHANGEOVER_SECONDS, RETIRED_OPTIONS
+from .intelligence.options import CHANGEOVER_SECONDS
 from .intelligence.ratings import FIELDS
 from .registers import REGISTERS, HombeeAirRegister
 
@@ -77,13 +76,6 @@ async def async_setup_entry(
 ) -> None:
     """Sets up numbers for HAI options and writable registers without enumerations."""
     runtime = entry.runtime_data
-    registry = er.async_get(hass)
-    for key in RETIRED_OPTIONS:
-        old = registry.async_get_entity_id(
-            "number", DOMAIN, f"{DOMAIN}_{runtime.slug}_intelligence_{key}"
-        )
-        if old:
-            registry.async_remove(old)
     async_add_entities(
         AirOptionNumber(runtime, entry.title, spec) for spec in _HAI_OPTION_NUMBERS
     )

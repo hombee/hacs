@@ -69,12 +69,17 @@ unit in Home Assistant. Initial targets are 22 °C, 40% RH and fan level 2.
 They persist across restarts. PLC program targets do not seed, constrain or
 confirm these objectives. They can still appear in the raw history. With
 the switch off, the climate entity again displays and edits the PLC program.
-Upgrading discards the old program restoration journal without rewriting
-any program settings. Check the existing PLC values after an upgrade.
-
 Automatic fan control respects the PLC speed limits and the building's airflow
 cap. Fixed levels use 40%, 75% and 100% of the capped maximum, subject to
 the lower limit.
+
+On units with a recirculation branch and separate wet exhaust, the supply
+fan moves both recirculated and outdoor air. Compare the outdoor intake to
+the wet exhaust, not the total supply to the wet exhaust. At 85% of 3600 m³/h
+and a 3% outdoor fraction, the estimated intake is 91.8 m³/h. At 15% of
+600 m³/h, the estimated exhaust is 90 m³/h. During a ramp the estimates
+use the fan commands for that cycle. Neither fan percentages nor damper
+position establish measured airflow. Verify both streams on site.
 
 These are service overrides. Before selecting a channel, confirm on the
 installed PLC that alarm, frost, fire and airflow interlocks retain priority,
@@ -191,14 +196,9 @@ grant control permissions.
 | Humidifier electrical power | `steam_kw` | 3.1 kW |
 
 The planner uses the steam ratings together when steam control is enabled.
-On upgrade, a saved model populates missing ratings once. Explicit values
-take priority. Update any automations that used the retired model selector.
-
-Admin WebSocket clients can send `includeRatings: true` on
-`hombee/air/options/get` and `hombee/air/options/update` to see the eight
-new fields. The default v1 response keeps the original keys for strict
-clients. Both views share a revision covering all settings. Use
-`resetOptions` to clear individual ratings.
+Admin WebSocket clients receive the full set of configured ratings and
+the selected pump channel on both `hombee/air/options/get` and
+`hombee/air/options/update`. Use `resetOptions` to clear individual ratings.
 
 Enable the wet exhaust measurement option only when the return flow register
 has been verified to measure the wet branch. A measured zero then means no
@@ -244,8 +244,7 @@ direction can receive 100%. A conflicting contact or opposite demand
 stops operation. HAI leaves HR425 and the other PC overrides alone in PC
 mode. An unconfigured pump type prevents PC control.
 
-Admin WebSocket clients can opt in with `includePumpChannel: true` on
-Air options get/update. Write `control.pump_channel` as `coil`, `pc1`,
+Write `control.pump_channel` as `coil`, `pc1`,
 `pc2` or `pc3` while HAI is off. All clients share the same revision.
 
 ### Pump start, stop and BMS season

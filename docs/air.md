@@ -18,7 +18,7 @@ normally on a duct sensor.
 All these measurements use tenths. The room selection preserves the room
 probe. Duct selections prefer the regulation reading because the controller
 can filter the signal. Missing feedback or raw -32768 falls back to the
-selected probe. A missing selector keeps the legacy room behavior.
+selected probe. Without a selector, the room probe is used.
 
 A read-only check on a return-controlled unit gave the following results.
 The panel and Modbus samples were taken separately.

@@ -20,7 +20,6 @@ from custom_components.hombee.const import DOMAIN, HAI_FAN_MODES, PRESET_TO_PROG
 from custom_components.hombee.entity import is_writable
 from custom_components.hombee.intelligence.options import (
     OPTION_KEYS,
-    RETIRED_OPTIONS,
 )
 from custom_components.hombee.intelligence.ratings import FIELDS
 from custom_components.hombee.registers import REGISTERS, HombeeAirRegister
@@ -220,7 +219,6 @@ def test_hai_fields_and_enum_translations():
             for key, entry in entities.items():
                 if key.startswith("intelligence"):
                     assert entry["name"].startswith("HAI: ")
-                    assert key.removeprefix("intelligence_") not in RETIRED_OPTIONS
                     if platform == "select":
                         assert all(entry["state"].values())
         sensors = tr["entity"]["sensor"]

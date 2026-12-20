@@ -360,8 +360,9 @@ class Telemetry:
                 self._collecting_batch = True
                 self._timer = self.hass.loop.call_later(60, self._retry)
                 return
+            # Store the task before _drain can clear it on an empty account queue.
             self._task = self.hass.async_create_task(
-                self._drain(), "Hombee Air history"
+                self._drain(), "Hombee Air history", eager_start=False
             )
 
     def _retry(self):

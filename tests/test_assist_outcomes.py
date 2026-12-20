@@ -13,7 +13,7 @@ from homeassistant.components import assist_pipeline, stt
 from homeassistant.components.assist_pipeline import pipeline
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import Context
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 from test_assist_turn import _add_voice_device
 
 from custom_components.hombee.const import DOMAIN

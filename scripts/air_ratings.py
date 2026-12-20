@@ -1,9 +1,9 @@
-"""Frozen selection sheets for migration and offline fixtures."""
+"""Design points used only by the offline plant simulator."""
 
-from .plant import Rating
+from custom_components.hombee.intelligence.plant import Rating
 
 # Independent design points, not necessarily maximum achievable flows.
-LEGACY_RATINGS = {
+DESIGN_POINTS = {
     "LV2200-water": Rating(2200, 300, 367, 0.924, 1145, 93, 8.1, 7.70, 5, 4.24),
     "LV2200-DX": Rating(2200, 300, 367, 0.924, 1132, 93, 8.1, 9.53, 4, 3.1),
     "L2700-DX": Rating(2700, 450, 450, 0.927, 1117, 101, 10.1, 11.30, 4, 3.1),
@@ -27,10 +27,3 @@ def rating_options(rating: Rating) -> dict[str, float]:
         "steam_kg_h": rating.steam_kg_h,
         "steam_kw": rating.steam_kw,
     }
-
-
-def migrate_options(options):
-    """Expand a stored selection exactly once. Explicit settings take precedence."""
-    current = dict(options)
-    rating = LEGACY_RATINGS.get(current.pop("air_model", None))
-    return {**(rating_options(rating) if rating else {}), **current}

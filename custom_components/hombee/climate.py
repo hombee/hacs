@@ -86,7 +86,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
     _attr_has_entity_name = True
     _attr_name = None
     _attr_translation_key = "air_climate"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.1
     _attr_min_temp = 5.0
     _attr_max_temp = 35.0
@@ -151,7 +151,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         )
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         lead = self._raw("temperature_lead_sensor")
         if self._local and lead == 0:
             return (
@@ -191,7 +191,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         return preset is not None and len(preset.temperature_keys) == 2
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         if self._uses_temperature_range() or self.hvac_mode == HVACMode.FAN_ONLY:
             return None
         if control := self._local:
@@ -199,7 +199,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         return self._numeric(KEY_CURRENT_TEMPERATURE_SETPOINT)
 
     @property
-    def target_temperature_low(self) -> float | None:
+    def native_target_temperature_low(self) -> float | None:
         if not self._uses_temperature_range():
             return None
         if control := self._local:
@@ -210,7 +210,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
         return self._numeric(preset.temperature_keys[0])
 
     @property
-    def target_temperature_high(self) -> float | None:
+    def native_target_temperature_high(self) -> float | None:
         if not self._uses_temperature_range():
             return None
         if control := self._local:

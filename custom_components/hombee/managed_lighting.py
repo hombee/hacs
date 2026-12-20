@@ -84,8 +84,8 @@ class ManagedLightMapping:
     warm_kelvin: int
     cool_kelvin: int
     transition_seconds: float
+    original_voice_options: dict[str, dict[str, Any]]
     original_hidden_by: str | None = None
-    original_voice_options: dict[str, dict[str, Any]] | None = None
     original_voice_aliases: tuple[str | None, ...] = ()
     area_id: str | None = None
     device_id: str | None = None
@@ -115,7 +115,7 @@ class ManagedLightMapping:
                 if raw.get("original_hidden_by") is not None
                 else None
             ),
-            original_voice_options=raw.get("original_voice_options"),
+            original_voice_options=raw.get("original_voice_options", {}),
             original_voice_aliases=tuple(raw.get("original_voice_aliases", [])),
             area_id=str(raw["area_id"]) if raw.get("area_id") else None,
             device_id=str(raw["device_id"]) if raw.get("device_id") else None,
@@ -703,15 +703,6 @@ class ManagedLightingManager:
                 f"{mapping.source_registry_id} is missing"
             )
 
-        migrate_voice = mapping.original_voice_options is None
-        if migrate_voice:
-            mapping = replace(
-                mapping,
-                original_voice_options=voice_options(source_entry),
-                original_voice_aliases=voice_aliases(source_entry),
-            )
-            self.mappings[mapping.source_registry_id] = mapping
-
         new_logical = (
             registry.async_get_entity_id(
                 LIGHT_DOMAIN, DOMAIN, mapping.logical_unique_id
@@ -773,13 +764,12 @@ class ManagedLightingManager:
                 new_entity_id=mapping.public_entity_id,
             )
 
-        if new_logical or migrate_voice:
+        if new_logical:
             async_apply_voice_settings(
                 self.hass,
                 mapping.public_entity_id,
                 mapping.original_voice_options,
                 mapping.original_voice_aliases,
-                overwrite=new_logical,
             )
 
         if mapping.source_registry_id in self.entities:
@@ -816,7 +806,7 @@ class ManagedLightingManager:
         restored_options = (
             voice_options(logical_entry)
             if logical_entry is not None
-            else mapping.original_voice_options or {}
+            else mapping.original_voice_options
         )
         restored_aliases = (
             voice_aliases(logical_entry)
@@ -847,7 +837,6 @@ class ManagedLightingManager:
                 mapping.public_entity_id,
                 restored_options,
                 restored_aliases,
-                overwrite=True,
             )
             await self.hass.async_block_till_done()
 

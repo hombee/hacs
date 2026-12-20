@@ -55,6 +55,8 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
+      - name: Install camera runtime
+        run: sudo apt-get update && sudo apt-get install -y libturbojpeg
       - name: Install Python dependencies
         run: uv sync --locked --extra dev
       - name: Check formatting

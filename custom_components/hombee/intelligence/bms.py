@@ -4,7 +4,7 @@ from time import monotonic
 
 from ..registers import REGISTERS_BY_KEY
 from . import components, defrost
-from .options import CHANGEOVER_SECONDS, bms_enabled, bms_policy, selected_outputs
+from .options import CHANGEOVER_SECONDS, bms_policy
 from .pump import (
     BINARY_OFF,
     BINARY_ON,
@@ -89,13 +89,9 @@ def allowed(raw, options, heat, hvac_mode=None):
     )
 
 
-def _outdoor_mix(sample, plan, options):
-    return live_mix(sample, plan) if "mix_damper" in selected_outputs(options) else None
-
-
-def duct_blocked(sample, plan, options, *, currently_on=True):
+def duct_blocked(sample, plan, *, currently_on=True):
     """Return True when live duct temperature breaches the pump's safety margin."""
-    outdoor = _outdoor_mix(sample, plan, options)
+    outdoor = live_mix(sample, plan)
     flow = supply_flow(sample, plan["fan_gear"], plan.get("supply_speed"))
     pump = configured_pump(sample, flow)
     if not pump:
@@ -106,9 +102,9 @@ def duct_blocked(sample, plan, options, *, currently_on=True):
     )
 
 
-def demand(sample, plan, options, heat, *, currently_on=False):
+def demand(sample, plan, heat, *, currently_on=False):
     """Return strictly binary 0 or 100 heat pump command."""
-    outdoor = _outdoor_mix(sample, plan, options)
+    outdoor = live_mix(sample, plan)
     flow = supply_flow(sample, plan["fan_gear"], plan.get("supply_speed"))
     load = live_demand(
         sample,
@@ -158,11 +154,7 @@ class Changeover:
 
     @property
     def enabled(self):
-        return (
-            bms_enabled(self.options)
-            and "heating_cooling" in selected_outputs(self.options)
-            and self.unit.heater_types.get(defrost.COIL) in defrost.PUMPS
-        )
+        return self.unit.heater_types.get(defrost.COIL) in defrost.PUMPS
 
     def remaining_min_run(self, now):
         if self.run_since is None:
@@ -418,14 +410,8 @@ class Changeover:
                 self.phase = "starting"
                 return BINARY_ON
         same = self.request == ("heat" if heat else "cool")
-        want = (
-            demand(sample, plan, self.options, heat, currently_on=active)
-            if same
-            else BINARY_OFF
-        )
-        blocked_by_duct = same and duct_blocked(
-            sample, plan, self.options, currently_on=active
-        )
+        want = demand(sample, plan, heat, currently_on=active) if same else BINARY_OFF
+        blocked_by_duct = same and duct_blocked(sample, plan, currently_on=active)
         if not want:
             if (
                 active
@@ -510,7 +496,7 @@ class Changeover:
             self.run_since = monotonic()
             self.start_since = None
             self.phase = "taking_over"
-            want = demand(sample, plan, self.options, heat, currently_on=True)
+            want = demand(sample, plan, heat, currently_on=True)
             if want == BINARY_ON:
                 writes.update(await self.unit.apply(raw, {COIL: BINARY_ON}))
                 self.phase = "running"

@@ -10,7 +10,7 @@ import pytest
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hombee.backend import Reply
 from custom_components.hombee.intelligence import telemetry
@@ -36,11 +36,6 @@ _EVENT = {
     "autopilot": {"expires_at": 1797463159, "token": "secret"},
     "meters": {"channels": [{"role": "shared", "powerW": 320, "energyKwh": 10}]},
 }
-
-
-@pytest.fixture
-def hass_config_dir(hass_tmp_config_dir):
-    return hass_tmp_config_dir
 
 
 @pytest.fixture

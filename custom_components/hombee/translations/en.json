@@ -114,13 +114,6 @@
           "add_another": "Add another device",
           "confirm_control": "I confirm these mappings and allow local Autopilot control"
         }
-      },
-      "autopilot_migrate": {
-        "title": "Move standalone Autopilot",
-        "description": "Confirm the existing mappings: {devices}. After adding this entry, remove the standalone entry and its custom component, then restart Home Assistant to activate this entry.",
-        "data": {
-          "confirm_control": "I confirm these mappings and allow local Autopilot control"
-        }
       }
     },
     "error": {
@@ -128,11 +121,7 @@
       "invalid_mapping": "Check the HTTPS origin, scoped credential, meter, electrical bounds and confirmed capabilities."
     },
     "abort": {
-      "already_configured": "This installation is already configured",
-      "autopilot_disable_legacy": "Disable the standalone Autopilot entry first so it can hand back equipment.",
-      "autopilot_legacy_identity": "Use the same server and executor ID as the standalone entry.",
-      "autopilot_legacy_handback": "The standalone journal is missing or equipment handback is unverified. Resolve this in the standalone integration before continuing.",
-      "autopilot_legacy_mapping": "The standalone mappings could not be validated. Check them in the standalone integration."
+      "already_configured": "This installation is already configured"
     }
   },
   "options": {

@@ -86,10 +86,6 @@ PERMITS = (
 )
 
 
-def configured(options):
-    return True
-
-
 def permitted(raw, heaters):
     """Require a running unit, valid duct limits and permitted heater demand."""
     season = "winter" if raw["unit_cool_heat_mode"] else "summer"
@@ -264,7 +260,7 @@ def targets(
         if hvac_mode in ("off", "fan_only")
         else plan["temperature"] - sample["temperature"]
     )
-    outdoor = live_mix(sample, plan) if "mix_damper" in selected else None
+    outdoor = live_mix(sample, plan)
     coil_error = error
     if outdoor and error * outdoor.delta_t > 0:
         coil_error = error - max(-abs(error), min(abs(error), outdoor.delta_t))
@@ -296,7 +292,7 @@ def targets(
     )
     # Recompute damper/recovery opening against the actual slewed fan speeds so
     # fresh-air delivery never dips below the IAQ floor while fans ramp.
-    if "mix_damper" in selected and fans:
+    if fans:
         actual_plan = {
             **plan,
             "supply_speed": fans["supply_fan"],

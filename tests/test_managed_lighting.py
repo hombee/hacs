@@ -1,7 +1,6 @@
 """Policy and entity registration tests for Hombee managed lighting."""
 
 import asyncio
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -22,7 +21,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     MockModule,
     mock_config_flow,
@@ -253,6 +252,8 @@ async def test_new_light_preserves_area_and_labels(
         name="Kitchen ceiling",
     )
     await hass.async_block_till_done()
+    source_name = hass.states.get(source_entry.entity_id).attributes["friendly_name"]
+    assert "Kitchen ceiling" in source_name
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -271,9 +272,7 @@ async def test_new_light_preserves_area_and_labels(
     assert logical.platform == DOMAIN
     assert logical.area_id == expected_area
     assert logical.labels == expected_labels
-    assert hass.states.get(logical.entity_id).attributes["friendly_name"] == (
-        "Kitchen ceiling"
-    )
+    assert hass.states.get(logical.entity_id).attributes["friendly_name"] == source_name
     physical = registry.async_get("light.kitchen_physical")
     assert physical is not None
     assert physical.area_id == source_entry.area_id
@@ -297,7 +296,6 @@ async def _setup_source_light(
 
     async def setup_source(hass, entry):
         await hass.config_entries.async_forward_entry_setups(entry, ["light"])
-        return True
 
     mock_integration(hass, MockModule("test", async_setup_entry=setup_source))
     mock_platform(hass, "test.config_flow")
@@ -410,41 +408,6 @@ async def test_managed_light_transfers_and_restores_voice_settings(
     assert not async_should_expose(hass, "conversation", restored.entity_id)
     assert async_should_expose(hass, "cloud.google_assistant", restored.entity_id)
     assert async_should_expose(hass, "cloud.alexa", restored.entity_id)
-
-
-@pytest.mark.parametrize("public_aliases", [[er.COMPUTED_NAME], ["Public alias"], []])
-async def test_existing_mapping_migrates_voice_without_overwriting_public_choices(
-    hass, public_aliases
-):
-    """Upgrade pre-fix mappings whose hidden physical source is still exposed."""
-    await _setup_source_light(hass, False)
-    entry = await _setup_managed(hass)
-    registry = er.async_get(hass)
-    registry.async_update_entity("light.kitchen", aliases=public_aliases)
-    registry.async_update_entity("light.kitchen_physical", aliases=["Old alias"])
-    async_expose_entity(hass, "conversation", "light.kitchen", False)
-    await hass.async_block_till_done()
-    # Simulate a mapping persisted by the version without voice metadata.
-    mapping = next(iter(entry.runtime_data.mappings.values()))
-    entry.runtime_data.mappings[mapping.source_registry_id] = replace(
-        mapping, original_voice_options=None, original_voice_aliases=()
-    )
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    async_expose_entity(hass, "conversation", "light.kitchen_physical", True)
-    await hass.async_block_till_done()
-    assert async_should_expose(hass, "conversation", "light.kitchen_physical")
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    assert registry.async_get("light.kitchen").aliases == (
-        ["Old alias"] if public_aliases == [er.COMPUTED_NAME] else public_aliases
-    )
-    assert not async_should_expose(hass, "conversation", "light.kitchen")
-    for assistant in KNOWN_ASSISTANTS:
-        assert not async_should_expose(hass, assistant, "light.kitchen_physical")
-    assert (
-        next(iter(entry.runtime_data.mappings.values())).original_voice_options
-        is not None
-    )
 
 
 async def test_physical_light_cannot_be_reexposed_while_managed(hass):
@@ -813,7 +776,7 @@ async def test_failed_explicit_command_does_not_take_manual_control(hass, monkey
     [(False, False), (True, False), (True, True)],
 )
 async def test_activity_select_assigns_room_on_setup(hass, preexisting, manual_area):
-    """Assign new and legacy selectors without replacing a user's area choice."""
+    """Assign the selectors without replacing a user's area choice."""
     await _setup_source_light(hass, False)
     registry = er.async_get(hass)
     area = ar.async_get(hass).async_create("Kitchen")

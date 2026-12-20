@@ -49,12 +49,6 @@ stubs = {
     "homeassistant.helpers.storage": module(
         "homeassistant.helpers.storage", Store=object
     ),
-    PACKAGE
-    + ".config_flow": module(
-        PACKAGE + ".config_flow",
-        LEGACY_DOMAIN="hombee_autopilot",
-        CONF_LEGACY_ENTRY_ID="legacy_entry_id",
-    ),
 }
 spec = importlib.util.spec_from_file_location(
     PACKAGE + ".runtime", RUNTIME / "__init__.py"

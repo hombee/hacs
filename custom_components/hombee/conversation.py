@@ -48,8 +48,8 @@ def _messages(chat_log):
                 {
                     "role": "tool",
                     "tool_call_id": item.tool_call_id,
-                    "content": json.dumps(assist_history.TOOL_RESULTS.data(item)),
-                    "is_error": assist_history.TOOL_RESULTS.error(item),
+                    "content": json.dumps(item.result.data),
+                    "is_error": item.result.error,
                 }
             )
             continue
@@ -74,7 +74,7 @@ def _result_counts(content):
     results = [
         item for item in content if isinstance(item, conversation.ToolResultContent)
     ]
-    failed = sum(assist_history.TOOL_RESULTS.error(item) for item in results)
+    failed = sum(item.result.error for item in results)
     return len(results) - failed, failed
 
 
@@ -250,8 +250,8 @@ class HombeeConversation(conversation.ConversationEntity, HombeeAssistEntity):
                     assist_history.record_native_outcome(
                         actions,
                         item.tool_call_id,
-                        assist_history.TOOL_RESULTS.data(item),
-                        error=assist_history.TOOL_RESULTS.error(item),
+                        item.result.data,
+                        error=item.result.error,
                     )
             done, errors = _result_counts(results)
             completed += done

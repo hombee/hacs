@@ -8,9 +8,12 @@ docker run --rm --pull always \
   -v "$PWD/custom_components:/config/custom_components:ro" \
   "$image" \
   sh -euc '
-    python -m pip install --no-cache-dir "pymodbus>=3.11" >/tmp/hombee-pip-install.log
+    python -m venv --without-pip --system-site-packages /tmp/hombee-venv
+    python -m pip --python /tmp/hombee-venv install --no-cache-dir "pymodbus>=3.11" >/tmp/hombee-pip-install.log
+    export PATH="/tmp/hombee-venv/bin:$PATH"
     python - <<'"'"'PY'"'"'
 import importlib
+import homeassistant
 
 modules = [
     "custom_components.hombee",
@@ -63,7 +66,9 @@ run_contract() {
     -v "$work:/config" \
     "$image" \
     sh -euc '
-      python -m pip install --no-cache-dir "pymodbus>=3.11" >/tmp/hombee-pip-install.log
+      python -m venv --without-pip --system-site-packages /tmp/hombee-venv
+      python -m pip --python /tmp/hombee-venv install --no-cache-dir "pymodbus>=3.11" >/tmp/hombee-pip-install.log
+      export PATH="/tmp/hombee-venv/bin:$PATH"
       python -m homeassistant --config /config
     ' >"$work/home-assistant.log" 2>&1; then
     tail -n 200 "$work/home-assistant.log"

@@ -11,7 +11,7 @@ from homeassistant.core import Event, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.hombee.alert_rule_runtime import AlertRuleRuntime
 from custom_components.hombee.doorbell_api import async_setup_doorbells
