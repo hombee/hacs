@@ -1,3 +1,9 @@
+## [2.29.0](https://github.com/hombee/hacs/compare/v2.28.0...v2.29.0) (2026-12-20)
+
+### Features
+
+* **air:** estimate supply airflow during defrost with pressure confirmation ([61a18aa](https://github.com/hombee/hacs/commit/61a18aac73b5eb722673b78568cb57b4f26fcb65))
+
 ## [2.28.0](https://github.com/hombee/hacs/compare/v2.27.0...v2.28.0) (2026-12-20)
 
 ### Features
