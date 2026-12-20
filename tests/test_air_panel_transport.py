@@ -369,3 +369,31 @@ async def test_active_scan_polls_only_extra_filter_groups(panel):
     device.batches.clear()
     await coordinator._poll()
     assert not device.batches
+
+
+async def test_hepa_retry_never_publishes_an_intermediate_gap(panel):
+    coordinator, device = panel
+    flag = "DIN_HepaFiltr1.Enabled"
+    contact = "DIN_HepaFiltr1.Val"
+    device.values[flag] = 1
+    await coordinator.async_refresh()
+    initial = coordinator.groups["hepa"].updated_at
+    device.values[contact] = 2
+    read = coordinator._read
+    seen = []
+
+    async def report(group):
+        if group.names == {flag, contact}:
+            seen.append(
+                (coordinator.data.get(contact), coordinator.groups["hepa"].updated_at)
+            )
+            device.values[contact] = 1
+        await read(group)
+
+    with patch.object(coordinator, "_read", report):
+        await coordinator.async_refresh()
+    assert seen == [(0, initial)]
+    assert coordinator.data[contact] == 1
+    await coordinator._read_hepa(coordinator.hass.loop.time() - 1)
+    assert contact not in coordinator.data
+    assert coordinator.groups["hepa"].error == "timeout"
