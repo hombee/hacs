@@ -306,7 +306,12 @@ async def test_independent_listener_restores_runtime_ignores_gaps_and_stale_sens
     monitor = AirMaintenance(hass, entry, runtime)
     hass.states.async_set("sensor.filter", "90", {"unit_of_measurement": "Pa"})
     panel.async_set_updated_data(
-        {"DIN_SupplyFiltr1.Enabled": 1, "DIN_SupplyFiltr1.Val": 0}
+        {
+            "DIN_SupplyFiltr1.Enabled": 1,
+            "DIN_SupplyFiltr1.Val": 0,
+            "DIN_HepaFiltr2.Enabled": 0,
+            "DIN_HepaFiltr2.Val": 0,
+        }
     )
     now = dt_util.now()
     with (
@@ -325,6 +330,12 @@ async def test_independent_listener_restores_runtime_ignores_gaps_and_stale_sens
         for _ in range(5):
             now += timedelta(seconds=10)
             listener()
+        inactive = monitor.snapshot()["filters"]["hepa_filter_2"]
+        assert inactive["enabled"] is False
+        assert not inactive["running"]
+        assert inactive["method"] == "inactive"
+        assert inactive["runtime_h"] is inactive["level"] is None
+        assert monitor.snapshot()["filters"]["supply_filter_2"]["method"] == "inactive"
         hours = stage()["runtime_h"]
         assert hours > 0
         now += timedelta(hours=1)

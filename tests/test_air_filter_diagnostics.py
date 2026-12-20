@@ -349,3 +349,43 @@ def test_api_accepts_complete_settings_and_explicit_resets():
     assert _patch(patch, {}, ["filter_test_enabled"]) == {"filters": {KEY: config}}
     with pytest.raises(vol.Invalid):
         _patch({}, {"filter_test_enabled": 1}, [])
+
+
+def test_disabled_stage_hides_restored_exposure_but_preserves_real_history():
+    replay = Replay()
+    replay.history = {"seconds": 3600, "volume": 2000, "covered": 3600}
+    point = POINTS[KEY]
+    for config in ({}, {"interval_days": 90}):
+        row = observe_filter(
+            KEY,
+            config,
+            replay.history,
+            {},
+            raw={"fans_running": 1},
+            panel={point.enabled_by: 0},
+            pressure=None,
+            flow=None,
+            today=date(2026, 1, 1),
+            elapsed=10,
+        )
+        replay.condition.observe(
+            row,
+            {},
+            replay.history,
+            config,
+            stream="unassigned",
+            flow=Flow(),
+            basis=[],
+            now=10,
+            stamp=10,
+            elapsed=10,
+            day=10,
+            safe=True,
+            stopped=False,
+        )
+        if not config:
+            assert row["method"] == "inactive" and "volume_m3" not in row
+            assert row["runtime_h"] is None and not row["running"]
+        else:
+            assert row["method"] == "exposure" and row["volume_m3"] == 2000
+            assert row["runtime_h"] == 1 and row["running"]

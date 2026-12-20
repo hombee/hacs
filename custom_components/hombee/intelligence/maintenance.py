@@ -340,7 +340,9 @@ class AirMaintenance:
             )
             previous = self._data.get("filters", {}).get(key, {})
             history = self._history.setdefault(key, {})
-            config = {**config, "stream": stream}
+            # A derived path alone cannot establish that a filter exists.
+            if config:
+                config = {**config, "stream": stream}
             if history.get("meters") != path_source:
                 history.pop("days", None)
                 history["meters"] = path_source
