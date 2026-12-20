@@ -21,7 +21,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -40,7 +44,7 @@ from .const import (
     LIGHTING_UPDATED,
     MANAGED_LIGHT_RECONCILE_INTERVAL,
 )
-from .light import HombeeManagedLight
+from .light import HombeeManagedLight, live_light_state
 from .lighting_configuration import (
     configuration_change,
     light_settings,
@@ -203,10 +207,10 @@ class ManagedLightingManager:
             STORAGE_VERSION,
             f"{STORAGE_KEY_PREFIX}.{entry.entry_id}",
         )
-        self._cancel_interval: Callable[[], None] | None = None
+        self._pending_lights: dict[str, Callable[[], None]] = {}
 
     async def async_load(self) -> None:
-        """Load mappings and start periodic lighting reconciliation."""
+        """Load saved settings without running control during startup or removal."""
         raw = await self._store.async_load() or {}
         self.enabled = bool(raw.get("enabled", True))
         self.brightness_enabled = bool(raw.get("brightness_enabled", True))
@@ -224,11 +228,17 @@ class ManagedLightingManager:
             if isinstance(item, Mapping):
                 mapping = ManagedLightMapping.from_dict(item)
                 self.mappings[mapping.source_registry_id] = mapping
-        self._cancel_interval = async_track_time_interval(
-            self.hass,
-            self._async_reconcile_temperatures,
-            MANAGED_LIGHT_RECONCILE_INTERVAL,
-            name=f"{DOMAIN} managed light reconciliation",
+
+    @callback
+    def _start_reconciliation(self, hass: HomeAssistant) -> None:
+        """Wait for integrations to start before scheduling automatic commands."""
+        self.entry.async_on_unload(
+            async_track_time_interval(
+                hass,
+                self._async_reconcile_temperatures,
+                MANAGED_LIGHT_RECONCILE_INTERVAL,
+                name=f"{DOMAIN} managed light reconciliation",
+            )
         )
 
     async def async_unload(self) -> None:
@@ -236,9 +246,9 @@ class ManagedLightingManager:
         if self._cancel_discovery is not None:
             self._cancel_discovery()
             self._cancel_discovery = None
-        if self._cancel_interval is not None:
-            self._cancel_interval()
-            self._cancel_interval = None
+        for cancel in self._pending_lights.values():
+            cancel()
+        self._pending_lights.clear()
         self._add_entities = None
         await self._async_save()
 
@@ -252,7 +262,7 @@ class ManagedLightingManager:
             if _entry_by_registry_id(registry, mapping.source_registry_id) is None:
                 await self._async_remove_mapping(mapping)
             else:
-                await self._async_activate_mapping(mapping)
+                self._activate_mapping(mapping)
         self._cancel_discovery = self.hass.bus.async_listen(
             EVENT_STATE_CHANGED, self._source_added
         )
@@ -262,6 +272,9 @@ class ManagedLightingManager:
             )
         )
         await self.async_discover()
+        self.entry.async_on_unload(
+            async_at_started(self.hass, self._start_reconciliation)
+        )
 
     @callback
     def _registry_updated(self, event: Event) -> None:
@@ -300,7 +313,7 @@ class ManagedLightingManager:
         entity_id = event.data.get("entity_id", "")
         if (
             entity_id.startswith("light.")
-            and (state := event.data.get("new_state")) is not None
+            and (state := live_light_state(event.data.get("new_state"))) is not None
             and brightness_supported(state.attributes.get("supported_color_modes"))
             and self._mapping_for_requested_entity(entity_id) is None
         ):
@@ -320,7 +333,7 @@ class ManagedLightingManager:
                     or source.id in self.mappings
                 ):
                     continue
-                state = self.hass.states.get(source.entity_id)
+                state = live_light_state(self.hass.states.get(source.entity_id))
                 if state is None or not brightness_supported(
                     state.attributes.get("supported_color_modes")
                 ):
@@ -329,7 +342,7 @@ class ManagedLightingManager:
                     mapping = await self._async_prepare_mapping(
                         ManagedLightSpec(source_entity_id=source.entity_id)
                     )
-                    await self._async_activate_mapping(mapping)
+                    self._activate_mapping(mapping)
                 except ManagedLightingError, HomeAssistantError:
                     _LOGGER.exception("Cannot manage light %s", source.entity_id)
             await self._async_save()
@@ -645,7 +658,7 @@ class ManagedLightingManager:
             raise ManagedLightingError(
                 f"{spec.source_entity_id} is already a Hombee logical light"
             )
-        source_state = self.hass.states.get(spec.source_entity_id)
+        source_state = live_light_state(self.hass.states.get(spec.source_entity_id))
         if source_state is None or not brightness_supported(
             source_state.attributes.get("supported_color_modes")
         ):
@@ -694,7 +707,8 @@ class ManagedLightingManager:
         await self._async_save()
         return mapping
 
-    async def _async_activate_mapping(self, mapping: ManagedLightMapping) -> None:
+    @callback
+    def _activate_mapping(self, mapping: ManagedLightMapping) -> None:
         registry = er.async_get(self.hass)
         source_entry = _entry_by_registry_id(registry, mapping.source_registry_id)
         if source_entry is None:
@@ -703,20 +717,12 @@ class ManagedLightingManager:
                 f"{mapping.source_registry_id} is missing"
             )
 
-        new_logical = (
-            registry.async_get_entity_id(
-                LIGHT_DOMAIN, DOMAIN, mapping.logical_unique_id
-            )
-            is None
-        )
-
         if source_entry.entity_id == mapping.public_entity_id:
             registry.async_update_entity(
                 source_entry.entity_id,
                 new_entity_id=mapping.physical_entity_id,
                 hidden_by=er.RegistryEntryHider.INTEGRATION,
             )
-            await self.hass.async_block_till_done()
         elif source_entry.entity_id != mapping.physical_entity_id:
             mapping = replace(mapping, physical_entity_id=source_entry.entity_id)
             self.mappings[mapping.source_registry_id] = mapping
@@ -727,6 +733,39 @@ class ManagedLightingManager:
             )
 
         async_hide_from_voice(self.hass, mapping.physical_entity_id)
+
+        # Some integrations remove and re-add the source asynchronously on
+        # rename. Only that light needs to wait for its public ID to be free.
+        source_id = mapping.source_registry_id
+        state = self.hass.states.get(mapping.public_entity_id)
+        if state is None or registry.async_get(mapping.public_entity_id) is not None:
+            self._add_light(source_id)
+            return
+
+        @callback
+        def released(event: Event) -> None:
+            if event.data["new_state"] is None and (
+                cancel := self._pending_lights.pop(source_id, None)
+            ):
+                cancel()
+                self._add_light(source_id)
+
+        self._pending_lights[source_id] = async_track_state_change_event(
+            self.hass, mapping.public_entity_id, released
+        )
+
+    @callback
+    def _add_light(self, source_id: str) -> None:
+        if self._add_entities is None:
+            return
+        registry = er.async_get(self.hass)
+        mapping = self.mappings[source_id]
+        new_logical = (
+            registry.async_get_entity_id(
+                LIGHT_DOMAIN, DOMAIN, mapping.logical_unique_id
+            )
+            is None
+        )
 
         logical_entry = registry.async_get_or_create(
             LIGHT_DOMAIN,
@@ -772,16 +811,9 @@ class ManagedLightingManager:
                 mapping.original_voice_aliases,
             )
 
-        if mapping.source_registry_id in self.entities:
-            self.entities[mapping.source_registry_id].mapping = mapping
-            return
-        if self._add_entities is None:
-            return
-
-        entity = HombeeManagedLight(self, mapping)
-        self.entities[mapping.source_registry_id] = entity
+        entity = HombeeManagedLight(self, self.mappings[source_id])
+        self.entities[source_id] = entity
         self._add_entities([entity])
-        await self.hass.async_block_till_done()
 
     async def async_remove(self) -> None:
         """Restore physical entity IDs when the integration is removed."""
@@ -838,12 +870,13 @@ class ManagedLightingManager:
                 restored_options,
                 restored_aliases,
             )
-            await self.hass.async_block_till_done()
 
     async def _async_reconcile_temperatures(
         self, _now: datetime, *, force: bool = False
     ) -> None:
         async with self._reconcile_lock:
+            if self.hass.is_stopping or self._add_entities is None:
+                return
             self._update_lux_targets()
             for entity in tuple(self.entities.values()):
                 try:

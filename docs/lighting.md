@@ -11,6 +11,11 @@ excluded. If another integration exposes a hardware group as a dimmable light,
 disable adaptation for either that group or its members in Hombee's lamp settings
 so that only one controller commands each physical lamp.
 
+During a Home Assistant restart, each saved public light waits for live
+feedback from its physical source. Restored states cannot clear manual
+overrides or trigger commands. A slow rename delays only that lamp.
+Periodic adjustments begin after Home Assistant finishes starting.
+
 ## Configure the home
 
 1. Open **Settings > Devices & services > Hombee**, then **Configure** on the

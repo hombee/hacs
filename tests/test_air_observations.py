@@ -3,6 +3,7 @@
 from datetime import datetime
 from unittest.mock import patch
 
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from test_climate import _setup_mock_client
@@ -156,4 +157,17 @@ async def test_airflow_evidence_and_water_limits_follow_live_inputs(hass):
         assert hass.states.get(sensor.entity_id).state == "unavailable"
     await runtime.fast.async_refresh()
     assert _state(hass, "intelligence_airflow_source").state == "plc"
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_air_setup_accepts_dataclass_device_info(hass, monkeypatch):
+    # Simulate removal of the deprecated mapping interface in HA 2027.12.
+    monkeypatch.setattr(dr.DeviceInfo, "keys", None, raising=False)
+    _, entry = await _setup_mock_client(hass)
+    device = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, "test_unit"), entry.entry_id
+    )
+    assert device is not None and device.serial_number == "test_unit"
+    assert device.name == entry.title and device.config_entry_id == entry.entry_id
+    assert er.async_get(hass).async_get("climate.hombee_air").device_id == device.id
     await hass.config_entries.async_unload(entry.entry_id)

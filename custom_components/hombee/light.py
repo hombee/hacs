@@ -30,8 +30,14 @@ from homeassistant.components.light import (
     brightness_supported,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.const import (
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    EntityStateAttribute,
+)
+from homeassistant.core import Context, HomeAssistant, State, callback
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -53,6 +59,13 @@ _EXPLICIT_COLOR_KEYS = {
     ATTR_RGBWW_COLOR,
     ATTR_XY_COLOR,
 }
+
+
+def live_light_state(state: State | None) -> State | None:
+    """A restored placeholder cannot confirm power or clear manual overrides."""
+    if state is None or state.attributes.get(EntityStateAttribute.RESTORED):
+        return None
+    return state
 
 
 async def async_setup_entry(
@@ -280,7 +293,9 @@ class HombeeManagedLight(LightEntity):
         """Update active lamps, combining changes and skipping redundant commands."""
         async with self._command_lock:
             if (
-                not self.available
+                self.hass is None
+                or self.hass.is_stopping
+                or not self.available
                 or not self.is_on
                 or self._off_requested
                 or (not force and dt_util.utcnow() < self._settled_at)
@@ -336,8 +351,8 @@ class HombeeManagedLight(LightEntity):
 
     @callback
     def _source_state_changed(self, event: Any) -> None:
-        old = event.data.get("old_state")
-        new = event.data.get("new_state")
+        old = live_light_state(event.data.get("old_state"))
+        new = live_light_state(event.data.get("new_state"))
         if new is not None and new.state == STATE_OFF:
             self._off_requested = False
             self._clear_overrides()
@@ -366,7 +381,7 @@ class HombeeManagedLight(LightEntity):
 
     @property
     def _source_state(self):
-        return self.hass.states.get(self.mapping.physical_entity_id)
+        return live_light_state(self.hass.states.get(self.mapping.physical_entity_id))
 
     def _attribute(self, name: str) -> Any:
         state = self._source_state
