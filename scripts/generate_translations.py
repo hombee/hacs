@@ -16,7 +16,7 @@ from custom_components.hombee.catalog_translations import (  # noqa: E402
 )
 from custom_components.hombee.const import PRESET_TO_PROGRAM  # noqa: E402
 from custom_components.hombee.entity import is_writable  # noqa: E402
-from custom_components.hombee.intelligence.plant import RATINGS  # noqa: E402
+from custom_components.hombee.intelligence.ratings import FIELDS  # noqa: E402
 from custom_components.hombee.lighting_translations import (  # noqa: E402
     lighting_translations,
 )
@@ -79,6 +79,35 @@ def _entity_entry(
     return entry
 
 
+def _ratings(pl: bool) -> dict[str, str]:
+    return {
+        "rated_wet_flow_m3h": (
+            "Nominalny przepływ wywiewu mokrego" if pl else "Rated wet exhaust airflow"
+        ),
+        "recovery_efficiency_pct": (
+            "Sprawność odzysku ciepła" if pl else "Heat recovery efficiency"
+        ),
+        "supply_fan_w": (
+            "Moc wentylatora nawiewnego w punkcie pracy"
+            if pl
+            else "Supply fan design power"
+        ),
+        "exhaust_fan_w": (
+            "Moc wentylatora wywiewnego w punkcie pracy"
+            if pl
+            else "Exhaust fan design power"
+        ),
+        "coil_heat_kw": "Moc grzewcza wymiennika" if pl else "Coil heating capacity",
+        "coil_cool_kw": "Moc chłodnicza wymiennika" if pl else "Coil cooling capacity",
+        "steam_kg_h": (
+            "Wydajność maksymalna nawilżacza" if pl else "Maximum steam output"
+        ),
+        "steam_kw": (
+            "Moc elektryczna nawilżacza" if pl else "Humidifier electrical power"
+        ),
+    }
+
+
 def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
     entities: dict[str, dict[str, dict[str, Any]]] = {}
     for register in REGISTERS:
@@ -131,13 +160,6 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
     entities["select"]["intelligence_bms_coil_mode"] = {
         "name": "HAI: tryb pompy ciepła" if pl else "HAI pump mode",
         "state": bms_modes,
-    }
-    entities["select"]["intelligence_air_model"] = {
-        "name": "HAI: model centrali" if pl else "HAI unit model",
-        "state": {
-            "none": "Brak" if pl else "None",
-            **{k.lower().replace("-", "_"): k for k in RATINGS},
-        },
     }
     entities["select"]["intelligence_min_gear"] = {
         "name": "HAI: minimalny bieg wentylatorów" if pl else "HAI minimum fan gear",
@@ -209,6 +231,8 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
             for n in range(1, 5)
         },
     }
+    for key, label in _ratings(pl).items():
+        hai_numbers[f"intelligence_{key}"] = f"HAI: {label}" if pl else f"HAI {label}"
     for key, label in hai_numbers.items():
         entities["number"][key] = {"name": label}
     entities.setdefault("text", {})["intelligence_supply_fan_curve"] = {
@@ -311,11 +335,10 @@ def _with_generated_sections(
             "are optional. Leave meters blank to detect them on the Air device."
         ),
         "data": {
-            "air_model": (
-                "Karta doborowa centrali (opcjonalna)"
-                if pl
-                else "Unit selection sheet (optional)"
-            ),
+            **{
+                key: f"{label} ({FIELDS[key].unit})"
+                for key, label in _ratings(pl).items()
+            },
             "use_wet_flow": (
                 "Używaj potwierdzonego pomiaru wywiewu mokrego z centrali"
                 if pl

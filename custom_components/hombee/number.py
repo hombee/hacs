@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .entity import HombeeAirRegisterEntity, device_info, is_writable
+from .intelligence.ratings import FIELDS
 from .registers import REGISTERS, HombeeAirRegister
 
 
@@ -40,6 +41,7 @@ _HAI_OPTION_NUMBERS: tuple[_HaiNumberSpec, ...] = (
     _HaiNumberSpec(
         "minimum_fresh_air_m3h", 1, 100000, 5, "m³/h", "mdi:weather-windy", 30
     ),
+    *(_HaiNumberSpec(key, *field) for key, field in FIELDS.items()),
     _HaiNumberSpec("bms_min_run_s", 60, 3600, 10, "s", "mdi:timer-outline", 300, True),
     _HaiNumberSpec("bms_min_off_s", 180, 3600, 10, "s", "mdi:timer-sand", 300, True),
     _HaiNumberSpec(

@@ -1083,3 +1083,29 @@ async def test_hai_heat_cool_range_and_off_restores_program(hass, unit):
     await _switch(hass, False)
     assert client.raw["program_mode"] == 3
     assert client.raw[COIL] == 101
+
+
+async def test_air_custom_ratings_and_legacy_snapshot(hass, unit, hass_ws_client):
+    ws = await hass_ws_client(hass)
+    before = (await _air_read(ws))["result"]["units"][0]
+    values = {"coil_cool_kw": 9.9, "supply_fan_w": 1137, "recovery_efficiency_pct": 0}
+    reply = await _air_update(ws, 2, before, options=values, includeRatings=True)
+    after = reply["result"]["units"][0]
+    assert values.items() <= after["options"].items()
+    legacy = (await _air_read(ws, 3))["result"]["units"][0]
+    assert values.keys().isdisjoint(legacy["options"])
+    assert before["revision"] != legacy["revision"] == after["revision"]
+    for number, bad in enumerate(
+        (
+            {"air_model": "L2700-DX"},
+            {"coil_cool_kw": 0},
+            {"recovery_efficiency_pct": 101},
+        ),
+        4,
+    ):
+        assert not (await _air_update(ws, number, legacy, options=bad))["success"]
+    assert not (await _air_update(ws, 7, before, resetOptions=list(values)))["success"]
+    reply = await _air_update(
+        ws, 8, legacy, resetOptions=list(values), includeRatings=True
+    )
+    assert values.keys().isdisjoint(reply["result"]["units"][0]["options"])

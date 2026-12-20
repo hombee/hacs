@@ -784,7 +784,7 @@ async def test_flow_configuration_and_clear(hass, direct):
             {
                 "nominal_air_flow_m3h": 1300,
                 "minimum_fresh_air_m3h": 85,
-                "air_model": "LS1250",
+                "rated_wet_flow_m3h": 150,
                 "use_wet_flow": True,
             },
             {},
@@ -798,7 +798,7 @@ async def test_flow_configuration_and_clear(hass, direct):
             for key in (
                 "nominal_air_flow_m3h",
                 "minimum_fresh_air_m3h",
-                "air_model",
+                "rated_wet_flow_m3h",
                 "use_wet_flow",
             ):
                 assert control.entry.options.get(key) == values.get(key)
@@ -865,13 +865,14 @@ async def test_optional_external_co2_can_appear_and_disappear(hass, direct):
     assert client.raw[MIXER] == 101
 
 
-async def test_selected_model_and_pump_reach_ha_dispatch(hass, direct):
+async def test_equipment_ratings_and_pump_reach_ha_dispatch(hass, direct):
     client, control = direct
     hass.config_entries.async_update_entry(
         control.entry,
         options={
             **control.entry.options,
-            "air_model": "LV2200-water",
+            "nominal_air_flow_m3h": 2200,
+            "coil_heat_kw": 8.1,
             "use_wet_flow": True,
         },
     )
@@ -890,3 +891,47 @@ async def test_selected_model_and_pump_reach_ha_dispatch(hass, direct):
     assert plan["wet_flow_measured"]
     assert client.raw[COIL] == 0
     assert all(k in components.DIRECT for k, _ in client.writes)
+
+
+async def test_migrate_unit_and_edit_rating(hass, direct):
+    client, control = direct
+    entry = control.entry
+    registry = er.async_get(hass)
+    prefix = "hombee_test_unit_intelligence_"
+    old = registry.async_get_or_create(
+        "select", "hombee", prefix + "air_model", config_entry=entry
+    )
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "air_model": "LV3600-DX",
+            "nominal_air_flow_m3h": 3700,
+            "supply_fan_w": 1234,
+        },
+    )
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert registry.async_get(old.entity_id) is None
+    assert "air_model" not in entry.options
+    expected = {
+        "nominal_air_flow_m3h": 3700,
+        "rated_wet_flow_m3h": 600,
+        "recovery_efficiency_pct": 91,
+        "supply_fan_w": 1234,
+        "exhaust_fan_w": 194,
+        "coil_heat_kw": 13.5,
+        "coil_cool_kw": 13,
+        "steam_kg_h": 5,
+        "steam_kw": 4.24,
+    }
+    for key, value in expected.items():
+        assert entry.options[key] == value
+        entity = registry.async_get_entity_id("number", "hombee", prefix + key)
+        assert float(hass.states.get(entity).state) == value
+    entity = registry.async_get_entity_id("number", "hombee", prefix + "steam_kw")
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity, "value": 3.1}, blocking=True
+    )
+    assert entry.options["steam_kw"] == 3.1

@@ -182,7 +182,12 @@ def test_outdoor_heat_reduces_coil_command_and_recovery():
 
 def test_continuous_auto_fan_scales_with_presets_co2_and_pump_cop():
     base = zone(
-        air_model="LV2200-water",
+        rated_wet_flow_m3h=300,
+        supply_fan_w=1145,
+        exhaust_fan_w=93,
+        coil_heat_kw=8.1,
+        coil_cool_kw=7.7,
+        recovery_efficiency_pct=92.4,
         nominal_air_flow_m3h=2200,
         coil_type="air_to_water",
         duct_min=15,
@@ -275,7 +280,6 @@ def test_zero_humidity_and_fan_only_in_optimizer_and_ventilation():
         temperature=25.0,
         target_temperature=21.0,
         outdoor_temperature=14.0,
-        air_model="LV2200",
         coil_type="air_to_water",
         coil_percent=0,
         coil_on=False,

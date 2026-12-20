@@ -16,8 +16,12 @@ from custom_components.hombee.intelligence.inputs import (
     guard,
     make_sample,
 )
+from custom_components.hombee.intelligence.legacy_ratings import (
+    LEGACY_RATINGS,
+    rating_options,
+)
 from custom_components.hombee.intelligence.optimizer import decide, sample_fault
-from custom_components.hombee.intelligence.plant import RATINGS, Air, Commands, operate
+from custom_components.hombee.intelligence.plant import Air, Commands, operate
 from custom_components.hombee.intelligence.pump import LAG_SECONDS
 from custom_components.hombee.intelligence.ventilation import (
     PLAN_SECONDS,
@@ -182,12 +186,11 @@ def dispatch(options, raw, sample, plan, water):
 
 
 def simulate(name, case, minutes):
-    rating = RATINGS[name]
+    rating = LEGACY_RATINGS[name]
     water = name.endswith("-water")
     kind = "air_to_water" if water else "air_to_air"
     options = {
-        "nominal_air_flow_m3h": rating.supply,
-        "air_model": name,
+        **rating_options(rating),
         "use_wet_flow": case.wet_factor != 1,
         "direct_outputs": GROUPS,
         "supply_fan_curve": "40,75,100",
@@ -289,14 +292,14 @@ def simulate(name, case, minutes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=RATINGS, action="append")
+    parser.add_argument("--model", choices=LEGACY_RATINGS, action="append")
     parser.add_argument("--case", choices=CASES, action="append")
     parser.add_argument("--minutes", default=30, type=int)
     args = parser.parse_args()
     if args.minutes < 1:
         parser.error("Expected positive duration")
     writer = None
-    for model in args.model or RATINGS:
+    for model in args.model or LEGACY_RATINGS:
         for label in args.case or CASES:
             for row in simulate(model, CASES[label], args.minutes):
                 if not writer:

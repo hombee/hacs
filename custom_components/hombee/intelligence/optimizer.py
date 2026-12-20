@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import ceil, exp, floor
+from typing import NamedTuple
 
 from ..const import FAN_AUTO
 from .model import (
@@ -21,9 +22,10 @@ from .model import (
     learned_parameters,
     valid,
 )
-from .plant import DENSITY, RATINGS, Air, Rating
+from .plant import DENSITY, Air
 from .psychrometrics import dew_point, enthalpy, humidity_ratio, relative_humidity
 from .pump import Pump, configured_pump
+from .ratings import ratings
 from .ventilation import (
     PLAN_SECONDS,
     Mixing,
@@ -127,6 +129,11 @@ def _ventilation(sample: dict, request: dict) -> tuple[int, str]:
     return min(current + 1, max(minimum, baseline, current)), "ventilation_floor"
 
 
+class _Steam(NamedTuple):
+    rate: float
+    power: float
+
+
 @dataclass(frozen=True, slots=True)
 class _Plant:
     model: dict
@@ -145,7 +152,7 @@ class _Plant:
     transient: float
     heating_season: bool | None
     pump: Pump | None
-    steam: Rating | None
+    steam: _Steam | None
     auto_fan: bool = False
     off_fan_kw: float = 0.0
     on_fan_kw: float = 0.0
@@ -182,6 +189,18 @@ def _target_window(sample: dict, hvac_mode: str, band: float):
             goal = low if sample.get("heating_season", True) else high
             return goal, low, high, max(5, low - band), min(35, high + band)
     return target, None, None, max(5, target - band), min(35, target + band)
+
+
+def _steam_rating(sample):
+    rate = sample.get("steam_kg_h")
+    power = sample.get("steam_kw")
+    if (
+        sample.get("steam_control")
+        and valid(rate, 0.01, 1000)
+        and valid(power, 0.01, 1000)
+    ):
+        return _Steam(rate, power)
+    return None
 
 
 def _plant(sample: dict, model: dict, request: dict, gear: int) -> _Plant:
@@ -272,7 +291,7 @@ def _plant(sample: dict, model: dict, request: dict, gear: int) -> _Plant:
         0.65 * model["trend"] / (1 + exp(-model["trend_odds"])),
         sample.get("heating_season"),
         base_pump,
-        RATINGS.get(sample.get("air_model")) if sample.get("steam_control") else None,
+        _steam_rating(sample),
         auto_fan=auto_fan,
         off_fan_kw=off_fan_kw,
         on_fan_kw=on_fan_kw,
@@ -607,9 +626,9 @@ def _transition(
             - ratio
             - interval.hours * moisture_gain,
         )
-        full = plant.steam.steam_kg_h * 1000 / (DENSITY * plant.flow)
+        full = plant.steam.rate * 1000 / (DENSITY * plant.flow)
         latent = min(full * fraction, deficit / interval.hours)
-        latent_kw = plant.steam.steam_kw * latent / full
+        latent_kw = plant.steam.power * latent / full
     elif plant.pump:
         latent = latent_kw = 0
     else:
@@ -1000,7 +1019,7 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "passive_rate": _passive(
             plant, updated["air"], updated["mass"], sample["outdoor_temperature"]
         ),
-        "air_model": sample.get("air_model"),
+        **ratings(sample),
         "coil_type": plant.pump.kind if plant.pump else None,
         "coil_lag_s": plant.pump.lag if plant.pump else None,
         "pump_control_mode": "binary" if plant.pump else None,

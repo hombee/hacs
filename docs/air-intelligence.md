@@ -167,23 +167,46 @@ recovery. HAI compares the remaining heating or cooling load and the cost
 of adding or removing moisture. For example, warm outdoor air can reduce
 coil demand when the building needs heat. Cool humid air may be expensive
 to dry. Without outdoor humidity, the comparison uses temperature alone.
-In **Configure**, optionally choose the unit selection sheet matching the
-installed variant. The [plant catalogue](air-plant.md) supplies nominal flow,
-both design fan powers, wet exhaust flow, exchanger effectiveness, steam and
-coil capacities. An explicit nominal supply flow takes priority. Equal nominal
-flows can correspond to different units, so HAI never guesses a variant from
-that number. The sheet grants no actuator permissions.
+
+### Equipment ratings
+
+Enter the installed unit's design values in **Configure** or edit the HAI
+number entities under **Configuration**. Leave unknown values blank. The
+example shows a water coil. Set the coil type separately. Ratings never
+grant control permissions.
+
+| Setting | Option | Example |
+|---|---|---:|
+| Nominal supply | `nominal_air_flow_m3h` | 2700 m³/h |
+| Wet exhaust | `rated_wet_flow_m3h` | 450 m³/h |
+| Heat recovery efficiency | `recovery_efficiency_pct` | 92.7% |
+| Supply fan electrical power | `supply_fan_w` | 1137 W |
+| Exhaust fan electrical power | `exhaust_fan_w` | 101 W |
+| Coil heating capacity | `coil_heat_kw` | 10.1 kW |
+| Coil cooling capacity | `coil_cool_kw` | 9.9 kW |
+| Steam output | `steam_kg_h` | 4 kg/h |
+| Humidifier electrical power | `steam_kw` | 3.1 kW |
+
+The planner uses the steam ratings together when steam control is enabled.
+On upgrade, a saved model populates missing ratings once. Explicit values
+take priority. Update any automations that used the retired model selector.
+
+Admin WebSocket clients can send `includeRatings: true` on
+`hombee/air/options/get` and `hombee/air/options/update` to see the eight
+new fields. The default v1 response keeps the original keys for strict
+clients. Both views share a revision covering all settings. Use
+`resetOptions` to clear individual ratings.
 
 Enable the wet exhaust measurement option only when the return flow register
 has been verified to measure the wet branch. A measured zero then means no
 recoverable heat. Otherwise HAI estimates wet flow using the commissioned
-return speed and selection sheet. Measured fresh flow at a known damper
+return speed and rated wet exhaust flow. Measured fresh flow at a known damper
 opening calibrates the local slope. The planner and live mixer include heat
 recovery limited by the smaller active stream, condensation and the thermal
 and moisture cost of infiltration. A small imbalance penalty breaks close
 trade-offs. The wet exhaust never enters recirculation. Without a wet estimate
-HAI assumes balanced exchange. Without a sheet it uses 75% effectiveness and
-a 315 W full-speed fan prior. Estimated flows cannot prove balance.
+HAI assumes balanced exchange. Missing ratings default to 75% effectiveness,
+315 W supply fan power and no additional exhaust fan power. Estimated flows cannot prove balance.
 
 Inspect `last_decision` for the required and estimated outdoor flows, the
 capacity and command limits, measurement flags and `fresh_air_shortfall_m3h`.
@@ -245,11 +268,11 @@ the pump after handback, including on an interlock or controller shutdown.
 ### Reversible heat pump
 
 The local coil type selector determines the HR425 model, independently of
-the sheet. Predictive modulation needs a selected heating/cooling output,
+the ratings. Predictive modulation needs a selected heating/cooling output,
 known air-to-air or air-to-water type, nominal supply, a usable flow estimate
 and valid seasonal duct limits. Without these inputs the existing bounded
-error controller remains available where permitted. A typed coil without a
-sheet uses a design temperature lift of 11 K heating or 10 K cooling at full
+error controller remains available where permitted. A typed coil without a capacity
+for the active season uses a design temperature lift of 11 K heating or 10 K cooling at full
 nominal flow as an initial capacity estimate.
 
 The 24-hour search carries both command and delivered heat between intervals.

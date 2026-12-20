@@ -11,7 +11,6 @@ from .plant import (
     CP,
     DENSITY,
     MAX_OPENING,
-    RATINGS,
     Air,
     Flow,
     capacity_flow,
@@ -20,6 +19,7 @@ from .plant import (
 )
 from .psychrometrics import humidity_ratio
 from .pump import configured_pump
+from .ratings import ratings
 
 PLAN_SECONDS = 300
 MIXER = "mix_damper_manual_override"
@@ -53,14 +53,8 @@ def profile_for(status):
 
 def airflow_limits(options):
     """Return (nominal_m3h, maximum_m3h, speed_ratio) from unit & building flow."""
-    rating = RATINGS.get(options.get("air_model")) if options else None
     nominal_opt = (options or {}).get("nominal_air_flow_m3h")
-    if valid(nominal_opt, 1, 100000):
-        nominal = float(nominal_opt)
-    elif rating:
-        nominal = float(rating.supply)
-    else:
-        nominal = None
+    nominal = float(nominal_opt) if valid(nominal_opt, 1, 100000) else None
     maximum_opt = (options or {}).get("maximum_air_flow_m3h")
     if valid(maximum_opt, 1, 100000):
         maximum = float(maximum_opt)
@@ -122,12 +116,14 @@ def fan_bounds(raw, name, options=None):
 
 def fan_power_kw(sample, supply_speed, wet_speed=None, gear=2):
     """Cubic fan affinity power estimate (kW) for continuous or fixed speeds."""
-    rating = RATINGS.get(sample.get("air_model"))
     wet = supply_speed if wet_speed is None else wet_speed
-    if rating and valid(supply_speed, 1, 100) and valid(wet, 1, 100):
-        return fan_power(rating, supply_speed, wet)
     if valid(supply_speed, 1, 100):
-        return 0.315 * (supply_speed / 100) ** 3
+        return fan_power(
+            sample.get("supply_fan_w", 315),
+            sample.get("exhaust_fan_w", 0),
+            supply_speed,
+            wet if valid(wet, 1, 100) else supply_speed,
+        )
     return 0.035 * int(gear) ** 2
 
 
@@ -213,13 +209,10 @@ def _balanced_return_speed(sample, s_floor, co2_active, r_min, r_max):
         target_intake = required
     measured_wet = sample.get("wet_flow_m3h")
     curr_wet_spd = sample.get("wet_speed")
-    rating = RATINGS.get(sample.get("air_model"))
     if valid(measured_wet, 1, 100000) and valid(curr_wet_spd, 1, 100):
         wet_full = measured_wet * 100.0 / curr_wet_spd
-    elif rating:
-        wet_full = float(rating.exhaust)
     else:
-        wet_full = None
+        wet_full = sample.get("rated_wet_flow_m3h")
     if wet_full and wet_full > 0:
         return int(clamp(round(target_intake * 100.0 / wet_full), r_min, r_max))
     return int(clamp(s_floor, r_min, r_max))
@@ -467,7 +460,7 @@ def profile_inputs(options, raw, profile, presence):
     return {
         "people": people,
         "occupied": bool(people),
-        "air_model": options.get("air_model"),
+        **ratings(options),
         "nominal_air_flow_m3h": nominal,
         "maximum_air_flow_m3h": maximum,
         "required_fresh_air_m3h": max(
@@ -493,10 +486,10 @@ def wet_flow(sample, gear, speed=None):
         if valid(current, 1, 100) and valid(planned, 1, 100):
             return measured * planned / current
         return measured
-    rating = RATINGS.get(sample.get("air_model"))
     eff_speed = planned or current
-    if rating and valid(eff_speed, 1, 100):
-        return rating.exhaust * eff_speed / 100
+    exhaust = sample.get("rated_wet_flow_m3h")
+    if valid(exhaust, 1, 100000) and valid(eff_speed, 1, 100):
+        return exhaust * eff_speed / 100
     return None
 
 
@@ -574,7 +567,6 @@ def mixing(sample, gear, *, supply_speed=None, wet_speed=None):
     if sample.get("co2_boost_until") or (valid(co2, 300, 20000) and co2 > target + 50):
         minimum = MAX_OPENING
     recovery = sample.get("recovery_percent")
-    rating = RATINGS.get(sample.get("air_model"))
     return Mixing(
         flow,
         capacity,
@@ -584,7 +576,7 @@ def mixing(sample, gear, *, supply_speed=None, wet_speed=None):
         recovery if valid(recovery, 0, 100) else 0,
         sample.get("recovery_control", False),
         wet_flow(sample, gear, wet_speed),
-        rating.effectiveness if rating else RECOVERY_EFFECTIVENESS,
+        sample.get("recovery_efficiency_pct", RECOVERY_EFFECTIVENESS * 100) / 100,
         per_percent,
     )
 

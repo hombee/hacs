@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
+from custom_components.hombee.intelligence.legacy_ratings import LEGACY_RATINGS
 from custom_components.hombee.intelligence.plant import (
     DENSITY,
-    RATINGS,
     Air,
     Commands,
     Flow,
@@ -16,7 +16,7 @@ from custom_components.hombee.intelligence.plant import (
 from scripts.air_plant import Zone
 from scripts.simulate_air import CASES, simulate
 
-LV = RATINGS["LV2200-water"]
+LV = LEGACY_RATINGS["LV2200-water"]
 WINTER = Air.from_rh(-20, 100)
 ROOM = Air.from_rh(18, 45)
 
@@ -35,7 +35,7 @@ ROOM = Air.from_rh(18, 45)
     ],
 )
 def test_design_points(name, fresh, mixed, exhaust):
-    r = RATINGS[name]
+    r = LEGACY_RATINGS[name]
     room = Air.from_rh(18, 40 if name.startswith("LS") else 45)
     # Card exchanger and mixing sections can specify different flow rates.
     hx = recover(Flow(r.supply, r.core, r.core, 0), r.effectiveness, WINTER, room, room)

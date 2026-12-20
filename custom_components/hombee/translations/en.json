@@ -284,7 +284,6 @@
         "title": "Hombee Air",
         "description": "The Hombee Air Intelligence device switch enables local control and sends measurement, energy and decision history to Hombee. Sensors are optional. Leave meters blank to detect them on the Air device.",
         "data": {
-          "air_model": "Unit selection sheet (optional)",
           "use_wet_flow": "Use verified wet exhaust airflow sensor on the unit",
           "nominal_air_flow_m3h": "Nominal unit airflow at 100% fan speed (m³/h)",
           "maximum_air_flow_m3h": "Maximum building airflow at 6 ACH (m³/h)",
@@ -324,7 +323,15 @@
           "occupied_entity": "Occupancy",
           "window_entity": "Open window",
           "price_entity": "Purchase price per kWh",
-          "panel_diagnostics": "Read local Smart Controls diagnostics (HTTP, port 80)"
+          "panel_diagnostics": "Read local Smart Controls diagnostics (HTTP, port 80)",
+          "rated_wet_flow_m3h": "Rated wet exhaust airflow (m³/h)",
+          "recovery_efficiency_pct": "Heat recovery efficiency (%)",
+          "supply_fan_w": "Supply fan design power (W)",
+          "exhaust_fan_w": "Exhaust fan design power (W)",
+          "coil_heat_kw": "Coil heating capacity (kW)",
+          "coil_cool_kw": "Coil cooling capacity (kW)",
+          "steam_kg_h": "Maximum steam output (kg/h)",
+          "steam_kw": "Humidifier electrical power (kW)"
         }
       }
     },
@@ -1329,6 +1336,30 @@
       },
       "intelligence_heater_4_kw": {
         "name": "HAI heater 4 rated power"
+      },
+      "intelligence_rated_wet_flow_m3h": {
+        "name": "HAI Rated wet exhaust airflow"
+      },
+      "intelligence_recovery_efficiency_pct": {
+        "name": "HAI Heat recovery efficiency"
+      },
+      "intelligence_supply_fan_w": {
+        "name": "HAI Supply fan design power"
+      },
+      "intelligence_exhaust_fan_w": {
+        "name": "HAI Exhaust fan design power"
+      },
+      "intelligence_coil_heat_kw": {
+        "name": "HAI Coil heating capacity"
+      },
+      "intelligence_coil_cool_kw": {
+        "name": "HAI Coil cooling capacity"
+      },
+      "intelligence_steam_kg_h": {
+        "name": "HAI Maximum steam output"
+      },
+      "intelligence_steam_kw": {
+        "name": "HAI Humidifier electrical power"
       }
     },
     "select": {
@@ -1600,20 +1631,6 @@
           "heat_only": "Heating only",
           "cool_only": "Cooling only",
           "off": "Hold pump off"
-        }
-      },
-      "intelligence_air_model": {
-        "name": "HAI unit model",
-        "state": {
-          "none": "None",
-          "lv2200_water": "LV2200-water",
-          "lv2200_dx": "LV2200-DX",
-          "l2700_dx": "L2700-DX",
-          "lv3600_dx": "LV3600-DX",
-          "ls1250": "LS1250",
-          "ls2200": "LS2200",
-          "ls3300": "LS3300",
-          "ls4850": "LS4850"
         }
       },
       "intelligence_min_gear": {

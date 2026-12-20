@@ -284,7 +284,6 @@
         "title": "Hombee Air",
         "description": "Przełącznik Hombee Air Intelligence na urządzeniu włącza lokalne sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, aby wykryć je na urządzeniu centrali.",
         "data": {
-          "air_model": "Karta doborowa centrali (opcjonalna)",
           "use_wet_flow": "Używaj potwierdzonego pomiaru wywiewu mokrego z centrali",
           "nominal_air_flow_m3h": "Wydajność nominalna centrali przy 100% wentylatorów (m³/h)",
           "maximum_air_flow_m3h": "Maksymalna wydajność centrali dla budynku, 6 wymian/h (m³/h)",
@@ -324,7 +323,15 @@
           "occupied_entity": "Obecność domowników",
           "window_entity": "Otwarte okno",
           "price_entity": "Cena zakupu energii za kWh",
-          "panel_diagnostics": "Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)"
+          "panel_diagnostics": "Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)",
+          "rated_wet_flow_m3h": "Nominalny przepływ wywiewu mokrego (m³/h)",
+          "recovery_efficiency_pct": "Sprawność odzysku ciepła (%)",
+          "supply_fan_w": "Moc wentylatora nawiewnego w punkcie pracy (W)",
+          "exhaust_fan_w": "Moc wentylatora wywiewnego w punkcie pracy (W)",
+          "coil_heat_kw": "Moc grzewcza wymiennika (kW)",
+          "coil_cool_kw": "Moc chłodnicza wymiennika (kW)",
+          "steam_kg_h": "Wydajność maksymalna nawilżacza (kg/h)",
+          "steam_kw": "Moc elektryczna nawilżacza (kW)"
         }
       }
     },
@@ -1329,6 +1336,30 @@
       },
       "intelligence_heater_4_kw": {
         "name": "HAI: moc znamionowa nagrzewnicy 4"
+      },
+      "intelligence_rated_wet_flow_m3h": {
+        "name": "HAI: Nominalny przepływ wywiewu mokrego"
+      },
+      "intelligence_recovery_efficiency_pct": {
+        "name": "HAI: Sprawność odzysku ciepła"
+      },
+      "intelligence_supply_fan_w": {
+        "name": "HAI: Moc wentylatora nawiewnego w punkcie pracy"
+      },
+      "intelligence_exhaust_fan_w": {
+        "name": "HAI: Moc wentylatora wywiewnego w punkcie pracy"
+      },
+      "intelligence_coil_heat_kw": {
+        "name": "HAI: Moc grzewcza wymiennika"
+      },
+      "intelligence_coil_cool_kw": {
+        "name": "HAI: Moc chłodnicza wymiennika"
+      },
+      "intelligence_steam_kg_h": {
+        "name": "HAI: Wydajność maksymalna nawilżacza"
+      },
+      "intelligence_steam_kw": {
+        "name": "HAI: Moc elektryczna nawilżacza"
       }
     },
     "select": {
@@ -1600,20 +1631,6 @@
           "heat_only": "Tylko grzanie",
           "cool_only": "Tylko chłodzenie",
           "off": "Postój pompy"
-        }
-      },
-      "intelligence_air_model": {
-        "name": "HAI: model centrali",
-        "state": {
-          "none": "Brak",
-          "lv2200_water": "LV2200-water",
-          "lv2200_dx": "LV2200-DX",
-          "l2700_dx": "L2700-DX",
-          "lv3600_dx": "LV3600-DX",
-          "ls1250": "LS1250",
-          "ls2200": "LS2200",
-          "ls3300": "LS3300",
-          "ls4850": "LS4850"
         }
       },
       "intelligence_min_gear": {

@@ -5,7 +5,7 @@ from homeassistant.helpers import selector
 
 from ..const import CONF_PANEL_DIAGNOSTICS
 from .components import GROUPS, MAPPED
-from .plant import RATINGS
+from .ratings import FIELDS
 from .ventilation import BASE_FLOW
 
 BMS_TIMERS = {"bms_min_run_s": 60, "bms_min_off_s": 180, "bms_changeover_s": 30}
@@ -57,8 +57,6 @@ def bms_enabled(options):
 
 def airflow_errors(options):
     nominal = options.get("nominal_air_flow_m3h")
-    if nominal is None and (rating := RATINGS.get(options.get("air_model"))):
-        nominal = float(rating.supply)
     maximum = options.get("maximum_air_flow_m3h")
     if (
         isinstance(nominal, (int, float))
@@ -83,11 +81,12 @@ def option_schema(options):
         vol.Optional("co2_target", default=options.get("co2_target", 900)): vol.All(
             vol.Coerce(int), vol.Range(min=400, max=2000)
         ),
-        vol.Optional("air_model"): selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=list(RATINGS), mode=selector.SelectSelectorMode.DROPDOWN
+        **{
+            vol.Optional(key): vol.All(
+                vol.Coerce(float), vol.Range(min=field.minimum, max=field.maximum)
             )
-        ),
+            for key, field in FIELDS.items()
+        },
         vol.Optional("use_wet_flow"): bool,
         vol.Optional("nominal_air_flow_m3h"): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)

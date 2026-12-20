@@ -7,13 +7,24 @@ from test_air_ventilation import PLAN, zone
 
 from custom_components.hombee.intelligence.optimizer import decide
 from custom_components.hombee.intelligence.pump import configured_pump, live_demand
-from custom_components.hombee.intelligence.ventilation import flow_diagnostics, live_mix
+from custom_components.hombee.intelligence.ventilation import (
+    fan_power_kw,
+    flow_diagnostics,
+    live_mix,
+    profile_inputs,
+    wet_flow,
+)
 
 
 def commissioned(**changes):
     return zone(
         **{
-            "air_model": "LV2200-water",
+            "rated_wet_flow_m3h": 300,
+            "recovery_efficiency_pct": 92.4,
+            "coil_heat_kw": 8.1,
+            "coil_cool_kw": 7.7,
+            "supply_fan_w": 1145,
+            "exhaust_fan_w": 93,
             "nominal_air_flow_m3h": 2200,
             "temperature": 21,
             "humidity": 40,
@@ -150,3 +161,25 @@ def test_dispatch_price_and_headroom_shift_first_hour_without_co2(kind):
     cheap = projection(0, 6)
     assert projection(1.6, 6) < cheap
     assert projection(0, 0.2) < cheap
+
+
+def test_custom_water_coil_design_point():
+    options = {
+        "nominal_air_flow_m3h": 2700,
+        "rated_wet_flow_m3h": 450,
+        "recovery_efficiency_pct": 92.7,
+        "supply_fan_w": 1137,
+        "exhaust_fan_w": 101,
+        "coil_heat_kw": 10.1,
+        "coil_cool_kw": 9.9,
+        "steam_kg_h": 4,
+        "steam_kw": 3.1,
+    }
+    inputs = profile_inputs(options, {}, None, None)
+    assert options.items() <= inputs.items()
+    sample = commissioned(**inputs, heating_season=False)
+    assert configured_pump(sample, 2700).capacity == 9.9
+    sample["heating_season"] = True
+    assert configured_pump(sample, 2700).capacity == 10.1
+    assert fan_power_kw(sample, 100, 100) == pytest.approx(1.238)
+    assert wet_flow(sample, 2, 50) == 225
