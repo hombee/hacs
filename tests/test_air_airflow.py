@@ -37,6 +37,7 @@ from custom_components.hombee.intelligence.ventilation import (
     mixing,
     profile_inputs,
     supply_flow,
+    verify_fan_speed,
     wet_flow,
 )
 
@@ -440,3 +441,21 @@ async def test_pending_fan_command_rechecked_after_meter_change(hass, direct):
         await control.apply(raw, {SUPPLY_COMMAND: 75})
     assert not client.writes and not control.owned
     await control.verify(raw, SUPPLY_COMMAND, 66)
+
+
+def test_measured_total_return_also_respects_building_cap_at_write():
+    data = {
+        "supply_fan_curve": CURVES["supply_fan_curve"],
+        "exhaust_fan_curve": CURVES["supply_fan_curve"],
+        "fan_topology": "balanced",
+        "maximum_air_flow_m3h": 1000,
+        "supply_fan_min": 30,
+        "supply_fan_max": 75,
+        "return_fan_min": 30,
+        "return_fan_max": 75,
+        "wet_speed": 50,
+        "wet_flow_m3h": 500,
+    }
+    verify_fan_speed(data, "return_fan_manual_override", 66)
+    with pytest.raises(ValueError, match="fan_limits_changed"):
+        verify_fan_speed(data, "return_fan_manual_override", 75)

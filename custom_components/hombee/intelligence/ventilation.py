@@ -397,13 +397,12 @@ def _operating_bounds(data, supply, exhaust):
     _, cap, _ = airflow_limits(data)
     # A nominal design point alone does not impose a building flow limit.
     capped = data.get("maximum_flow_configured", "maximum_air_flow_m3h" in data)
+    balanced = data.get("fan_topology") == "balanced"
     if capped and cap:
-        upper = supply_bank.speed(cap)
-        if upper is not None:
-            s_max = min(s_max, floor(upper + 1e-9))
-        elif supply_bank.measured is not None and supply_bank.measured > cap:
-            return None
-    if data.get("fan_topology") == "balanced":
+        s_max = supply_bank.ceiling(cap, s_max)
+        if balanced:
+            r_max = return_bank.ceiling(cap, r_max)
+    if balanced:
         lower, upper = return_bank.flow(r_min), return_bank.flow(r_max)
         if lower is not None and upper is not None and supply_bank.measured is not None:
             if not lower <= supply_bank.measured <= upper:
@@ -414,7 +413,7 @@ def _operating_bounds(data, supply, exhaust):
                 return None
             s_max = min(s_max, floor(speed + 1e-9))
             s_min = supply_bank.floor(lower, s_min, supply[1])
-    if s_min > s_max:
+    if s_min > s_max or r_min > r_max:
         return None
     return (s_min, s_max), (r_min, r_max)
 

@@ -7,7 +7,7 @@ module proves that a fan ran or that a flow interlock is satisfied.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import ceil
+from math import ceil, floor
 
 from .model import clamp, valid
 
@@ -51,6 +51,13 @@ class Fan:
         if not self.points or not self.factor:
             return None
         return _interpolate(self.points, target / self.factor, 1)
+
+    def ceiling(self, target, high):
+        """Largest whole-percent command satisfying a delivery cap."""
+        speed = self.speed(target)
+        if speed is None:
+            return 0 if self.measured is not None and self.measured > target else high
+        return min(high, floor(speed + 1e-9))
 
     def floor(self, target, low, high):
         """Round up and saturate when the configured minimum is unreachable."""

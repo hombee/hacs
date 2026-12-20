@@ -1106,6 +1106,13 @@ class AirIntelligence:
 
     async def verify(self, raw, key, value):
         extra = self.bms.extra if key in self.bms.commands and self.bms.enabled else ()
+        if key in ("supply_fan_manual_override", "return_fan_manual_override"):
+            roles = self.entry.options.get("probe_roles", {})
+            extra = tuple(
+                f"ain_aux{slot[-1]}_prb_val"
+                for slot, role in roles.items()
+                if slot.startswith("aux") and role == "supply_flow"
+            )
         fresh = await self.read(dict.fromkeys((*_SAFETY_READS, *OVERRIDES, *extra)))
         await self.refresh_panel(force=True)
         now = time()
