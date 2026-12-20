@@ -696,6 +696,36 @@
       "panel_free_input_3": {
         "name": "Panel additional sensor 3"
       },
+      "intelligence_minimum_result": {
+        "name": "HAI: Minimum speed test result",
+        "state": {
+          "idle": "No test",
+          "starting": "Preparing",
+          "supply": "Testing supply",
+          "return": "Testing exhaust",
+          "complete": "Minimum confirmed",
+          "cancelled": "Cancelled",
+          "pressure_loss": "Fan pressure lost",
+          "inactive": "Active HAI control required",
+          "automatic_required": "Set fan mode to Auto",
+          "plant_busy": "Thermal demand or active air treatment",
+          "inhibited": "Operation inhibited or data missing",
+          "no_switch": "No active fan pressure switch",
+          "limited": "Test speed not reached",
+          "weather": "Temperature or humidity outside test range"
+        },
+        "state_attributes": {
+          "target_pct": {
+            "name": "Test command (%)"
+          },
+          "supply_pct": {
+            "name": "Verified supply (%)"
+          },
+          "return_pct": {
+            "name": "Verified exhaust (%)"
+          }
+        }
+      },
       "intelligence_status": {
         "name": "HAI: status",
         "state": {
@@ -4009,6 +4039,14 @@
         "name": "Adaptive brightness"
       }
     },
+    "button": {
+      "intelligence_test_minimum": {
+        "name": "HAI: Test minimum speed"
+      },
+      "intelligence_reset_alarms": {
+        "name": "HAI: Reset fan pressure alarms and start HAI"
+      }
+    },
     "climate": {
       "air_climate": {
         "state_attributes": {
@@ -4038,6 +4076,18 @@
     "active_alarm": {
       "title": "Active Hombee Air alarm {alarm_code}",
       "description": "{unit} reports active alarm {alarm_code}."
+    },
+    "fan_pressure_service": {
+      "title": "HAI: check filters and fans",
+      "description": "{unit} reported pressure loss at a fan command of 30% or higher. Check the ducts and replace dirty filters. If needed, have the fan and pressure switch inspected."
+    }
+  },
+  "exceptions": {
+    "reset_unsafe": {
+      "message": "Reset blocked. Check safety inputs and panel alarms."
+    },
+    "reset_failed": {
+      "message": "Alarm still active. Inspect the unit before trying again."
     }
   },
   "services": {

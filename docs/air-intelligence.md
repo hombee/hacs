@@ -17,7 +17,7 @@ diagnostic **HAI: status** and **HAI: pump phase** sensors) to see why.
 Intelligence checks running status, fan operation, direction and interlocks.
 It can run during a schedule when the unit reports normal operation. It
 does not choose or edit a PLC program. Off, Standby, startup, unit-wide
-defrost, alarms and other service overrides prevent takeover.
+defrost, blocking alarms and other service overrides prevent takeover.
 
 ## Configuration through MCP
 
@@ -73,6 +73,100 @@ Automatic fan control respects the PLC speed limits and the building's airflow
 cap. Fixed levels use 40%, 75% and 100% of the capped maximum, subject to
 the lower limit.
 
+### Automatic fan minimum and pressure protection
+
+HAI learns a separate minimum per fan bank in automatic mode when the
+corresponding pressure switch is explicitly enabled and healthy. The learned
+minimum starts at 30% and never exceeds 30%. Ordinary control respects the
+commissioned PLC minimum. The manual test can lower that setting from 30%
+on the supply (HR314) or exhaust (HR316) bank. Independent airflow, gear,
+balance and ventilation limits continue to apply. During thermal demand or a dirty-filter indication it reserves
+30% on monitored banks within the operating limits. Higher speeds remain
+available for heating, cooling and air quality.
+
+Press **HAI: Test minimum speed** in Controls to start a supervised test.
+Press again to cancel. HAI never schedules a test automatically. Inspect
+**HAI: Minimum speed test result** for the current stage, target percentage,
+lowest confirmed supply and exhaust commands, or the reason for stopping.
+HAI must be active with automatic fans, an idle thermal plant, no competing
+test or external plan, PLC permission, room temperature 18–26 °C, outdoor
+temperature 12–26 °C and indoor humidity 25–65%. The test can cause a
+pressure trip that requires intervention. Run it only while attending the unit.
+
+One bank at a time, HAI checks the current floor and steps down one
+percentage point every 30 seconds with matching feedback and healthy
+pressure. A delayed response restarts the observation period at the first
+matching reading. Allow up to 60 seconds to reach each command. A stronger
+ventilation demand always wins. The test stops at 15% or the first
+independent operating limit. It never lowers an unmonitored bank.
+
+At the PLC floor, the button authorizes a persistent change. HAI saves
+the pending step, rechecks the live permits, writes the new minimum,
+verifies readback and immediately replans the fan command. Confirmed
+changes remain in the PLC after the test, including after cancellation or
+disabling HAI. Cancelling, a telemetry gap over 25 seconds, handback or
+restart rolls back an unconfirmed step. If communication fails, the trial
+value can remain in the PLC until reconnection. HAI retries recovery
+without resuming the test and leaves a different panel setting alone.
+
+A pressure trip with recent HAI ownership raises the operating floor to
+at least three points above the failed command, capped at 30%. A trip at or
+above 30% raises a Home Assistant Repairs warning to check the filters,
+ducts, fan and pressure switch. Five minutes of confirmed healthy operation
+at 30% clears this maintenance hint. The control switch's `fan_minimum`
+attribute shows the learned minimum, effective floor and service flag.
+HAI stores these learned minima, service flags and any pending recovery.
+
+PremiumBox+ v1.0.019, pages 31 and 33, describes filter dirt indications
+A29–A36 and A75–A78 as advisory. HAI can continue heating on a running unit
+with explicit PLC permission, a healthy supply pressure switch and all other
+permits intact. The indications remain visible and suspend downward tests.
+A23–A25 (pressure loss), a lost pressure contact, A37 (filter hours) and
+unclassified alarms still prevent control. HAI releases its overrides,
+keeps monitoring and never automatically resets an alarm. Verify the alarm
+table and pressure switch polarity for the installed firmware.
+
+### Operator reset
+
+After inspecting the unit and correcting the cause, use **HAI: Reset fan
+pressure alarms and start HAI**. Resetting the PLC can let its own program
+resume, so keep clear of moving parts. HR62 is global. The button pulses
+it once only for A24 or A25, optionally accompanied by A23, with healthy
+corresponding contacts, PLC permission, released overrides and no other
+alarm. Unresolved faults require local service. A23 alone is ambiguous.
+The button never writes individual alarm bits or the program selector.
+It verifies HR62 returned to zero and checks the alarm list again.
+If there are no alarms it skips the pulse. A successful action replans
+immediately or enables HAI (including its usual analytics) if disabled.
+HAI still needs a running unit and all ordinary control permits.
+
+### Fan response during heating and cooling
+
+In automatic mode the planner budgets for rated pump output. It penalizes
+high fan speeds and large changes between running and idle speeds. These
+preferences affect the score only. Estimated power and energy retain their
+physical units. The writer checks the selected coil or PC channel again
+on each control scan. A planned start that the live demand check rejects
+leaves the normal ventilation floor in effect. An accepted start uses
+the live duct temperature from the first scan, including during the
+20-second relay confirmation window. Each scan projects from the observed
+temperature lift. Repeating the start request cannot accumulate a fictitious
+thermal load. A confirmed run continues to receive airflow even when the
+next plan requests a stop. Unexpected or contradictory relay feedback
+restores rated sizing.
+
+During a confirmed run HAI estimates sensible delivery from airflow and the
+temperature change across the coil. It uses room temperature as a proxy
+when no inlet sensor is configured and reserves more capacity when either
+flow or inlet temperature is estimated. It projects a return to full power
+over 20 seconds for direct expansion or 60 seconds for water. A fast
+approach to a duct limit restores rated sizing and holds it for 30 or 60
+seconds respectively. Missing measurements, long gaps, defrost and handback
+interrupt adaptation. The estimate cannot authorize a compressor start.
+The duct cutouts, paired fan limits, ventilation floor and minimum pump
+times remain independent. Compare the planned speed to the actual fan
+override and PLC feedback when reviewing a cycle.
+
 On units with a recirculation branch and separate wet exhaust, the supply
 fan moves both recirculated and outdoor air. Compare the outdoor intake to
 the wet exhaust, not the total supply to the wet exhaust. At 85% of 3600 m³/h
@@ -84,8 +178,8 @@ position establish measured airflow. Verify both streams on site.
 These are service overrides. Before selecting a channel, confirm on the
 installed PLC that alarm, frost, fire and airflow interlocks retain priority,
 that the command direction is correct and that 101 releases the channel.
-Readback confirms a register value only. The integration does not reset
-alarms, change protection settings or write equipment enable flags.
+Readback confirms a register value only. The integration does not change
+protection settings or write equipment enable flags.
 
 | Holding registers | Control |
 | --- | --- |
@@ -151,7 +245,7 @@ sensor. If the selected reading is absent, disabled, stale in HA or outside
 300–20,000 ppm, HAI uses the profile and building floor above. The decision
 reports `co2_available: false` and the sample carries no CO₂ value. Outdoor
 temperature, humidity and recovery optimization continue. A missing reading
-cannot authorize a reduction below the local baseline. An active PLC alarm,
+cannot authorize a reduction below the local baseline. A blocking PLC alarm,
 including A10, still triggers handback.
 
 With a configured mixer and usable rated flow, `profile_ventilation` tracks
@@ -380,7 +474,7 @@ positive resistance power, including mixed systems with ambiguous signals.
 For an air-to-air source, use an enabled, proportionally controlled resistance
 stage with verified PLC protection and a supply sensor downstream of the
 heater. A permitted bank receives 0% outside defrost, including during
-cooling. A loss of control, alarm, manual takeover or disabled Intelligence
+cooling. A loss of control, blocking alarm, manual takeover or disabled Intelligence
 returns owned channels to factory control (101). Factory control may heat
 independently. A network outage can delay the release until reconnection.
 The former peak power and defrost temperature options are removed on

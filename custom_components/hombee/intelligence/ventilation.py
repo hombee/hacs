@@ -7,6 +7,7 @@ from math import ceil, floor
 
 from ..const import FAN_AUTO, PRESET_COMFORT, PRESET_COMFORT_PLUS, PRESET_ECONOMY
 from .airflow import EXHAUST, SUPPLY, fan, flow_evidence
+from .fan_pressure import thermal_floor
 from .model import clamp, valid
 from .plant import (
     CP,
@@ -273,23 +274,31 @@ def _pump_on_supply_speed(
     if valid(inlet, -40, 70):
         mixed = Air(inlet, min(mixed.w, humidity_ratio(inlet, 100)))
     safe_margin = eff_pump.duct_margin
+    load = sample.get("fan_load", 1.0)
+    current = sample.get("supply_speed")
     best_safe = best_fallback = None
     for s in range(s_floor, s_max + 1):
         flow = supply_flow(sample, 2, s)
         if not flow:
             continue
         p_s = replace(eff_pump, flow=flow)
-        leaving = p_s.leaving(mixed, 1.0)
+        leaving = p_s.leaving(mixed, load)
         headroom = (
             (p_s.high - safe_margin) - leaving.t
             if p_s.heating
             else leaving.t - (p_s.low + safe_margin)
         )
-        total_kw = fan_power_kw(sample, s, return_speed(s)) + p_s.electric_kw(
+        # Weight the potential COP gain by forecast delivery. A binary
+        # start alone cannot justify paying for full-speed ventilation.
+        total_kw = fan_power_kw(sample, s, return_speed(s)) + load * p_s.electric_kw(
             outside, 1.0, outdoor_rh=outdoor_rh
         )
+        # Soft acoustic preference among thermally safe choices. Avoid
+        # chasing small COP gains at high speed or hunting between setpoints.
+        motion = abs(s - current) if valid(current, 1, 100) else 0
+        score = total_kw + 0.12 * (s / 100) ** 4 + 0.001 * motion
         if headroom >= 0:
-            cand = (total_kw, s)
+            cand = (score, s)
             if best_safe is None or cand < best_safe:
                 best_safe = cand
         else:
@@ -626,6 +635,9 @@ def fan_commands(raw, gear, options, *, sample=None, plan=None, pump_on=False):
     if s_bounds is None or r_bounds is None:
         return {}
     data = sample if sample is not None else options or {}
+    if sample is not None and sample.get("fan_mode") == FAN_AUTO:
+        s_bounds = thermal_floor(raw, sample, "supply", s_bounds, pump_on)
+        r_bounds = thermal_floor(raw, sample, "return", r_bounds, pump_on)
     limits = _operating_bounds(data, s_bounds, r_bounds)
     if not limits:
         return {}

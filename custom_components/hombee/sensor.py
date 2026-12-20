@@ -28,6 +28,23 @@ from .observations import observation_sensors
 from .probes import PROBE_KEYS, probe_value
 from .registers import REGISTERS, HombeeAirRegister
 
+_MINIMUM_RESULTS = [
+    "idle",
+    "starting",
+    "supply",
+    "return",
+    "complete",
+    "cancelled",
+    "pressure_loss",
+    "inactive",
+    "automatic_required",
+    "plant_busy",
+    "inhibited",
+    "no_switch",
+    "limited",
+    "weather",
+]
+
 _HAI_STATUS_OPTIONS = ["off", "active", "waiting", "hold", "error"]
 _HAI_BMS_PHASE_OPTIONS = [
     "disabled",
@@ -65,6 +82,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             AirIntelligenceStatusSensor(runtime, entry.title),
+            AirMinimumResult(runtime, entry.title),
             AirIntelligenceBmsPhaseSensor(runtime, entry.title),
             *observation_sensors(runtime, entry.title),
         ]
@@ -79,6 +97,43 @@ async def async_setup_entry(
         for register in REGISTERS
         if not is_writable(register) and not register.is_binary
     )
+
+
+class AirMinimumResult(SensorEntity):
+    """Progress and lowest continuously verified commands for each path."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = _MINIMUM_RESULTS
+    _attr_icon = "mdi:fan"
+    _attr_translation_key = "intelligence_minimum_result"
+
+    def __init__(self, runtime, title):
+        self.control = runtime.intelligence
+        self._attr_device_info = device_info(runtime.slug, title)
+        self._attr_unique_id = f"{DOMAIN}_{runtime.slug}_intelligence_minimum_result"
+
+    async def async_added_to_hass(self):
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self.control.signal, self.async_write_ha_state
+            )
+        )
+
+    @property
+    def native_value(self):
+        return self.control.fan_minimum.result
+
+    @property
+    def extra_state_attributes(self):
+        test = self.control.fan_minimum
+        return {
+            "target_pct": test.target,
+            "supply_pct": test.confirmed.get("supply"),
+            "return_pct": test.confirmed.get("return"),
+        }
 
 
 class AirIntelligenceStatusSensor(SensorEntity):

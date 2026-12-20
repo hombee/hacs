@@ -388,6 +388,48 @@ class Changeover:
             return "off"
         return "heat" if need_heat else "cool"
 
+    def fan_state(self, raw, sample, plan):
+        """Preview the selected channel without advancing the sequencer or timers."""
+        # Multiple active sources make attribution of the outlet lift unsafe.
+        selected = "heat_cool" if self.channel == "coil" else self.channel
+        if any(
+            raw.get(f"do_{source}_com_dout_val")
+            for source in ("heat_cool", "pc1", "pc2", "pc3")
+            if source != selected
+        ):
+            return "guard"
+        view = self.view(raw)
+        heat = sample["heating_season"]
+        now = monotonic()
+        if running(view, heat) and self.can_run(view, heat, now):
+            return "running"
+        # The PLC may take several scans to acknowledge a commanded start.
+        # Only the selected, correctly aligned channel gets the startup ramp.
+        if (
+            self.direction == heat
+            and self._starting_within_grace(view, heat, now)
+            and self.can_run(view, heat, now)
+            and 0 <= view.get(OUTPUT, -1) <= 1000
+        ):
+            return "starting"
+        # AUTO with all relays and final output off is a stopped unit.
+        if not neutral(view):
+            auto_idle = view[COIL] == components.AUTO and all(
+                view.get(key) == 0 for key in (START, HEAT, COOL, OUTPUT)
+            )
+            return "idle" if auto_idle else "guard"
+        if (
+            not self.journal
+            or self.off_since is None
+            or sample.get("window_open")
+            or self.remaining_min_off(now) > 0
+            or self.requested(view, sample, plan) != ("heat" if heat else "cool")
+            or not self.can_run(view, heat, now)
+            or not demand(sample, plan, heat)
+        ):
+            return "idle"
+        return "starting"
+
     def _starting_within_grace(self, raw, heat, now):
         opposite = COOL if heat else HEAT
         return (

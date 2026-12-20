@@ -245,6 +245,7 @@ def targets(
     sample,
     plan,
     *,
+    fan_load=None,
     heaters=frozenset(),
     resistive=frozenset(),
     water=frozenset(),
@@ -283,7 +284,14 @@ def targets(
         )
     )
     fan_plan = plan
-    if plan.get("pump_on") is not None and pump_on != plan.get("pump_on"):
+    if fan_load is not None:
+        # The BMS can reject a forecast start or sustain a minimum run.
+        # Recompute both banks from live feedback without changing the plan.
+        pump_on = fan_load > 0
+        sample = {**sample, "fan_load": fan_load}
+    if fan_load is not None or (
+        plan.get("pump_on") is not None and pump_on != plan.get("pump_on")
+    ):
         fan_plan = {
             k: v for k, v in plan.items() if k not in ("supply_speed", "return_speed")
         }

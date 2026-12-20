@@ -696,6 +696,36 @@
       "panel_free_input_3": {
         "name": "Panel: czujnik dodatkowy 3"
       },
+      "intelligence_minimum_result": {
+        "name": "HAI: Wynik testu minimum",
+        "state": {
+          "idle": "Brak testu",
+          "starting": "Przygotowanie",
+          "supply": "Test nawiewu",
+          "return": "Test wywiewu",
+          "complete": "Potwierdzono minimum",
+          "cancelled": "Anulowano",
+          "pressure_loss": "Utrata sprężu",
+          "inactive": "Wymagane aktywne sterowanie HAI",
+          "automatic_required": "Ustaw wentylatory na Auto",
+          "plant_busy": "Zapotrzebowanie cieplne lub aktywna obróbka powietrza",
+          "inhibited": "Blokada pracy lub brak danych",
+          "no_switch": "Brak czynnego presostatu wentylatora",
+          "limited": "Nie osiągnięto prędkości testowej",
+          "weather": "Temperatura lub wilgotność poza zakresem testu"
+        },
+        "state_attributes": {
+          "target_pct": {
+            "name": "Badana nastawa (%)"
+          },
+          "supply_pct": {
+            "name": "Potwierdzony nawiew (%)"
+          },
+          "return_pct": {
+            "name": "Potwierdzony wywiew (%)"
+          }
+        }
+      },
       "intelligence_status": {
         "name": "HAI: status",
         "state": {
@@ -4009,6 +4039,14 @@
         "name": "Automatyczna jasność"
       }
     },
+    "button": {
+      "intelligence_test_minimum": {
+        "name": "HAI: Test minimum"
+      },
+      "intelligence_reset_alarms": {
+        "name": "HAI: Skasuj alarmy sprężu i uruchom HAI"
+      }
+    },
     "climate": {
       "air_climate": {
         "state_attributes": {
@@ -4038,6 +4076,18 @@
     "active_alarm": {
       "title": "Aktywny alarm Hombee Air {alarm_code}",
       "description": "{unit} zgłasza aktywny alarm {alarm_code}."
+    },
+    "fan_pressure_service": {
+      "title": "HAI: sprawdź filtry i wentylatory",
+      "description": "{unit} zgłasza utratę sprężu przy wysterowaniu co najmniej 30%. Sprawdź drożność kanałów. Wymień zabrudzone filtry. Jeśli to nie pomoże, zleć kontrolę wentylatora i presostatu."
+    }
+  },
+  "exceptions": {
+    "reset_unsafe": {
+      "message": "Reset zablokowany. Sprawdź zabezpieczenia i aktywne alarmy na panelu."
+    },
+    "reset_failed": {
+      "message": "Alarm nadal aktywny. Sprawdź centralę przed kolejną próbą."
     }
   },
   "services": {

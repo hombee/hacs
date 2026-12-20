@@ -67,7 +67,8 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
         + 5  # option selects
         + 11  # existing option numbers
         + len(FIELDS)
-        + 2  # diagnostic sensors
+        + 3  # diagnostic sensors
+        + 2  # manual service buttons
         + len(observation_translations("en"))
     )
     expected = (
