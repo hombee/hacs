@@ -1544,15 +1544,19 @@ class AirIntelligence:
             and active is False
             and self.status == "active"
             and not self.hint
-            and not linked_plan
             and not filter_warning(raw)
+        )
+        # Only scheduled scans yield to advisory forecasts. Household
+        # temperature commands (self.hint) still block both tests.
+        scan_permitted = (
+            permitted and linked_plan is None and not self.fan_minimum.testing
         )
         changed = self.filter_scan.plan(
             self.runtime,
             self.entry.options,
             raw,
             sample,
-            permitted=permitted and not self.fan_minimum.testing,
+            permitted=scan_permitted,
         )
         if reason or active:
             self.fan_minimum.stop()

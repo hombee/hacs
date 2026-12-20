@@ -88,10 +88,15 @@ Press **HAI: Test minimum speed** in Controls to start a supervised test.
 Press again to cancel. HAI never schedules a test automatically. Inspect
 **HAI: Minimum speed test result** for the current stage, target percentage,
 lowest confirmed supply and exhaust commands, or the reason for stopping.
-HAI must be active with automatic fans, an idle thermal plant, no competing
-test or external plan, PLC permission, room temperature 18–26 °C, outdoor
-temperature 12–26 °C and indoor humidity 25–65%. The test can cause a
-pressure trip that requires intervention. Run it only while attending the unit.
+HAI must be active with automatic fans, an idle thermal plant, PLC permission,
+room temperature 18–26 °C, outdoor temperature 12–26 °C and indoor humidity
+25–65%. The test can cause a pressure trip that requires intervention.
+Run it only while attending the unit.
+
+A linked Autopilot forecast can stay active and refresh during the manual
+test. An active household temperature command or a competing filter test
+still blocks the sweep. Scheduled filter tests continue to wait until the
+linked forecast is inactive.
 
 One bank at a time, HAI checks the current floor and steps down one
 percentage point every 30 seconds with matching feedback and healthy
