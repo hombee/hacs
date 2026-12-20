@@ -24,7 +24,7 @@ class _HaiNumberSpec:
     min_value: float
     max_value: float
     step: float
-    unit: str
+    unit: str | None
     icon: str
     default: float | None = None
     integer: bool = False
@@ -42,7 +42,10 @@ _HAI_OPTION_NUMBERS: tuple[_HaiNumberSpec, ...] = (
     _HaiNumberSpec(
         "minimum_fresh_air_m3h", 1, 100000, 5, "m³/h", "mdi:weather-windy", 30
     ),
-    *(_HaiNumberSpec(key, *field) for key, field in FIELDS.items()),
+    *(
+        _HaiNumberSpec(key, *field, integer=key == "occupants")
+        for key, field in FIELDS.items()
+    ),
     _HaiNumberSpec(
         "bms_changeover_s",
         30,

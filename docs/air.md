@@ -18,7 +18,10 @@ normally on a duct sensor.
 All these measurements use tenths. The room selection preserves the room
 probe. Duct selections prefer the regulation reading because the controller
 can filter the signal. Missing feedback or raw -32768 falls back to the
-selected probe. Without a selector, the room probe is used.
+selected probe. Without a selector, the room probe is used. A disabled
+room input can return 0 or -32768 depending on firmware. The probe entity,
+climate and HAI all exclude a disabled input. A missing known enable flag
+cannot turn it back on.
 
 A read-only check on a return-controlled unit gave the following results.
 The panel and Modbus samples were taken separately.
@@ -35,11 +38,29 @@ The panel and Modbus samples were taken separately.
 The service page labels programs 3 and 4 as Comfort and Comfort+. Some
 internal variable names use Precomfort and Comfort for the same pair.
 
-## Optional panel coverage
+## Automatic panel coverage
 
 The [panel catalog](../custom_components/hombee/air_panel.py) lists the exact
 names. Each request to `getvar.csv` includes explicit `name` parameters.
-No bulk query, login, write or alarm acknowledgement is required.
+Each request contains at most twelve allowlisted names and accepts up to
+32 KiB. Acquisition starts independently from Modbus. A complete pass uses
+eight groups covering 77 names. For an assigned input, one additional
+request reads the dynamic channels together with their indices and units.
+A changed binding invalidates the batch. All of these reads are local.
+
+Twenty safety fields use two batches on the ten-second schedule. HAI checks
+the critical groups again for control, including a new read before an
+energizing write on a known panel. Slower groups normally update about once
+a minute. Stale data expires after 25 seconds for safety and 150 seconds for
+the other groups. Responses replace each group independently. Missing known
+interlocks, malformed pairs and ambiguous values inhibit dependent control.
+An unsupported host backs off to five minutes. Modbus polling continues.
+
+The integration remembers supported input names across restarts without
+restoring their values. Units with the former switch enabled must confirm
+the work permit after upgrade. Check the panel health sensor before replacing
+a controller with a different set of interlocks. See [commissioning and
+maintenance](air-commissioning.md) for examples.
 
 | Family | What is read |
 | --- | --- |

@@ -20,10 +20,24 @@ def hass_config_dir(hass_tmp_config_dir):
 
 
 @pytest.fixture
-async def hass(hass):
+async def hass(hass, request):
     """Set up core HA services only for tests that need a Home Assistant instance."""
     assert await async_setup_component(hass, "homeassistant", {})
-    return hass
+    if "aioclient_mock" in request.fixturenames:
+        yield hass
+        return
+
+    @asynccontextmanager
+    async def modbus_only(url, **kwargs):
+        assert url.path == "/getvar.csv"
+        yield SimpleNamespace(status=404)
+
+    # Scope the default test PLC to Smart Controls. Keep other HA clients real.
+    with patch(
+        "custom_components.hombee.air_panel.async_get_clientsession",
+        return_value=SimpleNamespace(get=modbus_only),
+    ):
+        yield hass
 
 
 class WebSocketGateway:

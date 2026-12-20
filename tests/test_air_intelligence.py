@@ -531,15 +531,22 @@ async def test_plc_program_and_target_changes_do_not_affect_control(hass, unit):
     assert client.raw[FAN] == 2
 
 
+def _panel(data):
+    return SimpleNamespace(
+        last_update_success=True,
+        data=data,
+        known=frozenset(data),
+        async_refresh_critical=AsyncMock(),
+    )
+
+
 async def test_optional_panel_alarm_holds_control(hass, unit):
     client, control = unit
-    control.runtime.panel = SimpleNamespace(
-        last_update_success=True, data={"Al_BPC_HiPress.Active": 1}
-    )
-    await _switch(hass, True)
-    assert not client.writes
-    assert control.reason == "panel_alarm"
-    control.runtime.panel = None
+    panel = _panel({"Al_BPC_HiPress.Active": 1})
+    with patch.object(control.runtime, "panel", panel):
+        await _switch(hass, True)
+        assert not client.writes
+        assert control.reason == "panel_alarm"
 
 
 async def test_local_climate_changes_persist_without_program_writes(hass, unit):
@@ -654,13 +661,10 @@ async def test_writer_rejects_non_actuators_and_invalid_values(hass, unit):
 async def test_enabled_panel_signal_releases_outputs(hass, unit, channel):
     client, control = unit
     await _switch(hass, True)
-    control.runtime.panel = SimpleNamespace(
-        last_update_success=True,
-        data={f"DIN_{channel}.Enabled": 1, f"DIN_{channel}.Val": 1},
-    )
-    await control.run()
-    assert control.reason == "panel_inhibit" and client.raw[COIL] == 101
-    control.runtime.panel = None
+    panel = _panel({f"DIN_{channel}.Enabled": 1, f"DIN_{channel}.Val": 1})
+    with patch.object(control.runtime, "panel", panel):
+        await control.run()
+        assert control.reason == "panel_inhibit" and client.raw[COIL] == 101
 
 
 async def test_frost_input_stops_control_without_native_alarm(hass, unit):
@@ -668,15 +672,13 @@ async def test_frost_input_stops_control_without_native_alarm(hass, unit):
     client.raw.update(
         ain_afreeze_ret_wat_sens_val=180, a_freeze_return_water_min_temperature=100
     )
-    control.runtime.panel = SimpleNamespace(
-        last_update_success=True, data={"AIN_AFreezeRetWatSens.Enabled": 1}
-    )
-    await _switch(hass, True)
-    assert control.owned
-    client.raw["ain_afreeze_ret_wat_sens_val"] = 99
-    await control.run()
-    assert control.reason == "water_frost" and client.raw[COIL] == 101
-    control.runtime.panel = None
+    panel = _panel({"AIN_AFreezeRetWatSens.Enabled": 1})
+    with patch.object(control.runtime, "panel", panel):
+        await _switch(hass, True)
+        assert control.owned
+        client.raw["ain_afreeze_ret_wat_sens_val"] = 99
+        await control.run()
+        assert control.reason == "water_frost" and client.raw[COIL] == 101
 
 
 @pytest.mark.parametrize(

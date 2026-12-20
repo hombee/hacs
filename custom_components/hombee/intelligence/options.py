@@ -3,15 +3,17 @@
 import voluptuous as vol
 from homeassistant.helpers import selector
 
-from ..const import CONF_PANEL_DIAGNOSTICS
 from .components import MAPPED
+from .installation import AirSensorSelector, OccupantsSelector, installation_schema
 from .ratings import FIELDS
 from .ventilation import BASE_FLOW
 
 CHANGEOVER_SECONDS = 60
 BMS_TIMERS = {"bms_changeover_s": 30}
 BMS_MODES = ["auto", "heat_only", "cool_only", "off"]
+INLET_SENSORS = ("coil_inlet_temperature_entity", "wet_inlet_temperature_entity")
 SENSORS = (
+    *INLET_SENSORS,
     "power_entity",
     "energy_entity",
     "pump_power_entity",
@@ -53,15 +55,36 @@ def airflow_errors(options):
         and maximum > nominal
     ):
         return {"maximum_air_flow_m3h": "invalid_max_air_flow"}
+    for stream, capacity in (
+        ("supply", maximum or nominal),
+        ("exhaust", options.get("rated_wet_flow_m3h")),
+    ):
+        key = f"minimum_{stream}_flow_m3h"
+        if key not in options:
+            continue
+        curve = options.get(f"{stream}_fan_curve")
+        limits = [capacity] if capacity else []
+        if curve:
+            limits.append(curve[-1][1])
+        if limits and options[key] > min(limits):
+            return {key: "minimum_above_capacity"}
+    if "minimum_exhaust_flow_m3h" in options and not options.get("use_wet_flow"):
+        return {"minimum_exhaust_flow_m3h": "exhaust_meter_required"}
     return {}
+
+
+def option_error_message(errors):
+    """Use the same commissioning constraints across all write paths."""
+    return {
+        "invalid_max_air_flow": "Maximum airflow cannot exceed nominal airflow",
+        "minimum_above_capacity": "Minimum airflow exceeds the configured capacity",
+        "exhaust_meter_required": "Enable the verified return meter first",
+    }[next(iter(errors.values()))]
 
 
 def option_schema(options):
     fields = {
-        vol.Required(
-            CONF_PANEL_DIAGNOSTICS,
-            default=options.get(CONF_PANEL_DIAGNOSTICS, False),
-        ): bool,
+        **installation_schema(),
         vol.Optional("comfort_band", default=options.get("comfort_band", 0.5)): vol.All(
             vol.Coerce(float), vol.Range(min=0.1, max=2)
         ),
@@ -69,8 +92,13 @@ def option_schema(options):
             vol.Coerce(int), vol.Range(min=400, max=2000)
         ),
         **{
-            vol.Optional(key): vol.All(
-                vol.Coerce(float), vol.Range(min=field.minimum, max=field.maximum)
+            vol.Optional(key): (
+                OccupantsSelector(field)
+                if key == "occupants"
+                else vol.All(
+                    vol.Coerce(float),
+                    vol.Range(min=field.minimum, max=field.maximum),
+                )
             )
             for key, field in FIELDS.items()
         },
@@ -107,6 +135,9 @@ def option_schema(options):
             vol.Coerce(float), vol.Range(min=low, max=high)
         )
     for key in SENSORS:
+        if key in INLET_SENSORS:
+            fields[vol.Optional(key)] = AirSensorSelector()
+            continue
         fields[vol.Optional(key)] = selector.EntitySelector(
             selector.EntitySelectorConfig(domain=sensor_domain(key))
         )

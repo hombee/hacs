@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import math
 
+from ..probes import panel_values, probe_value
 from . import components
-from .inputs import external_value
+from .inputs import external_value, panel_interlock
 from .model import valid
-from .ventilation import rated_supply_flow
+from .ventilation import supply_flow
 
 COIL = "intelligence_coil_type"
 PUMPS = ("air_to_air", "air_to_water")
@@ -42,16 +43,26 @@ def signal(hass, options, now, raw, types):
     return bool(native_signals(raw, types))
 
 
+def supply_running(raw):
+    return (
+        raw.get("en_supply_fan") == raw.get("do_supply_fan_do1_val") == 1
+        and raw.get("fans_running") == 1
+    )
+
+
 def eligible(raw, allowed):
     return (
-        components.permitted(raw, allowed)
+        supply_running(raw)
+        and panel_interlock(raw) is None
+        and probe_value(
+            "supply_temperature", raw.get("supply_temperature"), panel_values(raw)
+        )
+        is not None
         and raw.get("unit_cool_heat_mode") == 1
+        and components.permitted(raw, allowed)
         and raw.get("msk_heat_img") == 1
         and raw.get("msk_cool_img") == 0
         and raw.get("msk_dehum_img") == 0
-        and raw.get("en_supply_fan") == 1
-        and raw.get("do_supply_fan_do1_val") == 1
-        and raw.get("fans_running") == 1
         and all(
             raw.get(f"do_{plant}_cool_dout_val") == 0
             for plant in ("heat_cool", "pc1", "pc2", "pc3")
@@ -63,6 +74,8 @@ def eligible(raw, allowed):
 def _pressure_proof(raw):
     """Use a live transmitter or an explicitly enabled, healthy pressure switch."""
     enabled = raw.get("panel_AIN_SupplyAirP.Enabled")
+    if raw.get("panel_AIN_SupplyAirP.Enabled", 0) not in (0, 1):
+        return None
     pressure = raw.get("supply_air_pval_mdb")
     switch = raw.get("panel_DIN_SupplyAirFlwSw.Enabled") == 1
     if switch and raw.get("panel_DIN_SupplyAirFlwSw.Val") != 0:
@@ -90,7 +103,11 @@ def _estimated_flow(raw, options):
         raw.get("max_supply_fan_set_value", 100),
     ):
         return None
-    return rated_supply_flow(options.get("nominal_air_flow_m3h"), speed)
+    # For dosing, assume the complete configured filter loss. Learned or
+    # optimistic clean-filter estimates must never increase resistance power.
+    return supply_flow(
+        {**options, "supply_filter_loading_pct": 100}, gear=2, speed=speed
+    )
 
 
 class Trim:
@@ -113,31 +130,80 @@ class Trim:
             else (now, decision.get("inlet_estimate", supply / 10))
         )
 
-    def _flow(self, hass, options, now, raw, info):
-        """Never replace a failed meter with an estimate during operation."""
-        if options.get("supply_flow_entity"):
-            flow = external_value(hass, options, now, "supply_flow", "m³/h", max_age=60)
-            source = "external"
-        else:
-            flow = raw.get("supply_air_flow_val_mdb")
-            source = "plc"
-            if flow in (0, None) and not self.flow_seen:
-                flow = _estimated_flow(raw, options)
-                proof = _pressure_proof(raw)
-                info.update(
-                    supply_flow_measured=False, supply_flow_source="unconfirmed"
-                )
-                if not proof or not valid(flow, 1, 10000):
-                    return None
-                info["supply_flow_source"] = proof
-                return flow
-        measured = valid(flow, 1, 10000)
-        info.update(supply_flow_measured=measured, supply_flow_source=source)
-        return flow if measured else None
-
-    def plan(self, hass, options, now, raw, *, types, allowed, owned, active, target):
+    def remember_meter(self, raw):
+        """Learn meter presence even when no bank is currently eligible."""
         if valid(raw.get("supply_air_flow_val_mdb"), 1, 100000):
             self.flow_seen = True
+
+    def _supply(self, hass, options, now, raw):
+        """A missing or invalid meter must never turn into a fan estimate."""
+        if options.get("supply_flow_entity"):
+            flow = external_value(hass, options, now, "supply_flow", "m³/h", max_age=60)
+            return flow, "external"
+        flow = raw.get("supply_air_flow_val_mdb")
+        if flow != 0 or self.flow_seen:
+            return flow, "plc"
+        estimated = _estimated_flow(raw, options)
+        if valid(estimated, 1, 10000) and (proof := _pressure_proof(raw)):
+            return estimated, proof
+        return None, "unconfirmed"
+
+    def flow_status(self, hass, options, now, raw):
+        """Physical evidence for heating, independent of modeled fan commands."""
+        panel = panel_values(raw)
+        flow, source = self._supply(hass, options, now, raw)
+        measured = source in ("external", "plc") and valid(flow, 0, 100000)
+        supply_p = probe_value(
+            "supply_air_pval_mdb", raw.get("supply_air_pval_mdb"), panel
+        )
+        exhaust_p = probe_value(
+            "return_air_pval_mdb", raw.get("return_air_pval_mdb"), panel
+        )
+        exhaust = probe_value(
+            "return_air_flow_val_mdb", raw.get("return_air_flow_val_mdb"), panel
+        )
+        if not options.get("use_wet_flow"):
+            exhaust = None
+        minimum = options.get("minimum_supply_flow_m3h")
+        minimum_exhaust = options.get("minimum_exhaust_flow_m3h")
+        # A fan-speed estimate cannot establish a commissioned minimum flow.
+        limits_ok = (
+            (minimum is None or (measured and flow >= minimum))
+            and (
+                minimum_exhaust is None
+                or (
+                    exhaust is not None
+                    and exhaust >= minimum_exhaust
+                    and raw.get("en_return_fan")
+                    == raw.get("do_return_fan_do1_val")
+                    == 1
+                )
+            )
+            and (
+                panel.get("AIN_SupplyAirP.Enabled", 0) == 0 or valid(supply_p, 1, 10000)
+            )
+            and (
+                panel.get("AIN_ReturnAirP.Enabled", 0) == 0
+                or valid(exhaust_p, 1, 10000)
+            )
+            and (source not in ("external", "plc") or valid(flow, 1, 100000))
+        )
+        return {
+            "supply_flow_m3h": flow if valid(flow, 0, 100000) else None,
+            "supply_flow_measured": measured,
+            "supply_flow_source": source,
+            "exhaust_flow_m3h": exhaust,
+            "exhaust_flow_measured": exhaust is not None,
+            "supply_pressure_pa": supply_p,
+            "exhaust_pressure_pa": exhaust_p,
+            "airflow_limits_met": limits_ok,
+            "heater_airflow_permitted": (
+                limits_ok and valid(flow, 1, 10000) and supply_running(raw)
+            ),
+        }
+
+    def plan(self, hass, options, now, raw, *, types, allowed, owned, active, target):
+        self.remember_meter(raw)
         outputs = {
             k: 0
             for k, n in components.HEATERS.items()
@@ -155,8 +221,9 @@ class Trim:
             or (self.started is not None and not 0 <= now - self.started < 900)
         ):
             return outputs, info
-        flow = self._flow(hass, options, now, raw, info)
-        if flow is None:
+        info.update(self.flow_status(hass, options, now, raw))
+        flow = info["supply_flow_m3h"]
+        if not info["heater_airflow_permitted"]:
             return outputs, info
         # Stay inside the PLC duct limits, reserving room for sensor lag.
         low = raw["winter_min_duct_temperature"] / 10
@@ -201,7 +268,12 @@ class Trim:
         need = AIR * flow * (deficit + 0.05)
         # Prefer the smallest sufficient bank. Otherwise use the largest.
         rating, key = min(banks, key=lambda pair: (max(0, need - pair[0]), pair))
-        percent = min(100, math.ceil(100 * need / rating))
+        # Round the maximum down, independently of demand. Only the verified
+        # prior contribution may be replaced. A predicted fall cannot create
+        # headroom, and even a single PWM point can overheat a low-flow duct.
+        headroom_kw = previous + AIR * flow * (high - supply - 0.05)
+        safe_percent = max(0, math.floor(100 * headroom_kw / rating))
+        percent = min(100, safe_percent, math.ceil(100 * need / rating))
         outputs[key] = percent
         info["backup_kw"] = round(percent * rating / 100, 4)
         return outputs, info

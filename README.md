@@ -258,24 +258,24 @@ entities are categorized as diagnostics. For the complete list of keys,
 addresses, scales, options, and access tiers, see the
 [register catalog](custom_components/hombee/registers.py).
 
-### Optional Smart Controls diagnostics
+### Smart Controls and condition monitoring
 
-On a compatible unit, open **Settings → Devices & services → Hombee**, select
-**Configure** for the Air entry, and enable **Read local Smart Controls
-diagnostics**. This option defaults to off. It requires the unit's own HTTP
-panel on port 80 of the Modbus host. No panel credentials are stored or sent.
+Air automatically reads the Smart Controls panel on the configured Modbus
+host over local HTTP port 80. The old diagnostics switch is removed on upgrade.
+Use a trusted device network. The integration requests named variables only,
+without credentials, redirects or HTTP writes. No change to a PLC input or
+permission to control equipment is needed for monitoring.
 
-The integration reads selected variables once per minute. The additional
-diagnostic entities include sensor enable flags, operation permission,
-humidity control flags, pressure switches, filter contacts, alarm inputs,
-analog output commands and three configurable sensor inputs.
-External inputs report raw controller states. Disabled channels and unassigned
-additional sensors show as unavailable. Where the panel explicitly marks a
-Modbus probe disabled, the probe entity also shows as unavailable.
+Modbus-only hosts continue to work. A lost, previously detected safety
+signal can put HAI on hold while Modbus polling continues. A missing filter
+or output batch affects only the associated observations. The panel health
+sensor shows the last update, missing fields and errors for each group.
+Hiding individual entities has no effect on polling.
 
-Panel failure leaves Modbus polling and controls running. Panel-only heat
-pump and UV alarms appear as problem sensors. Repairs use the coded Modbus
-alarm catalog. See [Air measurement sources and panel coverage](docs/air.md).
+All ten filter contacts are read automatically. To track service dates,
+pressure drop and performance, see [Air commissioning](docs/air-commissioning.md).
+[Measurement sources](docs/air.md) explains the difference between a disabled
+sensor, a measured zero and a missing reading.
 
 ### Alarms, clock, and communication
 

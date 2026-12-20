@@ -11,6 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from voluptuous import Coerce, Required, Schema
 
 from . import autopilot
+from .air_panel import async_remove_panel
 from .assist import ASSIST_ENTRY_KIND, HombeeAssistClient, async_setup_assist_pipeline
 from .assist_api import async_register_assist_api
 from .autopilot import linked
@@ -42,6 +43,7 @@ from .entity import device_info, is_writable
 from .intelligence import api as air_api
 from .intelligence import telemetry
 from .intelligence.controller import AirIntelligence, async_remove_state
+from .intelligence.maintenance import AirMaintenance, async_remove_maintenance
 from .invitation_api import async_setup_invitations
 from .lighting_api import async_register_lighting_api
 from .managed_lighting import ManagedLightingManager
@@ -148,8 +150,7 @@ async def _async_setup_air_entry(
         await runtime.fast.async_config_entry_first_refresh()
         await runtime.slow.async_config_entry_first_refresh()
         if runtime.panel is not None:
-            # Optional HTTP diagnostics must never gate Modbus availability.
-            await runtime.panel.async_refresh()
+            await runtime.panel.async_start()
     except BaseException:
         await client.async_close()
         raise
@@ -163,8 +164,10 @@ async def _async_setup_air_entry(
     )
 
     runtime.intelligence = AirIntelligence(hass, entry, runtime)
+    runtime.maintenance = AirMaintenance(hass, entry, runtime)
     try:
         await runtime.intelligence.async_start()
+        await runtime.maintenance.async_start()
         await hass.config_entries.async_forward_entry_setups(entry, AIR_PLATFORMS)
     except BaseException:
         await _close_air(hass, runtime)
@@ -215,7 +218,11 @@ async def _close_air(hass, runtime):
     try:
         await runtime.intelligence.async_close()
     finally:
-        await runtime.client.async_close()
+        try:
+            if runtime.maintenance is not None:
+                await runtime.maintenance.async_close()
+        finally:
+            await runtime.client.async_close()
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -227,6 +234,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     elif entry.data.get(CONF_ENTRY_KIND, ENTRY_KIND_AIR) == ENTRY_KIND_AIR:
         await telemetry.async_remove_telemetry(hass, entry)
         await async_remove_state(hass, entry)
+        await async_remove_panel(hass, entry)
+        await async_remove_maintenance(hass, entry)
 
 
 def _async_register_services(hass: HomeAssistant) -> None:

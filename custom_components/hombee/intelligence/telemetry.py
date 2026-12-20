@@ -49,17 +49,35 @@ def _values(data):
     return result
 
 
+def reading_delta(previous, current):
+    """Emit transitions explicitly because the numeric wire format omits nulls."""
+    changes = {k: v for k, v in current.items() if previous.get(k) != v}
+    for key in previous.keys() | current.keys():
+        if key.startswith("panel_") and (previous.get(key) is None) != (
+            current.get(key) is None
+        ):
+            changes[f"{key}.valid"] = current.get(key) is not None
+    return changes
+
+
 def _record(event, device_id):
     """Capture the original observation and assign an immutable retry identity."""
     channels = event.get("meters", {}).get("channels", [])
+    readings = event.get("readings") or {}
+    invalid = {
+        f"{key}.valid": False
+        for key, value in readings.items()
+        if key.startswith("panel_") and value is None
+    }
     return {
+        "readings": {**_values(readings), **invalid},
         "id": str(uuid4()),
         "deviceId": device_id,
         "observedAtMs": round(event["ts"] * 1000),
         "kind": event["kind"] if _CODE.fullmatch(event["kind"]) else "cycle",
         **{
             key: _values(event.get(key))
-            for key in ("sample", "decision", "readings", "outcome", "autopilot")
+            for key in ("sample", "decision", "outcome", "autopilot")
         },
         "meters": [
             {

@@ -9,6 +9,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.icon import async_get_icons
 from homeassistant.helpers.translation import async_get_translations
+from scripts.observation_translations import observation_translations
 
 from custom_components.hombee.air_panel import PANEL_FLAGS, PANEL_SENSORS
 from custom_components.hombee.catalog_translations import (
@@ -60,13 +61,14 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     permissions = {f"intelligence_heater_{n}" for n in range(1, 5)}
     hai_entities = (
         1  # switch.intelligence
-        + 2  # option switches
+        + 1  # wet flow switch
         + len(permissions)
         + 5  # coil + heater types
-        + 3  # option selects
+        + 5  # option selects
         + 11  # existing option numbers
         + len(FIELDS)
         + 2  # diagnostic sensors
+        + len(observation_translations("en"))
     )
     expected = (
         len(REGISTERS)

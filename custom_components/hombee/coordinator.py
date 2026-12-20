@@ -25,7 +25,6 @@ from homeassistant.helpers.update_coordinator import (
 
 from .air_panel import AirPanelCoordinator
 from .const import (
-    CONF_PANEL_DIAGNOSTICS,
     DOMAIN,
     FAST_SCAN_INTERVAL,
     SLOW_SCAN_INTERVAL,
@@ -40,6 +39,7 @@ from .registers import KIND_HOLDING_REGISTER, REGISTERS, HombeeAirRegister
 
 if TYPE_CHECKING:
     from .intelligence.controller import AirIntelligence
+    from .intelligence.maintenance import AirMaintenance
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +94,7 @@ class HombeeAirRuntime:
     slow: HombeeAirCoordinator
     panel: AirPanelCoordinator | None = None
     intelligence: AirIntelligence | None = None
+    maintenance: AirMaintenance | None = None
     alarm_issue_remove_listener: Callable[[], None] | None = None
     controller_time_remove_listener: Callable[[], None] | None = None
     controller_time_sync_task: asyncio.Task[None] | None = None
@@ -151,11 +152,7 @@ def create_runtime(
     return HombeeAirRuntime(
         slug=slug,
         client=client,
-        panel=(
-            AirPanelCoordinator(hass, entry)
-            if entry.options.get(CONF_PANEL_DIAGNOSTICS)
-            else None
-        ),
+        panel=AirPanelCoordinator(hass, entry),
         fast=HombeeAirCoordinator(
             hass,
             entry,

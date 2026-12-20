@@ -24,6 +24,8 @@ from .const import (
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .energy.group_sensor import ENERGY, POWER, GroupSensor
 from .entity import AirPanelEntity, HombeeAirRegisterEntity, device_info, is_writable
+from .observations import observation_sensors
+from .probes import PROBE_KEYS, probe_value
 from .registers import REGISTERS, HombeeAirRegister
 
 _HAI_STATUS_OPTIONS = ["off", "active", "waiting", "hold", "error"]
@@ -64,6 +66,7 @@ async def async_setup_entry(
         [
             AirIntelligenceStatusSensor(runtime, entry.title),
             AirIntelligenceBmsPhaseSensor(runtime, entry.title),
+            *observation_sensors(runtime, entry.title),
         ]
     )
     if runtime.panel is not None:
@@ -157,17 +160,29 @@ class HombeeAirSensor(HombeeAirRegisterEntity, SensorEntity):
             self._attr_state_class = _state_class(register)
             self._attr_suggested_display_precision = register.precision
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        panel = self._runtime.panel
+        if panel is not None and self._register.key in PROBE_ENABLE:
+            self.async_on_remove(panel.async_add_listener(self.async_write_ha_state))
+
     @property
     def available(self) -> bool:
-        panel = self._runtime.panel
-        flag = PROBE_ENABLE.get(self._register.key)
-        if panel is not None and flag and panel.data.get(flag) == 0:
-            return False
-        return super().available
+        return super().available and (
+            self._register.key not in PROBE_KEYS or self.native_value is not None
+        )
 
     @property
     def native_value(self) -> float | str | None:
         raw = self.raw_value
+        if self._register.key in PROBE_KEYS:
+            panel = self._runtime.panel
+            return probe_value(
+                self._register.key,
+                raw,
+                panel.data if panel else {},
+                panel.known if panel else (),
+            )
         if not isinstance(raw, int):
             return None
         if self._register.options:

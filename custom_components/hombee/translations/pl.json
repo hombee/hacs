@@ -271,8 +271,26 @@
       },
       "air": {
         "title": "Hombee Air",
-        "description": "Przełącznik „HAI: sterowanie” na urządzeniu włącza lokalne sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, aby wykryć je na urządzeniu centrali.",
+        "description": "Smart Controls jest odczytywany lokalnie przez HTTP na porcie 80. Przełącznik „HAI: sterowanie” na urządzeniu włącza lokalne sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, aby wykryć je na urządzeniu centrali.",
         "data": {
+          "ventilated_volume_m3": "HAI: Kubatura wentylowana (m³)",
+          "occupants": "HAI: Liczba mieszkańców",
+          "rated_cop": "HAI: Znamionowy COP przy 7°C",
+          "rated_eer": "HAI: Znamionowy EER przy 35°C",
+          "glycol_pct": "HAI: Stężenie glikolu (%)",
+          "fluid_freezing_point_c": "HAI: Temperatura krzepnięcia płynu według producenta (°C)",
+          "minimum_supply_flow_m3h": "HAI: Minimalny bezpieczny przepływ nawiewu (m³/h)",
+          "minimum_exhaust_flow_m3h": "HAI: Minimalny bezpieczny przepływ wywiewu (m³/h)",
+          "supply_filter_loss_pct": "HAI: Utrata przepływu przy końcowym oporze filtrów nawiewu (%)",
+          "exhaust_filter_loss_pct": "HAI: Utrata przepływu przy końcowym oporze filtrów wywiewu (%)",
+          "rated_wet_flow_m3h": "HAI: Nominalny przepływ wywiewu mokrego (m³/h)",
+          "recovery_efficiency_pct": "HAI: Sprawność odzysku ciepła (%)",
+          "supply_fan_w": "HAI: Moc wentylatora nawiewnego w punkcie pracy (W)",
+          "exhaust_fan_w": "HAI: Moc wentylatora wywiewnego w punkcie pracy (W)",
+          "coil_heat_kw": "HAI: Moc grzewcza wymiennika (kW)",
+          "coil_cool_kw": "HAI: Moc chłodnicza wymiennika (kW)",
+          "steam_kg_h": "HAI: Wydajność maksymalna nawilżacza (kg/h)",
+          "steam_kw": "HAI: Moc elektryczna nawilżacza (kW)",
           "use_wet_flow": "HAI: Używaj potwierdzonego pomiaru wywiewu mokrego z centrali",
           "nominal_air_flow_m3h": "HAI: Całkowity przepływ nominalny przy 100% wentylatorów (m³/h)",
           "maximum_air_flow_m3h": "HAI: Maksymalny przepływ dla budynku (m³/h)",
@@ -308,15 +326,24 @@
           "occupied_entity": "HAI: Obecność domowników",
           "window_entity": "HAI: Otwarte okno",
           "price_entity": "HAI: Cena zakupu energii za kWh",
-          "panel_diagnostics": "HAI: Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)",
-          "rated_wet_flow_m3h": "HAI: Nominalny przepływ wywiewu mokrego (m³/h)",
-          "recovery_efficiency_pct": "HAI: Sprawność odzysku ciepła (%)",
-          "supply_fan_w": "HAI: Moc wentylatora nawiewnego w punkcie pracy (W)",
-          "exhaust_fan_w": "HAI: Moc wentylatora wywiewnego w punkcie pracy (W)",
-          "coil_heat_kw": "HAI: Moc grzewcza wymiennika (kW)",
-          "coil_cool_kw": "HAI: Moc chłodnicza wymiennika (kW)",
-          "steam_kg_h": "HAI: Wydajność maksymalna nawilżacza (kg/h)",
-          "steam_kw": "HAI: Moc elektryczna nawilżacza (kW)"
+          "fan_topology": "HAI: Układ wentylatorów",
+          "glycol_type": "HAI: Czynnik w obiegu wodnym",
+          "filters": "HAI: Filtry i terminy wymiany",
+          "probe_roles": "HAI: Funkcje czujników dodatkowych",
+          "supply_fan_curve": "HAI: Charakterystyka nawiewu",
+          "exhaust_fan_curve": "HAI: Charakterystyka wywiewu",
+          "coil_inlet_temperature_entity": "HAI: Temperatura powietrza przed wymiennikiem pompy",
+          "wet_inlet_temperature_entity": "HAI: Temperatura wywiewu mokrego przed odzyskiem"
+        },
+        "data_description": {
+          "minimum_supply_flow_m3h": "Wymaga sprawnego przepływomierza nawiewu. Brak pomiaru zablokuje zależne sterowanie.",
+          "minimum_exhaust_flow_m3h": "Wymaga pomiaru wywiewu z IR18 i włączenia go w ustawieniach.",
+          "coil_inlet_temperature_entity": "Po przypisaniu wymagany jest pomiar w °C co najmniej raz na minutę. Utrata danych wstrzyma sterowanie pompą przez BMS.",
+          "supply_fan_curve": "Wpisz od 2 do 21 rosnących par [wysterowanie w %, przepływ w m³/h], np. [[0, 0], [50, 1650], [100, 3600]].",
+          "exhaust_fan_curve": "Wpisz od 2 do 21 rosnących par [wysterowanie w %, przepływ w m³/h], np. [[0, 0], [50, 1650], [100, 3600]].",
+          "filters": "Wpisz ustawienia w YAML dla supply_filter_1-2, return_filter_1-2 lub hepa_filter_1-6. Przykład dla jednego filtra\n\n```yaml\nsupply_filter_1:\n  type: HEPA\n  class: H13\n  replaced_on: \"2026-01-01\"\n  interval_days: 180\n  clean_pa: 40\n  final_pa: 160\n  reference_flow_m3h: 1800\n  pressure_entity: sensor.filter_pressure\n  flow_entity: sensor.filter_flow\n```",
+          "probe_roles": "Przypisz do aux1-4 lub free1-3 po jednej funkcji, np. `free1: room_temperature`. Sprawdź jednostkę AUX na centrali. Dostępne funkcje (room_temperature, room_humidity, outdoor_temperature, outdoor_humidity, co2, supply_flow, fresh_air, water_return_temperature).",
+          "fluid_freezing_point_c": "Wartość z karty produktu dla danego stężenia. Nie zmienia zabezpieczeń sterownika."
         }
       }
     },
@@ -325,7 +352,9 @@
       "invalid_profile": "Sprawdź wartości i godziny HH:MM. Poranne i wieczorne przejścia muszą zmieścić się między pobudką a snem.",
       "invalid_limits": "Podaj limity jasności od 1 do 100. Minimum nie może przekraczać maksimum.",
       "invalid_area": "To pomieszczenie już nie istnieje.",
-      "invalid_mapping": "Sprawdź możliwości i ograniczenia elektryczne. Zachowaj identyfikatory gospodarstwa i modułu wykonawczego."
+      "invalid_mapping": "Sprawdź możliwości i ograniczenia elektryczne. Zachowaj identyfikatory gospodarstwa i modułu wykonawczego.",
+      "minimum_above_capacity": "Minimalny przepływ przekracza skonfigurowaną wydajność.",
+      "exhaust_meter_required": "Najpierw włącz potwierdzony pomiar przepływu wywiewu z centrali."
     },
     "abort": {
       "manage_in_hombee": "Zarządzaj instancją, subskrypcją i limitem chmury w Hombee > Pro configuration. Wybierz udostępnione urządzenia w Home Assistant > Ustawienia > Asystenci głosowi.",
@@ -340,6 +369,19 @@
         "heat_only": "Tylko grzanie",
         "cool_only": "Tylko chłodzenie",
         "off": "Postój pompy"
+      }
+    },
+    "fan_topology": {
+      "options": {
+        "wet_exhaust": "Osobny wywiew mokry",
+        "balanced": "Nawiew i całkowity wywiew"
+      }
+    },
+    "glycol_type": {
+      "options": {
+        "water": "Woda",
+        "propylene": "Glikol propylenowy",
+        "ethylene": "Glikol etylenowy"
       }
     }
   },
@@ -681,6 +723,514 @@
           "feedback_mismatch": "Niezgodność sygnałów",
           "restoring": "Przywracanie",
           "external": "Zewnętrzna"
+        }
+      },
+      "intelligence_supply_filter_status": {
+        "name": "HAI: filtr nawiewu {number} - stan",
+        "state": {
+          "insufficient_data": "Brak danych",
+          "disabled": "Wejście wyłączone",
+          "monitoring": "Monitorowanie",
+          "service_due": "Wymagany serwis",
+          "alarm": "Alarm"
+        },
+        "state_attributes": {
+          "enabled": {
+            "name": "Aktywne wejście presostatu"
+          },
+          "switch": {
+            "name": "Sygnał presostatu"
+          },
+          "alarm": {
+            "name": "Alarm sterownika"
+          },
+          "last_alarm": {
+            "name": "Ostatni alarm"
+          },
+          "running": {
+            "name": "Praca wentylatorów"
+          },
+          "runtime_h": {
+            "name": "Czas pracy (h)"
+          },
+          "switch_changes": {
+            "name": "Zmiany stanu presostatu"
+          }
+        }
+      },
+      "intelligence_supply_filter_remaining_days": {
+        "name": "HAI: filtr nawiewu {number} - czas do serwisu",
+        "state_attributes": {
+          "service_on": {
+            "name": "Planowana wymiana"
+          },
+          "scheduled_days": {
+            "name": "Dni do planowanej wymiany"
+          },
+          "forecast_days": {
+            "name": "Dni do granicznego spadku ciśnienia"
+          }
+        }
+      },
+      "intelligence_supply_filter_pressure": {
+        "name": "HAI: filtr nawiewu {number} - spadek ciśnienia",
+        "state_attributes": {
+          "flow_m3h": {
+            "name": "Przepływ (m³/h)"
+          },
+          "at_reference_flow": {
+            "name": "Przepływ odniesienia osiągnięty"
+          },
+          "loading_pct": {
+            "name": "Wykorzystany zakres oporu (%)"
+          },
+          "observed_days": {
+            "name": "Dni obserwacji"
+          },
+          "pressure_trend_pa_day": {
+            "name": "Trend spadku ciśnienia (Pa/dzień)"
+          }
+        }
+      },
+      "intelligence_return_filter_status": {
+        "name": "HAI: filtr wywiewu {number} - stan",
+        "state": {
+          "insufficient_data": "Brak danych",
+          "disabled": "Wejście wyłączone",
+          "monitoring": "Monitorowanie",
+          "service_due": "Wymagany serwis",
+          "alarm": "Alarm"
+        },
+        "state_attributes": {
+          "enabled": {
+            "name": "Aktywne wejście presostatu"
+          },
+          "switch": {
+            "name": "Sygnał presostatu"
+          },
+          "alarm": {
+            "name": "Alarm sterownika"
+          },
+          "last_alarm": {
+            "name": "Ostatni alarm"
+          },
+          "running": {
+            "name": "Praca wentylatorów"
+          },
+          "runtime_h": {
+            "name": "Czas pracy (h)"
+          },
+          "switch_changes": {
+            "name": "Zmiany stanu presostatu"
+          }
+        }
+      },
+      "intelligence_return_filter_remaining_days": {
+        "name": "HAI: filtr wywiewu {number} - czas do serwisu",
+        "state_attributes": {
+          "service_on": {
+            "name": "Planowana wymiana"
+          },
+          "scheduled_days": {
+            "name": "Dni do planowanej wymiany"
+          },
+          "forecast_days": {
+            "name": "Dni do granicznego spadku ciśnienia"
+          }
+        }
+      },
+      "intelligence_return_filter_pressure": {
+        "name": "HAI: filtr wywiewu {number} - spadek ciśnienia",
+        "state_attributes": {
+          "flow_m3h": {
+            "name": "Przepływ (m³/h)"
+          },
+          "at_reference_flow": {
+            "name": "Przepływ odniesienia osiągnięty"
+          },
+          "loading_pct": {
+            "name": "Wykorzystany zakres oporu (%)"
+          },
+          "observed_days": {
+            "name": "Dni obserwacji"
+          },
+          "pressure_trend_pa_day": {
+            "name": "Trend spadku ciśnienia (Pa/dzień)"
+          }
+        }
+      },
+      "intelligence_hepa_filter_status": {
+        "name": "HAI: filtr HEPA {number} - stan",
+        "state": {
+          "insufficient_data": "Brak danych",
+          "disabled": "Wejście wyłączone",
+          "monitoring": "Monitorowanie",
+          "service_due": "Wymagany serwis",
+          "alarm": "Alarm"
+        },
+        "state_attributes": {
+          "enabled": {
+            "name": "Aktywne wejście presostatu"
+          },
+          "switch": {
+            "name": "Sygnał presostatu"
+          },
+          "alarm": {
+            "name": "Alarm sterownika"
+          },
+          "last_alarm": {
+            "name": "Ostatni alarm"
+          },
+          "running": {
+            "name": "Praca wentylatorów"
+          },
+          "runtime_h": {
+            "name": "Czas pracy (h)"
+          },
+          "switch_changes": {
+            "name": "Zmiany stanu presostatu"
+          }
+        }
+      },
+      "intelligence_hepa_filter_remaining_days": {
+        "name": "HAI: filtr HEPA {number} - czas do serwisu",
+        "state_attributes": {
+          "service_on": {
+            "name": "Planowana wymiana"
+          },
+          "scheduled_days": {
+            "name": "Dni do planowanej wymiany"
+          },
+          "forecast_days": {
+            "name": "Dni do granicznego spadku ciśnienia"
+          }
+        }
+      },
+      "intelligence_hepa_filter_pressure": {
+        "name": "HAI: filtr HEPA {number} - spadek ciśnienia",
+        "state_attributes": {
+          "flow_m3h": {
+            "name": "Przepływ (m³/h)"
+          },
+          "at_reference_flow": {
+            "name": "Przepływ odniesienia osiągnięty"
+          },
+          "loading_pct": {
+            "name": "Wykorzystany zakres oporu (%)"
+          },
+          "observed_days": {
+            "name": "Dni obserwacji"
+          },
+          "pressure_trend_pa_day": {
+            "name": "Trend spadku ciśnienia (Pa/dzień)"
+          }
+        }
+      },
+      "intelligence_supply_fan_delta": {
+        "name": "HAI: wentylator nawiewu - odchylenie wyjścia",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Żądanie (%)"
+          },
+          "output_pct": {
+            "name": "Wyjście analogowe (%)"
+          },
+          "tracking_fault": {
+            "name": "Trwała rozbieżność"
+          },
+          "skew_s": {
+            "name": "Różnica czasu pomiarów (s)"
+          },
+          "runtime_h": {
+            "name": "Czas aktywnego żądania (h)"
+          },
+          "changes": {
+            "name": "Zmiany żądania"
+          },
+          "starts": {
+            "name": "Liczba uruchomień"
+          }
+        }
+      },
+      "intelligence_return_fan_delta": {
+        "name": "HAI: wentylator wywiewu - odchylenie wyjścia",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Żądanie (%)"
+          },
+          "output_pct": {
+            "name": "Wyjście analogowe (%)"
+          },
+          "tracking_fault": {
+            "name": "Trwała rozbieżność"
+          },
+          "skew_s": {
+            "name": "Różnica czasu pomiarów (s)"
+          },
+          "runtime_h": {
+            "name": "Czas aktywnego żądania (h)"
+          },
+          "changes": {
+            "name": "Zmiany żądania"
+          },
+          "starts": {
+            "name": "Liczba uruchomień"
+          }
+        }
+      },
+      "intelligence_heat_recovery_delta": {
+        "name": "HAI: odzysk ciepła - odchylenie wyjścia",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Żądanie (%)"
+          },
+          "output_pct": {
+            "name": "Wyjście analogowe (%)"
+          },
+          "tracking_fault": {
+            "name": "Trwała rozbieżność"
+          },
+          "skew_s": {
+            "name": "Różnica czasu pomiarów (s)"
+          },
+          "runtime_h": {
+            "name": "Czas aktywnego żądania (h)"
+          },
+          "changes": {
+            "name": "Zmiany żądania"
+          },
+          "starts": {
+            "name": "Liczba uruchomień"
+          }
+        }
+      },
+      "intelligence_mix_damper_delta": {
+        "name": "HAI: przepustnica mieszająca - odchylenie wyjścia",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Żądanie (%)"
+          },
+          "output_pct": {
+            "name": "Wyjście analogowe (%)"
+          },
+          "tracking_fault": {
+            "name": "Trwała rozbieżność"
+          },
+          "skew_s": {
+            "name": "Różnica czasu pomiarów (s)"
+          },
+          "runtime_h": {
+            "name": "Czas aktywnego żądania (h)"
+          },
+          "changes": {
+            "name": "Zmiany żądania"
+          },
+          "starts": {
+            "name": "Liczba uruchomień"
+          }
+        }
+      },
+      "intelligence_heater_delta": {
+        "name": "HAI: nagrzewnica 1 - odchylenie wyjścia",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Żądanie (%)"
+          },
+          "output_pct": {
+            "name": "Wyjście analogowe (%)"
+          },
+          "tracking_fault": {
+            "name": "Trwała rozbieżność"
+          },
+          "skew_s": {
+            "name": "Różnica czasu pomiarów (s)"
+          },
+          "runtime_h": {
+            "name": "Czas aktywnego żądania (h)"
+          },
+          "changes": {
+            "name": "Zmiany żądania"
+          },
+          "starts": {
+            "name": "Liczba uruchomień"
+          }
+        }
+      },
+      "intelligence_humidifier_delta": {
+        "name": "HAI: nawilżacz - odchylenie wyjścia",
+        "state_attributes": {
+          "request_pct": {
+            "name": "Żądanie (%)"
+          },
+          "output_pct": {
+            "name": "Wyjście analogowe (%)"
+          },
+          "tracking_fault": {
+            "name": "Trwała rozbieżność"
+          },
+          "skew_s": {
+            "name": "Różnica czasu pomiarów (s)"
+          },
+          "runtime_h": {
+            "name": "Czas aktywnego żądania (h)"
+          },
+          "changes": {
+            "name": "Zmiany żądania"
+          },
+          "starts": {
+            "name": "Liczba uruchomień"
+          }
+        }
+      },
+      "intelligence_recovery_efficiency": {
+        "name": "HAI: sprawność temperaturowa odzysku",
+        "state_attributes": {
+          "return_proxy_pct": {
+            "name": "Oszacowanie z wywiewu (%)"
+          },
+          "rated_pct": {
+            "name": "Sprawność znamionowa (%)"
+          },
+          "reason": {
+            "name": "Przyczyna",
+            "state": {
+              "inactive_or_partial_recovery": "Odzysk wyłączony lub częściowy",
+              "check_recovery_probes": "Sprawdź czujniki odzysku ciepła",
+              "low_temperature_difference": "Za mała różnica temperatur",
+              "return_proxy": "Oszacowanie z temperatury wywiewu"
+            }
+          }
+        }
+      },
+      "intelligence_pump_cop": {
+        "name": "HAI: COP pompy dla ciepła jawnego",
+        "state_attributes": {
+          "direction": {
+            "name": "Tryb pracy",
+            "state": {
+              "heat": "Grzanie",
+              "cool": "Chłodzenie"
+            }
+          },
+          "runtime_h": {
+            "name": "Czas pracy (h)"
+          },
+          "starts": {
+            "name": "Liczba uruchomień"
+          },
+          "measured_power_kw": {
+            "name": "Zmierzona moc elektryczna (kW)"
+          },
+          "sensible_kw": {
+            "name": "Moc jawna (kW)"
+          },
+          "rated_cop": {
+            "name": "Znamionowy COP lub EER"
+          },
+          "reason": {
+            "name": "Przyczyna",
+            "state": {
+              "inactive": "Pompa nie pracuje",
+              "unconfirmed_measurements": "Brak potwierdzonych pomiarów",
+              "stabilizing": "Stabilizacja"
+            }
+          }
+        }
+      },
+      "intelligence_pump_degradation": {
+        "name": "HAI: spadek sprawności pompy",
+        "state_attributes": {
+          "baseline_cop": {
+            "name": "Referencyjny COP"
+          },
+          "matched_days": {
+            "name": "Porównywalne dni"
+          }
+        }
+      },
+      "intelligence_recommendation": {
+        "name": "HAI: zalecenie serwisowe",
+        "state": {
+          "none": "Brak zaleceń",
+          "inspect_filters": "Sprawdź filtry",
+          "configure_filter_service": "Ustaw harmonogram wymiany filtrów",
+          "calibrate_filter_pressure": "Skalibruj pomiar oporu filtrów",
+          "check_output_tracking": "Sprawdź wyjścia analogowe",
+          "check_recovery_probes": "Sprawdź czujniki odzysku ciepła",
+          "calibrate_airflow": "Skalibruj pomiar przepływu",
+          "measure_coil_inlet": "Zmierz temperaturę przed wymiennikiem pompy",
+          "meter_pump": "Podłącz osobny licznik pompy",
+          "inspect_pump": "Sprawdź pompę ciepła"
+        },
+        "state_attributes": {
+          "recommendations": {
+            "name": "Wszystkie zalecenia"
+          }
+        }
+      },
+      "intelligence_panel_health": {
+        "name": "HAI: stan komunikacji z panelem",
+        "state": {
+          "pending": "Oczekiwanie na odczyt",
+          "unsupported": "Brak rozpoznanych danych",
+          "critical_data_missing": "Brak danych zabezpieczeń",
+          "partial": "Niepełne dane",
+          "ok": "Pełne dane"
+        },
+        "state_attributes": {
+          "groups": {
+            "name": "Stan i czasy odczytów grup"
+          }
+        }
+      },
+      "intelligence_airflow_source": {
+        "name": "HAI: źródło potwierdzenia nawiewu",
+        "state": {
+          "external": "Czujnik zewnętrzny",
+          "plc": "Pomiar sterownika",
+          "pressure": "Pomiar ciśnienia",
+          "pressure_switch": "Presostat",
+          "unconfirmed": "Brak potwierdzenia"
+        },
+        "state_attributes": {
+          "supply_flow_m3h": {
+            "name": "Nawiew (m³/h)"
+          },
+          "supply_flow_measured": {
+            "name": "Nawiew zmierzony"
+          },
+          "exhaust_flow_m3h": {
+            "name": "Wywiew (m³/h)"
+          },
+          "exhaust_flow_measured": {
+            "name": "Wywiew zmierzony"
+          },
+          "supply_pressure_pa": {
+            "name": "Ciśnienie nawiewu (Pa)"
+          },
+          "exhaust_pressure_pa": {
+            "name": "Ciśnienie wywiewu (Pa)"
+          },
+          "airflow_limits_met": {
+            "name": "Spełnione wymagania przepływu"
+          },
+          "heater_airflow_permitted": {
+            "name": "Przepływ pozwala na grzanie"
+          }
+        }
+      },
+      "intelligence_water_freeze_margin": {
+        "name": "HAI: zapas do krzepnięcia płynu",
+        "state_attributes": {
+          "water_return_temperature_c": {
+            "name": "Temperatura powrotu (°C)"
+          },
+          "water_frost_limit_c": {
+            "name": "Próg ochrony sterownika (°C)"
+          },
+          "water_frost_risk": {
+            "name": "Ryzyko zamarzania"
+          }
         }
       }
     },
@@ -1312,6 +1862,36 @@
       "intelligence_heater_4_kw": {
         "name": "HAI: moc znamionowa nagrzewnicy 4"
       },
+      "intelligence_ventilated_volume_m3": {
+        "name": "HAI: Kubatura wentylowana"
+      },
+      "intelligence_occupants": {
+        "name": "HAI: Liczba mieszkańców"
+      },
+      "intelligence_rated_cop": {
+        "name": "HAI: Znamionowy COP przy 7°C"
+      },
+      "intelligence_rated_eer": {
+        "name": "HAI: Znamionowy EER przy 35°C"
+      },
+      "intelligence_glycol_pct": {
+        "name": "HAI: Stężenie glikolu"
+      },
+      "intelligence_fluid_freezing_point_c": {
+        "name": "HAI: Temperatura krzepnięcia płynu według producenta"
+      },
+      "intelligence_minimum_supply_flow_m3h": {
+        "name": "HAI: Minimalny bezpieczny przepływ nawiewu"
+      },
+      "intelligence_minimum_exhaust_flow_m3h": {
+        "name": "HAI: Minimalny bezpieczny przepływ wywiewu"
+      },
+      "intelligence_supply_filter_loss_pct": {
+        "name": "HAI: Utrata przepływu przy końcowym oporze filtrów nawiewu"
+      },
+      "intelligence_exhaust_filter_loss_pct": {
+        "name": "HAI: Utrata przepływu przy końcowym oporze filtrów wywiewu"
+      },
       "intelligence_rated_wet_flow_m3h": {
         "name": "HAI: Nominalny przepływ wywiewu mokrego"
       },
@@ -1589,6 +2169,22 @@
           "friday": "Piątek",
           "saturday": "Sobota",
           "sunday": "Niedziela"
+        }
+      },
+      "intelligence_fan_topology": {
+        "name": "HAI: Układ wentylatorów",
+        "state": {
+          "wet_exhaust": "Osobny wywiew mokry",
+          "balanced": "Nawiew i całkowity wywiew"
+        }
+      },
+      "intelligence_glycol_type": {
+        "name": "HAI: Czynnik w obiegu wodnym",
+        "state": {
+          "water": "Woda",
+          "propylene": "Glikol propylenowy",
+          "ethylene": "Glikol etylenowy",
+          "unconfigured": "Nie ustawiono"
         }
       },
       "intelligence_coil_type": {
@@ -3095,9 +3691,6 @@
       "intelligence_use_wet_flow": {
         "name": "HAI: pomiar wywiewu mokrego"
       },
-      "intelligence_panel_diagnostics": {
-        "name": "HAI: diagnostyka panelu"
-      },
       "intelligence_heater_1": {
         "name": "HAI: zezwolenie na nagrzewnicę 1"
       },
@@ -3120,6 +3713,14 @@
     "climate": {
       "air_climate": {
         "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "auto": "Automatyczny",
+              "low": "Niski",
+              "medium": "Średni",
+              "high": "Wysoki"
+            }
+          },
           "preset_mode": {
             "state": {
               "off": "Wyłączony",
@@ -3128,14 +3729,6 @@
               "comfort": "Komfort",
               "comfort_plus": "Komfort+",
               "manual": "Ręczny"
-            }
-          },
-          "fan_mode": {
-            "state": {
-              "auto": "Automatyczny",
-              "low": "Niski",
-              "medium": "Średni",
-              "high": "Wysoki"
             }
           }
         }

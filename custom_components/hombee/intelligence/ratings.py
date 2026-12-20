@@ -9,11 +9,21 @@ class Field(NamedTuple):
     minimum: float
     maximum: float
     step: float
-    unit: str
+    unit: str | None
     icon: str
 
 
 FIELDS = {
+    "ventilated_volume_m3": Field(1, 1000000, 1, "m³", "mdi:home-outline"),
+    "occupants": Field(0, 1000, 1, None, "mdi:account-group"),
+    "minimum_supply_flow_m3h": Field(1, 100000, 1, "m³/h", "mdi:fan"),
+    "minimum_exhaust_flow_m3h": Field(1, 100000, 1, "m³/h", "mdi:fan"),
+    "rated_cop": Field(1, 10, 0.01, None, "mdi:heat-pump"),
+    "rated_eer": Field(1, 10, 0.01, None, "mdi:snowflake"),
+    "glycol_pct": Field(0, 60, 0.1, "%", "mdi:water-percent"),
+    "fluid_freezing_point_c": Field(-60, 0, 0.1, "°C", "mdi:snowflake-thermometer"),
+    "supply_filter_loss_pct": Field(0, 60, 0.1, "%", "mdi:air-filter"),
+    "exhaust_filter_loss_pct": Field(0, 60, 0.1, "%", "mdi:air-filter"),
     "rated_wet_flow_m3h": Field(1, 100000, 1, "m³/h", "mdi:weather-windy"),
     "recovery_efficiency_pct": Field(0, 100, 0.1, "%", "mdi:heat-exchanger"),
     "supply_fan_w": Field(1, 100000, 1, "W", "mdi:fan"),

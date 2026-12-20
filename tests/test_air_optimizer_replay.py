@@ -54,4 +54,8 @@ def test_replay_preserves_missing_guards_and_rejects_ambiguous_mappings():
         assert audit["offline_direct_intervals"] == 0 and not audit["skipped_plans"]
         db.execute("""UPDATE entities SET mapping='slug+order'
                    WHERE signal='temp_to_regulation'""")
+        # Duct regulation falls back to the independently mapped return probe.
+        assert not integration(db, "site")["skipped_plans"]
+        db.execute("""UPDATE entities SET mapping='slug+order'
+                   WHERE signal='return_temperature'""")
         assert integration(db, "site")["skipped_plans"] == {"invalid_temperature": 2}

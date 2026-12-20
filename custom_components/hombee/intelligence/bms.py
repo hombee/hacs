@@ -2,6 +2,7 @@
 
 from time import monotonic
 
+from ..probes import panel_values, probe_value
 from ..registers import REGISTERS_BY_KEY
 from . import components, defrost
 from .options import CHANGEOVER_SECONDS, bms_policy
@@ -9,7 +10,9 @@ from .pump import (
     BINARY_OFF,
     BINARY_ON,
     binary_hysteresis,
+    coil_inlet,
     configured_pump,
+    duct_safe,
     live_demand,
 )
 from .ventilation import live_mix, supply_flow
@@ -80,7 +83,11 @@ def effective_policy(options, hvac_mode=None):
 
 
 def allowed(raw, options, heat, hvac_mode=None):
-    outdoor = raw["outdoor_temperature"] / 10
+    outdoor = probe_value(
+        "outdoor_temperature", raw.get("outdoor_temperature"), panel_values(raw)
+    )
+    if outdoor is None:
+        return False
     policy = effective_policy(options, hvac_mode)
     if heat:
         return policy in ("auto", "heat_only") and -25 <= outdoor <= 35
@@ -94,11 +101,24 @@ def duct_blocked(sample, plan, *, currently_on=True):
     outdoor = live_mix(sample, plan)
     flow = supply_flow(sample, plan["fan_gear"], plan.get("supply_speed"))
     pump = configured_pump(sample, flow)
-    if not pump:
+    if pump:
+        return not pump.can_run_at(
+            coil_inlet(sample, outdoor),
+            sample.get("supply_temperature"),
+            currently_on=currently_on,
+        )
+    # A commissioned inlet still protects the coil on sites without a fan rating.
+    inlet = sample.get("coil_inlet_temperature")
+    if inlet is None:
         return False
-    mixed = sample["temperature"] + (outdoor.delta_t if outdoor else 0.0)
-    return not pump.can_run_at(
-        mixed, sample.get("supply_temperature"), currently_on=currently_on
+    return not duct_safe(
+        sample["coil_type"],
+        sample["heating_season"],
+        sample["duct_min"],
+        sample["duct_max"],
+        inlet,
+        supply=sample["supply_temperature"],
+        currently_on=currently_on,
     )
 
 
@@ -227,7 +247,11 @@ class Changeover:
         old = self.journal.get(key, [int(self.feedback[key]), int(self.feedback[key])])
         self.journal[key] = [old[0], value, int(self.feedback[key])]
         await self.unit.save()
-        fresh = await self.read()
+        if restoring:
+            fresh = await self.read()
+        else:
+            fresh = self.view(await self.unit.verify_selection(self.points))
+            self.feedback = fresh
         if not neutral(fresh) or fresh[key] != self.journal[key][2]:
             raise ValueError("bms_not_neutral")
         if (
@@ -259,12 +283,11 @@ class Changeover:
         unit = self.unit
         base = unit.owned[COIL][0] if COIL in unit.owned else int(raw[COIL])
         if raw[COIL] == BINARY_OFF:
-            if COIL not in unit.owned:
-                unit.owned[COIL] = [base, BINARY_OFF]
-                await unit.save()
+            # Retry a pending emergency stop checkpoint before any handback.
+            await unit.save(pending={COIL: [base, BINARY_OFF]})
+            unit.owned[COIL] = [base, BINARY_OFF]
             return
-        unit.owned[COIL] = [base, BINARY_OFF, int(raw[COIL])]
-        await unit.save()
+        await unit.journal_pump_stop(COIL, int(raw[COIL]), writes)
         if (await self.read())[COIL] != raw[COIL]:
             raise ValueError("bms_override_changed")
         await unit.write(COIL, BINARY_OFF)
@@ -401,6 +424,9 @@ class Changeover:
         if heat is None or not self.can_run(raw, heat, now):
             self.phase = "feedback_mismatch"
             return BINARY_OFF
+        if duct_blocked(sample, plan, currently_on=active):
+            self.phase = "inhibited"
+            return BINARY_OFF
         if active:
             if running(raw, heat):
                 self.start_since = None
@@ -411,11 +437,9 @@ class Changeover:
                 return BINARY_ON
         same = self.request == ("heat" if heat else "cool")
         want = demand(sample, plan, heat, currently_on=active) if same else BINARY_OFF
-        blocked_by_duct = same and duct_blocked(sample, plan, currently_on=active)
         if not want:
             if (
                 active
-                and not blocked_by_duct
                 and self.run_since is not None
                 and self.remaining_min_run(now) > 0
             ):
