@@ -96,7 +96,9 @@ def _pressure(config, history, pressure, flow, *, running, today, elapsed):
         return result
     # Compare like-for-like pressure drops within the narrow measured band.
     # Fan affinity gives a local approximation, never an airflow measurement.
-    normalized = round(pressure * (reference / flow) ** 2, 3)
+    normalized = round(
+        pressure * (reference / flow) ** config.get("pressure_exponent", 2), 3
+    )
     result["reference_pressure_pa"] = normalized
     days = _update_pressure(history, normalized, elapsed, today.toordinal())
     result["observed_days"] = len(days)
@@ -148,7 +150,14 @@ def observe_filter(
 
     # Do not combine readings after changing a sensor or its flow reference.
     identity = [
-        config.get(k) for k in ("pressure_entity", "flow_entity", "reference_flow_m3h")
+        config.get(k)
+        for k in (
+            "pressure_entity",
+            "flow_entity",
+            "reference_flow_m3h",
+            "pressure_exponent",
+            "stream",
+        )
     ]
     if history.get("source") != identity:
         history.pop("days", None)

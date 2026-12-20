@@ -323,6 +323,7 @@ class AirPanelCoordinator:
         self._store = Store(hass, 1, _STORE + entry.entry_id, atomic_writes=True)
         self._saved: frozenset[str] = frozenset()
         self._storage_error = False
+        self.filter_scan_until = 0.0
         self._wire = asyncio.Lock()
         self._safety = asyncio.Lock()
         self._persist = asyncio.Lock()
@@ -507,6 +508,41 @@ class AirPanelCoordinator:
             confirmation.error or ("mapping_changed" if changed else None),
         )
 
+    async def _retry_hepa(self, deadline: float) -> None:
+        group = self.groups["hepa"]
+        if group.error or not group.readings or self.hass.loop.time() >= deadline:
+            return
+        # Six pairs fill a complete PLC batch. Isolate only damaged enabled
+        # pairs and require a new, unambiguous reading of both members.
+        missing = frozenset(
+            name
+            for point in PANEL_FLAGS
+            if point.variable in group.names
+            and group.readings.get(point.enabled_by) == 1
+            and point.variable not in group.readings
+            for name in (point.variable, point.enabled_by)
+        )
+        if not missing or missing == group.names:
+            return
+        retry = PanelGroupStatus(missing, group.ttl)
+        try:
+            async with asyncio.timeout_at(deadline):
+                await self._read(retry)
+        except TimeoutError:
+            return
+        if retry.error:
+            return
+        for point in PANEL_FLAGS:
+            if point.variable not in missing:
+                continue
+            if (
+                retry.readings.get(point.enabled_by) == 1
+                and point.variable in retry.readings
+            ):
+                group.readings[point.variable] = retry.readings[point.variable]
+                group.invalid = group.invalid.difference({point.variable})
+                group.known |= {point.variable}
+
     async def _poll(self) -> None:
         if monotonic() < self._retry_at:
             return
@@ -527,8 +563,16 @@ class AirPanelCoordinator:
                     self.groups[key].update(
                         dt_util.utcnow(), {}, frozenset(), "timeout"
                     )
+            await self._retry_hepa(deadline)
             await self._save()
             self._slow_at = monotonic() + SLOW_SCAN_INTERVAL.total_seconds()
+        elif monotonic() < self.filter_scan_until:
+            for key in ("filters", "hepa"):
+                if monotonic() >= self.filter_scan_until:
+                    break
+                await self._read(self.groups[key])
+                if key == "hepa":
+                    await self._retry_hepa(deadline)
         if self.data:
             self._failures = 0
         else:

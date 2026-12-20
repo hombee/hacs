@@ -311,3 +311,61 @@ async def test_old_reading_is_rejected_even_with_frozen_wall_time(panel):
     ):
         assert not coordinator.last_update_success
         assert coordinator.data == {}
+
+
+@pytest.mark.parametrize(
+    ("enabled", "value", "expected"), [(1, 0, 0), (1, 1, 1), (0, 0, None), (1, 2, None)]
+)
+async def test_hepa_pair_retry_needs_both_valid_fields(panel, enabled, value, expected):
+    coordinator, device = panel
+    flag = "DIN_HepaFiltr1.Enabled"
+    contact = "DIN_HepaFiltr1.Val"
+    pair = {flag, contact}
+    device.values.update({flag: 1, contact: 2})
+    read = coordinator._read
+
+    async def report(group):
+        if group.names == pair:
+            device.values.update({flag: enabled, contact: value})
+        await read(group)
+
+    with patch.object(coordinator, "_read", report):
+        await coordinator.async_refresh()
+    assert device.batches[-1] == pair
+    assert len(device.batches) == 9
+    assert coordinator.data.get(contact) == expected
+    group = coordinator.groups["hepa"]
+    assert (contact in group.invalid) == (expected is None)
+    assert coordinator.data["DIN_HepaFiltr2.Val"] == 0
+    assert coordinator.last_update_success
+
+
+async def test_conflicting_hepa_fails_closed_without_stale_contact(panel):
+    coordinator, device = panel
+    name = "DIN_HepaFiltr1.Val"
+    device.values["DIN_HepaFiltr1.Enabled"] = 1
+    await coordinator.async_refresh()
+    assert coordinator.data[name] == 0
+    device.extra = f"{name},1\n"
+    await coordinator.async_refresh()
+    assert name not in coordinator.data
+    assert coordinator.groups["hepa"].status == "partial"
+    assert coordinator.groups["filters"].status == "ok"
+    device.extra = ""
+    await coordinator.async_refresh()
+    assert coordinator.data[name] == 0
+
+
+async def test_active_scan_polls_only_extra_filter_groups(panel):
+    coordinator, device = panel
+    await coordinator.async_refresh()
+    device.batches.clear()
+    coordinator.filter_scan_until = coordinator.hass.loop.time() + 25
+    await coordinator._poll()
+    assert device.batches == [
+        coordinator.groups[key].names for key in ("filters", "hepa")
+    ]
+    coordinator.filter_scan_until = 0
+    device.batches.clear()
+    await coordinator._poll()
+    assert not device.batches

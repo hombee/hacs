@@ -60,6 +60,10 @@ _FILTER = vol.Schema(
             _number, int, vol.Range(min=1, max=3650)
         ),
         vol.Optional("replaced_on"): _iso_day,
+        vol.Optional("stream"): vol.In(("supply", "fresh", "exhaust", "recirculation")),
+        vol.Optional("switch_pa"): _range(1, 5000),
+        vol.Optional("pressure_exponent"): _range(1, 2),
+        vol.Optional("service_volume_m3"): _range(1, 1_000_000_000),
         vol.Optional("pressure_entity"): _SENSOR,
         vol.Optional("flow_entity"): _SENSOR,
     }

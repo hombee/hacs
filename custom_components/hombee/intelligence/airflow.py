@@ -171,7 +171,9 @@ def calibration_inputs(sample, model, filters=None):
             loads = [
                 item["loading_pct"]
                 for key, item in filters.items()
-                if key.startswith(prefix) and valid(item.get("loading_pct"), 0, 100)
+                if item.get("stream", stream if key.startswith(prefix) else None)
+                == stream
+                and valid(item.get("loading_pct"), 0, 100)
             ]
             if loads:
                 result[f"{stream}_filter_loading_pct"] = max(loads)

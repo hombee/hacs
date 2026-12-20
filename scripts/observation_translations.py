@@ -46,6 +46,96 @@ def observation_translations(language: str) -> dict:
             ),
         )
         add(
+            f"{side}_filter_method",
+            stage + (" - diagnostyka" if pl else " diagnostics"),
+            states={
+                "inactive": "Brak obserwacji" if pl else "No observations",
+                "exposure": "Czas pracy i przepływ" if pl else "Runtime and flow",
+                "missing_contact": (
+                    "Brak sygnału presostatu"
+                    if pl
+                    else "Pressure switch signal missing"
+                ),
+                "suspect": (
+                    "Sprawdź presostat na postoju"
+                    if pl
+                    else "Check switch with fans off"
+                ),
+                "below_threshold": (
+                    "Poniżej progu presostatu" if pl else "Below switch threshold"
+                ),
+                "tripped": "Presostat zadziałał" if pl else "Pressure switch tripped",
+                "bracket": (
+                    "Oszacowany zakres zadziałania" if pl else "Estimated trip range"
+                ),
+                "differential": (
+                    "Pomiar różnicy ciśnień"
+                    if pl
+                    else "Differential pressure measurement"
+                ),
+            },
+            level="Poziom diagnostyki" if pl else "Diagnostic level",
+            stream="Strumień powietrza" if pl else "Air path",
+            flow_source="Źródło przepływu" if pl else "Flow source",
+            clear_flow_m3h=(
+                "Najwyższy przepływ bez alarmu (m³/h)"
+                if pl
+                else "Highest clear flow (m³/h)"
+            ),
+            trip_shift_pct=(
+                "Spadek progu przepływu od wymiany (%)"
+                if pl
+                else "Trip flow decline since replacement (%)"
+            ),
+            trip_low_m3h=(
+                "Dolna granica zadziałania (m³/h)" if pl else "Lower trip bound (m³/h)"
+            ),
+            trip_high_m3h=(
+                "Górna granica zadziałania (m³/h)" if pl else "Upper trip bound (m³/h)"
+            ),
+            release_low_m3h=(
+                "Dolna granica powrotu (m³/h)" if pl else "Lower reset bound (m³/h)"
+            ),
+            release_high_m3h=(
+                "Górna granica powrotu (m³/h)" if pl else "Upper reset bound (m³/h)"
+            ),
+            resistance_low_pa=(
+                "Dolna granica oporu (Pa)" if pl else "Lower resistance bound (Pa)"
+            ),
+            resistance_high_pa=(
+                "Górna granica oporu (Pa)" if pl else "Upper resistance bound (Pa)"
+            ),
+            estimated_pressure_pa=(
+                "Szacowany opór odniesienia (Pa)"
+                if pl
+                else "Estimated reference drop (Pa)"
+            ),
+            switch_trend_pa_day=(
+                "Szacowany trend (Pa/dzień)" if pl else "Estimated trend (Pa/day)"
+            ),
+            switch_forecast_days=(
+                "Prognoza z presostatu (dni)" if pl else "Switch forecast (days)"
+            ),
+        )
+        add(
+            f"{side}_filter_volume",
+            stage + (" - objętość przefiltrowanego powietrza" if pl else " air volume"),
+            coverage_pct="Pokrycie czasu pracy (%)" if pl else "Runtime coverage (%)",
+            volume_used_pct=(
+                "Wykorzystany limit objętości (%)" if pl else "Volume budget used (%)"
+            ),
+        )
+        add(
+            f"{side}_filter_loading",
+            stage + (" - wykorzystany zakres oporu" if pl else " pressure rise used"),
+            loading_low_pct=(
+                "Szacowana dolna granica (%)" if pl else "Estimated lower bound (%)"
+            ),
+            loading_high_pct=(
+                "Szacowana górna granica (%)" if pl else "Estimated upper bound (%)"
+            ),
+        )
+        add(
             f"{side}_filter_remaining_days",
             stage + (" - czas do serwisu" if pl else " time to service"),
             service_on="Planowana wymiana" if pl else "Scheduled replacement",

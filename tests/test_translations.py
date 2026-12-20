@@ -61,7 +61,7 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     permissions = {f"intelligence_heater_{n}" for n in range(1, 5)}
     hai_entities = (
         1  # switch.intelligence
-        + 1  # wet flow switch
+        + 2  # wet flow and optional filter test switches
         + len(permissions)
         + 5  # coil + heater types
         + 5  # option selects
@@ -79,6 +79,9 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     )
     for translation in (strings, english, polish):
         assert _entity_count(translation) == expected
+        assert translation["entity"]["switch"]["intelligence_filter_test_enabled"][
+            "name"
+        ].startswith("HAI: ")
         selects = translation["entity"]["select"]
         assert "intelligence_air_model" not in selects
         assert set(selects["intelligence_pump_channel"]["state"]) == {

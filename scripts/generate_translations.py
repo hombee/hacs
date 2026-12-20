@@ -157,6 +157,9 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
     entities["switch"]["intelligence"] = {
         "name": "HAI: sterowanie" if pl else "HAI: control"
     }
+    entities["switch"]["intelligence_filter_test_enabled"] = {
+        "name": "HAI: " + installation_labels(pl)["filter_test_enabled"]
+    }
     entities["switch"]["intelligence_use_wet_flow"] = {
         "name": (
             "HAI: pomiar wywiewu mokrego" if pl else "HAI: wet exhaust flow sensor"

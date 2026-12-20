@@ -540,6 +540,8 @@ def continuous_fan_speeds(
             outdoor_rh=outdoor_rh,
             target_temp=target_temp,
         )
+    if not pump_on and sample.get("hvac_mode") == "fan_only":
+        s_opt = max(s_opt, sample.get("filter_test_floor", 0))
     s_opt = _duct_overrun_floor(sample, s_opt, s_min, s_max)
     return int(clamp(s_opt, s_min, s_max)), return_speed(s_opt)
 

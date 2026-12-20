@@ -297,6 +297,12 @@ def test_zero_humidity_and_fan_only_in_optimizer_and_ventilation():
     # In fan_only, fans stay at minimum IAQ floor (no free-cooling economizer boost).
     s, r = continuous_fan_speeds(sample, pump_on=False)
     assert s == 30 and r == 30
+    sample["filter_test_floor"] = 45
+    plan, _ = decide(sample, {})
+    assert plan["supply_speed"] == 45
+    assert plan["pump_on"] is False
+    sample["supply_fan_max"] = 40
+    assert continuous_fan_speeds(sample)[0] == 40
 
 
 def test_nominal_and_maximum_airflow_govern_speeds_and_capacity():

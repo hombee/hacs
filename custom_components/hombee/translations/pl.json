@@ -328,6 +328,7 @@
           "price_entity": "HAI: Cena zakupu energii za kWh",
           "fan_topology": "HAI: Układ wentylatorów",
           "glycol_type": "HAI: Czynnik w obiegu wodnym",
+          "filter_test_enabled": "HAI: Okresowy test filtrów",
           "filters": "HAI: Filtry i terminy wymiany",
           "probe_roles": "HAI: Funkcje czujników dodatkowych",
           "supply_fan_curve": "HAI: Charakterystyka nawiewu",
@@ -339,9 +340,10 @@
           "minimum_supply_flow_m3h": "Wymaga sprawnego przepływomierza nawiewu. Brak pomiaru zablokuje zależne sterowanie.",
           "minimum_exhaust_flow_m3h": "Wymaga pomiaru wywiewu z IR18 i włączenia go w ustawieniach.",
           "coil_inlet_temperature_entity": "Po przypisaniu wymagany jest pomiar w °C co najmniej raz na minutę. Utrata danych wstrzyma sterowanie pompą przez BMS.",
+          "filter_test_enabled": "Zezwól raz w tygodniu na zwiększenie nawiewu do 15 punktów procentowych w trybie samej wentylacji z automatycznym sterowaniem wentylatorami.",
           "supply_fan_curve": "Wpisz od 2 do 21 rosnących par [wysterowanie w %, przepływ w m³/h], np. [[0, 0], [50, 1650], [100, 3600]].",
           "exhaust_fan_curve": "Wpisz od 2 do 21 rosnących par [wysterowanie w %, przepływ w m³/h], np. [[0, 0], [50, 1650], [100, 3600]].",
-          "filters": "Wpisz ustawienia w YAML dla supply_filter_1-2, return_filter_1-2 lub hepa_filter_1-6. Przykład dla jednego filtra\n\n```yaml\nsupply_filter_1:\n  type: HEPA\n  class: H13\n  replaced_on: \"2026-01-01\"\n  interval_days: 180\n  clean_pa: 40\n  final_pa: 160\n  reference_flow_m3h: 1800\n  pressure_entity: sensor.filter_pressure\n  flow_entity: sensor.filter_flow\n```",
+          "filters": "Wpisz ustawienia w YAML dla supply_filter_1-2, return_filter_1-2 lub hepa_filter_1-6. Wpisz tylko potwierdzony próg presostatu (switch_pa), limit objętości (service_volume_m3) i strumień (fresh, supply, exhaust, recirculation). Przykład dla jednego filtra\n\n```yaml\nsupply_filter_1:\n  type: HEPA\n  class: H13\n  replaced_on: \"2026-01-01\"\n  interval_days: 180\n  stream: supply\n  clean_pa: 40\n  final_pa: 160\n  switch_pa: 120\n  pressure_exponent: 1.8\n  service_volume_m3: 2500000\n  reference_flow_m3h: 1800\n  pressure_entity: sensor.filter_pressure\n  flow_entity: sensor.filter_flow\n```",
           "probe_roles": "Przypisz do aux1-4 lub free1-3 po jednej funkcji, np. `free1: room_temperature`. Sprawdź jednostkę AUX na centrali. Dostępne funkcje (room_temperature, room_humidity, outdoor_temperature, outdoor_humidity, co2, supply_flow, fresh_air, water_return_temperature).",
           "fluid_freezing_point_c": "Wartość z karty produktu dla danego stężenia. Nie zmienia zabezpieczeń sterownika."
         }
@@ -758,6 +760,85 @@
           }
         }
       },
+      "intelligence_supply_filter_method": {
+        "name": "HAI: filtr nawiewu {number} - diagnostyka",
+        "state": {
+          "inactive": "Brak obserwacji",
+          "exposure": "Czas pracy i przepływ",
+          "missing_contact": "Brak sygnału presostatu",
+          "suspect": "Sprawdź presostat na postoju",
+          "below_threshold": "Poniżej progu presostatu",
+          "tripped": "Presostat zadziałał",
+          "bracket": "Oszacowany zakres zadziałania",
+          "differential": "Pomiar różnicy ciśnień"
+        },
+        "state_attributes": {
+          "level": {
+            "name": "Poziom diagnostyki"
+          },
+          "stream": {
+            "name": "Strumień powietrza"
+          },
+          "flow_source": {
+            "name": "Źródło przepływu"
+          },
+          "clear_flow_m3h": {
+            "name": "Najwyższy przepływ bez alarmu (m³/h)"
+          },
+          "trip_shift_pct": {
+            "name": "Spadek progu przepływu od wymiany (%)"
+          },
+          "trip_low_m3h": {
+            "name": "Dolna granica zadziałania (m³/h)"
+          },
+          "trip_high_m3h": {
+            "name": "Górna granica zadziałania (m³/h)"
+          },
+          "release_low_m3h": {
+            "name": "Dolna granica powrotu (m³/h)"
+          },
+          "release_high_m3h": {
+            "name": "Górna granica powrotu (m³/h)"
+          },
+          "resistance_low_pa": {
+            "name": "Dolna granica oporu (Pa)"
+          },
+          "resistance_high_pa": {
+            "name": "Górna granica oporu (Pa)"
+          },
+          "estimated_pressure_pa": {
+            "name": "Szacowany opór odniesienia (Pa)"
+          },
+          "switch_trend_pa_day": {
+            "name": "Szacowany trend (Pa/dzień)"
+          },
+          "switch_forecast_days": {
+            "name": "Prognoza z presostatu (dni)"
+          }
+        }
+      },
+      "intelligence_supply_filter_volume": {
+        "name": "HAI: filtr nawiewu {number} - objętość przefiltrowanego powietrza",
+        "state_attributes": {
+          "coverage_pct": {
+            "name": "Pokrycie czasu pracy (%)"
+          },
+          "volume_used_pct": {
+            "name": "Wykorzystany limit objętości (%)"
+          }
+        }
+      },
+      "intelligence_supply_filter_loading": {
+        "name": "HAI: filtr nawiewu {number} - wykorzystany zakres oporu",
+        "state_attributes": {
+          "loading_low_pct": {
+            "name": "Szacowana dolna granica (%)"
+          },
+          "loading_high_pct": {
+            "name": "Szacowana górna granica (%)"
+          }
+        }
+      },
       "intelligence_supply_filter_remaining_days": {
         "name": "HAI: filtr nawiewu {number} - czas do serwisu",
         "state_attributes": {
@@ -825,6 +906,85 @@
           }
         }
       },
+      "intelligence_return_filter_method": {
+        "name": "HAI: filtr wywiewu {number} - diagnostyka",
+        "state": {
+          "inactive": "Brak obserwacji",
+          "exposure": "Czas pracy i przepływ",
+          "missing_contact": "Brak sygnału presostatu",
+          "suspect": "Sprawdź presostat na postoju",
+          "below_threshold": "Poniżej progu presostatu",
+          "tripped": "Presostat zadziałał",
+          "bracket": "Oszacowany zakres zadziałania",
+          "differential": "Pomiar różnicy ciśnień"
+        },
+        "state_attributes": {
+          "level": {
+            "name": "Poziom diagnostyki"
+          },
+          "stream": {
+            "name": "Strumień powietrza"
+          },
+          "flow_source": {
+            "name": "Źródło przepływu"
+          },
+          "clear_flow_m3h": {
+            "name": "Najwyższy przepływ bez alarmu (m³/h)"
+          },
+          "trip_shift_pct": {
+            "name": "Spadek progu przepływu od wymiany (%)"
+          },
+          "trip_low_m3h": {
+            "name": "Dolna granica zadziałania (m³/h)"
+          },
+          "trip_high_m3h": {
+            "name": "Górna granica zadziałania (m³/h)"
+          },
+          "release_low_m3h": {
+            "name": "Dolna granica powrotu (m³/h)"
+          },
+          "release_high_m3h": {
+            "name": "Górna granica powrotu (m³/h)"
+          },
+          "resistance_low_pa": {
+            "name": "Dolna granica oporu (Pa)"
+          },
+          "resistance_high_pa": {
+            "name": "Górna granica oporu (Pa)"
+          },
+          "estimated_pressure_pa": {
+            "name": "Szacowany opór odniesienia (Pa)"
+          },
+          "switch_trend_pa_day": {
+            "name": "Szacowany trend (Pa/dzień)"
+          },
+          "switch_forecast_days": {
+            "name": "Prognoza z presostatu (dni)"
+          }
+        }
+      },
+      "intelligence_return_filter_volume": {
+        "name": "HAI: filtr wywiewu {number} - objętość przefiltrowanego powietrza",
+        "state_attributes": {
+          "coverage_pct": {
+            "name": "Pokrycie czasu pracy (%)"
+          },
+          "volume_used_pct": {
+            "name": "Wykorzystany limit objętości (%)"
+          }
+        }
+      },
+      "intelligence_return_filter_loading": {
+        "name": "HAI: filtr wywiewu {number} - wykorzystany zakres oporu",
+        "state_attributes": {
+          "loading_low_pct": {
+            "name": "Szacowana dolna granica (%)"
+          },
+          "loading_high_pct": {
+            "name": "Szacowana górna granica (%)"
+          }
+        }
+      },
       "intelligence_return_filter_remaining_days": {
         "name": "HAI: filtr wywiewu {number} - czas do serwisu",
         "state_attributes": {
@@ -889,6 +1049,85 @@
           },
           "switch_changes": {
             "name": "Zmiany stanu presostatu"
+          }
+        }
+      },
+      "intelligence_hepa_filter_method": {
+        "name": "HAI: filtr HEPA {number} - diagnostyka",
+        "state": {
+          "inactive": "Brak obserwacji",
+          "exposure": "Czas pracy i przepływ",
+          "missing_contact": "Brak sygnału presostatu",
+          "suspect": "Sprawdź presostat na postoju",
+          "below_threshold": "Poniżej progu presostatu",
+          "tripped": "Presostat zadziałał",
+          "bracket": "Oszacowany zakres zadziałania",
+          "differential": "Pomiar różnicy ciśnień"
+        },
+        "state_attributes": {
+          "level": {
+            "name": "Poziom diagnostyki"
+          },
+          "stream": {
+            "name": "Strumień powietrza"
+          },
+          "flow_source": {
+            "name": "Źródło przepływu"
+          },
+          "clear_flow_m3h": {
+            "name": "Najwyższy przepływ bez alarmu (m³/h)"
+          },
+          "trip_shift_pct": {
+            "name": "Spadek progu przepływu od wymiany (%)"
+          },
+          "trip_low_m3h": {
+            "name": "Dolna granica zadziałania (m³/h)"
+          },
+          "trip_high_m3h": {
+            "name": "Górna granica zadziałania (m³/h)"
+          },
+          "release_low_m3h": {
+            "name": "Dolna granica powrotu (m³/h)"
+          },
+          "release_high_m3h": {
+            "name": "Górna granica powrotu (m³/h)"
+          },
+          "resistance_low_pa": {
+            "name": "Dolna granica oporu (Pa)"
+          },
+          "resistance_high_pa": {
+            "name": "Górna granica oporu (Pa)"
+          },
+          "estimated_pressure_pa": {
+            "name": "Szacowany opór odniesienia (Pa)"
+          },
+          "switch_trend_pa_day": {
+            "name": "Szacowany trend (Pa/dzień)"
+          },
+          "switch_forecast_days": {
+            "name": "Prognoza z presostatu (dni)"
+          }
+        }
+      },
+      "intelligence_hepa_filter_volume": {
+        "name": "HAI: filtr HEPA {number} - objętość przefiltrowanego powietrza",
+        "state_attributes": {
+          "coverage_pct": {
+            "name": "Pokrycie czasu pracy (%)"
+          },
+          "volume_used_pct": {
+            "name": "Wykorzystany limit objętości (%)"
+          }
+        }
+      },
+      "intelligence_hepa_filter_loading": {
+        "name": "HAI: filtr HEPA {number} - wykorzystany zakres oporu",
+        "state_attributes": {
+          "loading_low_pct": {
+            "name": "Szacowana dolna granica (%)"
+          },
+          "loading_high_pct": {
+            "name": "Szacowana górna granica (%)"
           }
         }
       },
@@ -3687,6 +3926,9 @@
       },
       "intelligence": {
         "name": "HAI: sterowanie"
+      },
+      "intelligence_filter_test_enabled": {
+        "name": "HAI: Okresowy test filtrów"
       },
       "intelligence_use_wet_flow": {
         "name": "HAI: pomiar wywiewu mokrego"
