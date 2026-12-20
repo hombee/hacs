@@ -257,6 +257,7 @@ def simulate(name, case, minutes):
             "people": sample["people"],
             "measured_ppm": sample["co2"],
             "co2_available": plan["diagnostics"]["co2_available"],
+            "ventilation_mode": plan["diagnostics"]["mode"],
             "outside_c": case.outside,
             "required": sample["required_fresh_air_m3h"],
             "target": plan["temperature"],

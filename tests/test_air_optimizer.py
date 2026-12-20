@@ -118,7 +118,7 @@ def test_bad_input_holds(changes):
         ({"autopilot": {"fan_gear": 3}}, 3),
         ({"previous_gear": 3, "boosted": True, "occupied": True}, 2),
         ({"previous_gear": 3, "boosted": False, "occupied": True}, 3),
-        ({"previous_gear": 3, "boosted": True, "co2": None}, 3),
+        ({"previous_gear": 3, "boosted": True, "co2": None}, 2),
     ],
 )
 def test_ventilation_evidence(changes, expected):
@@ -258,3 +258,19 @@ def test_quarter_dispatch_accounts_for_storage_export_and_partial_slot():
     assert all(0 <= row["minKw"] <= row["plannedKw"] <= row["maxKw"] for row in offers)
     assert any(row["baselineKw"] != row["plannedKw"] for row in offers)
     assert decision["diagnostics"]["co2_available"] is False
+
+
+def test_minute_plans_still_learn_without_training_across_gaps():
+    model = {}
+    for minute in range(10):
+        model, fault = estimate(
+            sample(now=minute * 60, temperature=21 + minute * 0.02), model
+        )
+        assert not fault
+        assert model["updates"] == minute // 3
+        assert len(json.dumps(model, allow_nan=False)) < 3000
+    assert model["trend"] > 0
+    model, _ = estimate(sample(now=600), model)
+    assert "training" in model
+    model, _ = estimate(sample(now=2000), model)
+    assert "training" not in model and model["updates"] == 3

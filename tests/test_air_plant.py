@@ -187,8 +187,13 @@ def test_co2_disappears_during_boost_and_recovers():
     rows = list(simulate("LV2200-water", CASES["co2-dropout"], 11))
     assert rows[0]["gear"] == 3 and rows[0]["hr414"] == 16
     assert rows[12]["measured_ppm"] is None and not rows[12]["co2_available"]
-    assert rows[29]["gear"] == 3 and rows[29]["hr414"] == 16
+    assert rows[17]["gear"] == 3 and rows[17]["hr414"] == 16
+    assert rows[17]["ventilation_mode"] == "co2_boost_hold"
+    # The pump can still require high airflow. Check actual speed and damper
+    # position at hold expiry, then the discrete gear when the pump cycles off.
+    assert rows[18]["ventilation_mode"] == "auto_fan"
+    assert rows[18]["hr416"] < rows[17]["hr416"] and rows[18]["hr414"] < 16
     assert rows[30]["gear"] < 3 and rows[30]["hr414"] < 16
-    assert abs(rows[30]["balance"]) <= rows[30]["supply"] / 100
+    assert abs(rows[18]["balance"]) <= rows[18]["supply"] / 100
     assert rows[60]["co2_available"] and rows[60]["measured_ppm"] > 950
     assert rows[60]["gear"] == 3 and rows[60]["hr414"] == 16

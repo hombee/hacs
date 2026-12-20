@@ -8,7 +8,11 @@ from .components import GROUPS, MAPPED
 from .ratings import FIELDS
 from .ventilation import BASE_FLOW
 
-BMS_TIMERS = {"bms_min_run_s": 60, "bms_min_off_s": 180, "bms_changeover_s": 30}
+RETIRED_OPTIONS = frozenset(
+    {"bms_min_run_s", "bms_min_off_s", "defrost_supply_target", "defrost_max_kw"}
+)
+CHANGEOVER_SECONDS = 60
+BMS_TIMERS = {"bms_changeover_s": 30}
 BMS_MODES = ["auto", "heat_only", "cool_only", "off"]
 SENSORS = (
     "power_entity",
@@ -27,11 +31,7 @@ SENSORS = (
     "window_entity",
     *(name + "_entity" for name in MAPPED),
 )
-BACKUP = {
-    "defrost_supply_target": (10, 35),
-    "defrost_max_kw": (0, 100),
-    **{f"heater_{n}_kw": (0, 100) for n in range(1, 5)},
-}
+BACKUP = {f"heater_{n}_kw": (0, 100) for n in range(1, 5)}
 ALL_GROUPS = tuple(GROUPS)
 
 
@@ -132,10 +132,7 @@ DEFAULT_OPTIONS = {
     "co2_target": 900,
     "minimum_fresh_air_m3h": BASE_FLOW,
     "bms_coil_mode": "auto",
-    "bms_min_run_s": 300,
-    "bms_min_off_s": 300,
-    "bms_changeover_s": 300,
+    "bms_changeover_s": CHANGEOVER_SECONDS,
     "bms_cooling_min_outdoor_c": 5.0,
-    "defrost_max_kw": 0.0,
     **{f"heater_{n}_kw": 0.0 for n in range(1, 5)},
 }

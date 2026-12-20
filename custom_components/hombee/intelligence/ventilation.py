@@ -21,7 +21,7 @@ from .psychrometrics import humidity_ratio
 from .pump import configured_pump
 from .ratings import ratings
 
-PLAN_SECONDS = 300
+PLAN_SECONDS = 60
 MIXER = "mix_damper_manual_override"
 PEOPLE = {PRESET_ECONOMY: 0, PRESET_COMFORT: 3, PRESET_COMFORT_PLUS: 10}
 # Local planning defaults, independent of programmed controller targets.
@@ -37,13 +37,19 @@ GEAR_FRACTIONS = (0.40, 0.75, 1.00)
 def ventilation_changed(sample, previous):
     """Refresh when occupancy, sensor availability, mode, or boost hold changes."""
     diag = previous.get("diagnostics", {})
-    available = sample["co2"] is not None
+    available = valid(sample.get("co2"), 300, 20000)
+    high = available and sample["co2"] > co2_limit(sample) + 50
     return (
         diag.get("people", sample["people"]) != sample["people"]
         or diag.get("co2_available", available) != available
+        or diag.get("co2_high", high) != high
         or diag.get("fan_mode", sample.get("fan_mode")) != sample.get("fan_mode")
         or diag.get("hvac_mode", sample.get("hvac_mode")) != sample.get("hvac_mode")
-        or (diag.get("mode") == "co2_boost_hold" and not sample["co2_boost_until"])
+        or (
+            not available
+            and bool(diag.get("co2_boost_until"))
+            and not sample.get("co2_boost_until")
+        )
     )
 
 
@@ -157,6 +163,12 @@ def _slew_fan(
     return int(clamp(round(target), low, high))
 
 
+def co2_limit(sample):
+    target = sample.get("co2_target", 900)
+    hint = (sample.get("autopilot") or {}).get("co2")
+    return hint if valid(hint, 400, target) else target
+
+
 def _iaq_co2_floor(sample, s_min, s_max):
     """Compute IAQ preset floor and continuous proportional CO2 DCV speed."""
     required = sample.get("required_fresh_air_m3h", BASE_FLOW)
@@ -176,13 +188,15 @@ def _iaq_co2_floor(sample, s_min, s_max):
             max_oa_per_speed = (measured_oa / damper) * MAX_OPENING / curr_spd
             if max_oa_per_speed > 0:
                 s_iaq = max(s_iaq, ceil(target_oa / max_oa_per_speed))
+    elif not valid(sample.get("co2"), 300, 20000):
+        # Without a supply rating or CO2, retain the commissioned baseline.
+        baseline = sample.get(f"speed_{sample.get('fan_gear', 2)}")
+        if valid(baseline, 1, 100):
+            s_iaq = max(s_iaq, baseline)
     s_floor = int(clamp(s_iaq, s_min, s_max))
 
     co2 = sample.get("co2")
-    co2_target = sample.get("co2_target", 900)
-    hint = (sample.get("autopilot") or {}).get("co2")
-    if valid(hint, 400, co2_target):
-        co2_target = hint
+    co2_target = co2_limit(sample)
     co2_active = False
     if valid(co2, 300, 20000):
         if co2 > co2_target - 50:
@@ -560,10 +574,7 @@ def mixing(sample, gear, *, supply_speed=None, wet_speed=None):
             ceil(required / per_percent) if per_percent > 0 else MAX_OPENING,
         )
     co2 = sample.get("co2")
-    target = sample.get("co2_target", 900)
-    hint = (sample.get("autopilot") or {}).get("co2")
-    if valid(hint, 400, target):
-        target = hint
+    target = co2_limit(sample)
     if sample.get("co2_boost_until") or (valid(co2, 300, 20000) and co2 > target + 50):
         minimum = MAX_OPENING
     recovery = sample.get("recovery_percent")

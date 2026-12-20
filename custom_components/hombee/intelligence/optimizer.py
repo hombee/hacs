@@ -85,8 +85,6 @@ def _profile_gear(sample, current, demand):
     minimum = max(baseline, int(sample["min_gear"]))
     if sample.get("co2_boost_until"):
         return max(current, minimum), "co2_boost_hold"
-    if not mixing(sample, current):
-        return min(current + 1, max(minimum, current)), "ventilation_floor"
     # ventilation_gear checks the outdoor-air floor at the proposed speed
     # and can veto a downshift. Never presume clean air without a reading.
     requested = int(demand) if demand in (1, 2, 3) else baseline
@@ -951,6 +949,7 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
     if not isinstance(request, dict):
         request = {}
     gear, ventilation = _ventilation(sample, request)
+    high_co2 = ventilation == "co2_boost"
     adjusted = ventilation_gear(sample, gear)
     if adjusted > gear:
         gear, ventilation = adjusted, "fresh_air_floor"
@@ -1039,9 +1038,10 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "estimated_fan_kw": round(active_fan_kw * plant.power_scale, 3),
         "people": sample.get("people"),
         "co2_available": valid(sample.get("co2"), 300, 20000),
+        "co2_high": high_co2,
         "co2_boost_until": (
             sample["now"] + PLAN_SECONDS
-            if ventilation == "co2_boost"
+            if high_co2
             else sample.get("co2_boost_until", 0)
         ),
         "power_limit_kw": plant.cap,

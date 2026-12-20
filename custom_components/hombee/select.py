@@ -20,6 +20,7 @@ from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .entity import HombeeAirRegisterEntity, device_info, is_writable
 from .intelligence.defrost import COIL, TYPE_OPTIONS
 from .intelligence.options import BMS_MODES, bms_policy
+from .intelligence.pc import CHANNELS
 from .managed_lighting import ManagedLightingManager
 from .registers import REGISTERS, HombeeAirRegister
 
@@ -36,6 +37,7 @@ _HAI_OPTION_SELECTS: tuple[_HaiSelectSpec, ...] = (
     _HaiSelectSpec(
         "bms_coil_mode", tuple(BMS_MODES), "auto", "mdi:sun-snowflake-variant"
     ),
+    _HaiSelectSpec("pump_channel", CHANNELS, "coil", "mdi:heat-pump"),
     _HaiSelectSpec("min_gear", ("auto", "1", "2", "3"), "auto", "mdi:fan-speed-1"),
 )
 
@@ -144,6 +146,8 @@ class AirOptionSelect(SelectEntity):
 
     @property
     def current_option(self) -> str:
+        if self._option_key == "pump_channel":
+            return self.control.bms.channel
         opts = self.control.entry.options
         if self._option_key == "bms_coil_mode":
             return bms_policy(opts)
@@ -156,6 +160,9 @@ class AirOptionSelect(SelectEntity):
     async def async_select_option(self, option: str) -> None:
         if option not in self._attr_options:
             raise HomeAssistantError(f"Unknown option for {self._option_key}: {option}")
+        if self._option_key == "pump_channel":
+            await self.control.async_set_pump_channel(option)
+            return
         if self._option_key == "min_gear":
             value = None if option == "auto" else int(option)
         else:

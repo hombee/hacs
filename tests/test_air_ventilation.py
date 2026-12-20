@@ -334,3 +334,33 @@ def test_nominal_and_maximum_airflow_govern_speeds_and_capacity():
     # Even under severe CO2 (1400 ppm), continuous auto fan never exceeds 91% (6 ACH).
     s, r = continuous_fan_speeds(data, pump_on=False)
     assert s == 91 and r <= 91
+
+
+def test_no_co2_or_rated_flow_keeps_local_auto_fan_baseline():
+    raw = {**INPUTS, "panel_AIN_RetAir_CO2_Lev.Enabled": False}
+    data = make_sample(
+        None, {}, 10000, raw, DEFAULT_TARGETS, meters={}, hint={}, forecast=[]
+    )
+    assert data["co2"] is None
+    speed, _ = continuous_fan_speeds(data, pump_on=False)
+    assert speed >= data["speed_2"]
+    assert not decide(data, {})[0].get("hold")
+
+
+async def test_verified_native_co2_backup(hass):
+    raw = {
+        **INPUTS,
+        "panel_AIN_RetAir_CO2_Lev.Enabled": True,
+        "ret_air_co2_lev_mdb": 1200,
+    }
+    data = make_sample(
+        hass,
+        {"co2_entity": "sensor.not_available"},
+        10000,
+        raw,
+        DEFAULT_TARGETS,
+        meters={},
+        hint={},
+        forecast=[],
+    )
+    assert data["co2"] == 1200

@@ -29,7 +29,7 @@ def register(hass):
         websocket_api.async_register_command(hass, command)
 
 
-def _snapshot(unit, *, include_ratings=False):
+def _snapshot(unit, *, include_ratings=False, include_channel=False):
     control = {
         "enabled": unit.enabled,
         "profile": unit.profile or "auto",
@@ -53,9 +53,16 @@ def _snapshot(unit, *, include_ratings=False):
         visible = {k: v for k, v in visible.items() if k not in FIELDS}
     return {
         **settings,
+        "control": (
+            {**control, "pump_channel": unit.bms.channel}
+            if include_channel
+            else control
+        ),
         "options": visible,
         "revision": hashlib.sha256(
-            json.dumps(settings, sort_keys=True).encode()
+            json.dumps(
+                {**settings, "pump_channel": unit.bms.channel}, sort_keys=True
+            ).encode()
         ).hexdigest(),
         "name": entry.title,
         "autopilot": bool(unit.advice()),
@@ -70,6 +77,7 @@ def _snapshot(unit, *, include_ratings=False):
     {
         vol.Required("type"): "hombee/air/options/get",
         vol.Optional("includeRatings"): bool,
+        vol.Optional("includePumpChannel"): bool,
     }
 )
 @websocket_api.require_admin
@@ -81,7 +89,11 @@ async def _get(hass, connection, msg):
         {
             "api_version": 1,
             "units": [
-                _snapshot(unit, include_ratings=msg.get("includeRatings", False))
+                _snapshot(
+                    unit,
+                    include_ratings=msg.get("includeRatings", False),
+                    include_channel=msg.get("includePumpChannel", False),
+                )
                 for unit in units.values()
                 if not unit.closed
             ],
@@ -131,6 +143,8 @@ async def _control(unit, data, check, user_id):
     key, value = next(iter(data.items()))
     if key == "enabled" and type(value) is bool:
         await unit.async_set_enabled(value, user_id=user_id, check=check)
+    elif key == "pump_channel" and isinstance(value, str):
+        await unit.async_set_pump_channel(value, check=check)
     elif key in _PERMISSIONS and type(value) is bool:
         await unit.async_set_heater_permission(_PERMISSIONS[key], value, check=check)
     elif key in defrost.TYPE_OPTIONS and isinstance(value, str):
@@ -189,6 +203,7 @@ async def _apply(hass, unit, msg, user_id):
     {
         vol.Required("type"): "hombee/air/options/update",
         vol.Optional("includeRatings"): bool,
+        vol.Optional("includePumpChannel"): bool,
         vol.Required("entryId"): str,
         vol.Required("expectedRevision"): str,
         vol.Optional("options"): dict,
@@ -215,7 +230,11 @@ async def _update(hass, connection, msg):
         {
             "api_version": 1,
             "units": [
-                _snapshot(updated, include_ratings=msg.get("includeRatings", False))
+                _snapshot(
+                    updated,
+                    include_ratings=msg.get("includeRatings", False),
+                    include_channel=msg.get("includePumpChannel", False),
+                )
             ],
         },
     )

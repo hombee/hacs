@@ -19,7 +19,7 @@ parameters against a real machine. The restricted and missing wet flow cases
 provide measured wet flow to HAI. The reversed and nonlinear mixer cases
 change only the simulated plant, leaving the planner unaware of the faults.
 
-The simulator invokes the production sensor conversion, guard, planner, plan validation and component target functions without a running Home Assistant, network, PLC, telemetry or any writer. Every 10 seconds, simulated observations from the last step are fed back as scaled register values. The controller replans every 300 seconds. Each case starts with fresh estimator state, a 22 °C / 40% RH target, no Autopilot and no meter. There is no emulation of PLC programs, manual ownership conflicts, communication, defrost or icing. The simulated heat pump has permission in the indicated direction. Resistive heat is excluded. On guard failure or loss of direct control, the trace ends at the evaluation time. It does not predict the subsequent PLC response.
+The simulator invokes the production sensor conversion, guard, planner, plan validation and component target functions without a running Home Assistant, network, PLC, telemetry or any writer. Every 10 seconds, simulated observations from the last step are fed back as scaled register values. The controller replans every 60 seconds. Each case starts with fresh estimator state, a 22 °C / 40% RH target, no Autopilot and no meter. There is no emulation of PLC programs, manual ownership conflicts, communication, defrost or icing. The simulated heat pump has permission in the indicated direction. Resistive heat is excluded. On guard failure or loss of direct control, the trace ends at the evaluation time. It does not predict the subsequent PLC response.
 
 ## Geometry and data
 

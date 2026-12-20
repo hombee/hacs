@@ -29,6 +29,8 @@ from .registers import REGISTERS, HombeeAirRegister
 _HAI_STATUS_OPTIONS = ["off", "active", "waiting", "hold", "error"]
 _HAI_BMS_PHASE_OPTIONS = [
     "disabled",
+    "manual",
+    "taking_over",
     "idle",
     "stopping",
     "waiting_for_stop",

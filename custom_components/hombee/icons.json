@@ -618,23 +618,11 @@
       "intelligence_bms_cooling_min_outdoor_c": {
         "default": "mdi:snowflake-thermometer"
       },
-      "intelligence_bms_min_off_s": {
-        "default": "mdi:timer-sand"
-      },
-      "intelligence_bms_min_run_s": {
-        "default": "mdi:timer-outline"
-      },
       "intelligence_co2_target": {
         "default": "mdi:molecule-co2"
       },
       "intelligence_comfort_band": {
         "default": "mdi:thermometer-lines"
-      },
-      "intelligence_defrost_max_kw": {
-        "default": "mdi:flash"
-      },
-      "intelligence_defrost_supply_target": {
-        "default": "mdi:thermometer-low"
       },
       "intelligence_heater_1_kw": {
         "default": "mdi:radiator"
@@ -2383,6 +2371,9 @@
       },
       "temperature_lead_sensor": {
         "default": "mdi:thermometer-lines"
+      },
+      "intelligence_pump_channel": {
+        "default": "mdi:heat-pump"
       },
       "intelligence_bms_coil_mode": {
         "default": "mdi:sun-snowflake-variant"

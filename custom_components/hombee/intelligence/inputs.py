@@ -11,7 +11,7 @@ from ..air_panel import PANEL_ALARMS
 from ..const import FAN_AUTO, FAN_MODE_TO_GEAR, HAI_FAN_MODES, HAI_HVAC_MODES
 from ..registers import REGISTERS, REGISTERS_BY_KEY
 from .model import valid
-from .ventilation import fan_bounds, profile_inputs
+from .ventilation import PLAN_SECONDS, fan_bounds, profile_inputs
 
 OVERRIDES = tuple(r.key for r in REGISTERS if r.key.endswith("_manual_override"))
 ALARMS = tuple(r.key for r in REGISTERS if r.alarm_code)
@@ -185,16 +185,19 @@ def make_sample(
     humidity = (
         "room_humidity" if raw.get("humidity_lead_sensor") == 1 else "hum_to_regulation"
     )
-    co2 = read("ret_air_co2_lev_mdb")
-    if raw.get("panel_AIN_RetAir_CO2_Lev.Enabled") == 0:
-        co2 = None
-    co2 = external("co2", "ppm", co2)
+    native = raw.get("ret_air_co2_lev_mdb")
+    enabled = raw.get("panel_AIN_RetAir_CO2_Lev.Enabled")
+    co2 = external("co2", "ppm", native if enabled != 0 else None)
+    if not valid(co2, 300, 20000) and enabled == 1:
+        co2 = native
     if not valid(co2, 300, 20000):
         co2 = None
     previous = previous or {}
-    # An interrupted boost keeps its original deadline. Missing samples
-    # never refresh the deadline or manufacture a low reading.
-    until = previous.get("diagnostics", {}).get("co2_boost_until", 0)
+    # Hold a real boost for one cycle after loss. Missing samples never renew it.
+    diag = previous.get("diagnostics", {})
+    until = (
+        now + PLAN_SECONDS if diag.get("co2_high") else diag.get("co2_boost_until", 0)
+    )
     season = "winter" if raw.get("unit_cool_heat_mode") else "summer"
     fan_mode = targets.get("fan_mode", FAN_AUTO)
     baseline = FAN_MODE_TO_GEAR.get(fan_mode, targets["fan_gear"])

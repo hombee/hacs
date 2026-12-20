@@ -282,56 +282,52 @@
       },
       "air": {
         "title": "Hombee Air",
-        "description": "Przełącznik Hombee Air Intelligence na urządzeniu włącza lokalne sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, aby wykryć je na urządzeniu centrali.",
+        "description": "Przełącznik „HAI: sterowanie” na urządzeniu włącza lokalne sterowanie oraz wysyłanie historii pomiarów, zużycia energii i decyzji do Hombee. Czujniki są opcjonalne. Zostaw puste pola liczników, aby wykryć je na urządzeniu centrali.",
         "data": {
-          "use_wet_flow": "Używaj potwierdzonego pomiaru wywiewu mokrego z centrali",
-          "nominal_air_flow_m3h": "Wydajność nominalna centrali przy 100% wentylatorów (m³/h)",
-          "maximum_air_flow_m3h": "Maksymalna wydajność centrali dla budynku, 6 wymian/h (m³/h)",
-          "minimum_fresh_air_m3h": "Minimalny dopływ powietrza zewnętrznego dla budynku (m³/h)",
-          "bms_coil_mode": "Sterowanie pompą przez BMS (wybierz typ, sprawdź NO4/7/8)",
-          "bms_min_run_s": "Minimalna praca pompy (s, domyślnie 300)",
-          "bms_min_off_s": "Minimalny postój pompy (s, domyślnie 300)",
-          "bms_changeover_s": "Postój przed zmianą sezonu (s, domyślnie 300)",
-          "bms_cooling_min_outdoor_c": "Minimalna temperatura zewnętrzna chłodzenia (°C, domyślnie 5)",
-          "air_diffuser_entity": "Sterowanie nawiewnikiem (%), tylko po weryfikacji zabezpieczeń PLC",
-          "aux_reg_1_entity": "AUX 1 (%), sprawdź funkcję i zabezpieczenia PLC",
-          "aux_reg_2_entity": "AUX 2 (%), sprawdź funkcję i zabezpieczenia PLC",
-          "aux_reg_3_entity": "AUX 3 (%), sprawdź funkcję i zabezpieczenia PLC",
-          "aux_reg_4_entity": "AUX 4 (%), sprawdź funkcję i zabezpieczenia PLC",
-          "aux_reg_5_entity": "AUX 5 (%), sprawdź funkcję i zabezpieczenia PLC",
-          "aux_reg_6_entity": "AUX 6 (%), sprawdź funkcję i zabezpieczenia PLC",
-          "comfort_band": "Tolerancja temperatury (±°C)",
-          "co2_target": "Cel CO₂ (ppm)",
-          "min_gear": "Zweryfikowany minimalny bieg wentylacji (1-3, domyślnie lokalny bieg HAI)",
-          "power_entity": "Moc wspólna lub centrali",
-          "energy_entity": "Energia wspólna lub centrali",
-          "pump_power_entity": "Moc pompy (tylko osobny pomiar)",
-          "pump_energy_entity": "Energia pompy (tylko osobny pomiar)",
-          "temperature_entity": "Temperatura w domu (°C)",
-          "humidity_entity": "Wilgotność w domu (%)",
-          "co2_entity": "Stężenie CO₂ (ppm)",
-          "outdoor_humidity_entity": "Wilgotność na zewnątrz (%)",
-          "defrost_entity": "Odszranianie pompy (opcjonalny sygnał z HA)",
-          "supply_flow_entity": "Przepływ nawiewu zamiast odczytu PLC (m³/h)",
-          "defrost_supply_target": "Minimalna temperatura nawiewu podczas odszraniania (°C)",
-          "defrost_max_kw": "Dopuszczalna moc szczytowa dogrzewania (kW, domyślnie 0)",
-          "heater_1_kw": "Moc znamionowa nagrzewnicy oporowej 1 (kW)",
-          "heater_2_kw": "Moc znamionowa nagrzewnicy oporowej 2 (kW)",
-          "heater_3_kw": "Moc znamionowa nagrzewnicy oporowej 3 (kW)",
-          "heater_4_kw": "Moc znamionowa nagrzewnicy oporowej 4 (kW)",
-          "fresh_air_entity": "Zmierzony przepływ świeżego powietrza (m³/h)",
-          "occupied_entity": "Obecność domowników",
-          "window_entity": "Otwarte okno",
-          "price_entity": "Cena zakupu energii za kWh",
-          "panel_diagnostics": "Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)",
-          "rated_wet_flow_m3h": "Nominalny przepływ wywiewu mokrego (m³/h)",
-          "recovery_efficiency_pct": "Sprawność odzysku ciepła (%)",
-          "supply_fan_w": "Moc wentylatora nawiewnego w punkcie pracy (W)",
-          "exhaust_fan_w": "Moc wentylatora wywiewnego w punkcie pracy (W)",
-          "coil_heat_kw": "Moc grzewcza wymiennika (kW)",
-          "coil_cool_kw": "Moc chłodnicza wymiennika (kW)",
-          "steam_kg_h": "Wydajność maksymalna nawilżacza (kg/h)",
-          "steam_kw": "Moc elektryczna nawilżacza (kW)"
+          "use_wet_flow": "HAI: Używaj potwierdzonego pomiaru wywiewu mokrego z centrali",
+          "nominal_air_flow_m3h": "HAI: Całkowity przepływ nominalny przy 100% wentylatorów (m³/h)",
+          "maximum_air_flow_m3h": "HAI: Maksymalny przepływ dla budynku (m³/h)",
+          "minimum_fresh_air_m3h": "HAI: Minimalny dopływ powietrza zewnętrznego dla budynku (m³/h)",
+          "bms_coil_mode": "HAI: Sterowanie pompą przez BMS (wybierz typ, sprawdź NO4/7/8)",
+          "bms_changeover_s": "HAI: Postój przed zmianą sezonu (s, domyślnie 60)",
+          "bms_cooling_min_outdoor_c": "HAI: Minimalna temperatura zewnętrzna chłodzenia (°C, domyślnie 5)",
+          "air_diffuser_entity": "HAI: Sterowanie nawiewnikiem (%), tylko po weryfikacji zabezpieczeń PLC",
+          "aux_reg_1_entity": "HAI: AUX 1 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_2_entity": "HAI: AUX 2 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_3_entity": "HAI: AUX 3 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_4_entity": "HAI: AUX 4 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_5_entity": "HAI: AUX 5 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "aux_reg_6_entity": "HAI: AUX 6 (%), sprawdź funkcję i zabezpieczenia PLC",
+          "comfort_band": "HAI: Tolerancja temperatury (±°C)",
+          "co2_target": "HAI: Cel CO₂ (ppm)",
+          "min_gear": "HAI: Zweryfikowany minimalny bieg wentylacji (1-3, domyślnie lokalny bieg HAI)",
+          "power_entity": "HAI: Moc wspólna lub centrali",
+          "energy_entity": "HAI: Energia wspólna lub centrali",
+          "pump_power_entity": "HAI: Moc pompy (tylko osobny pomiar)",
+          "pump_energy_entity": "HAI: Energia pompy (tylko osobny pomiar)",
+          "temperature_entity": "HAI: Temperatura w domu (°C)",
+          "humidity_entity": "HAI: Wilgotność w domu (%)",
+          "co2_entity": "HAI: Stężenie CO₂ (ppm)",
+          "outdoor_humidity_entity": "HAI: Wilgotność na zewnątrz (%)",
+          "defrost_entity": "HAI: Odszranianie pompy (opcjonalny sygnał z HA)",
+          "supply_flow_entity": "HAI: Przepływ nawiewu zamiast odczytu PLC (m³/h)",
+          "heater_1_kw": "HAI: Moc znamionowa nagrzewnicy oporowej 1 (kW)",
+          "heater_2_kw": "HAI: Moc znamionowa nagrzewnicy oporowej 2 (kW)",
+          "heater_3_kw": "HAI: Moc znamionowa nagrzewnicy oporowej 3 (kW)",
+          "heater_4_kw": "HAI: Moc znamionowa nagrzewnicy oporowej 4 (kW)",
+          "fresh_air_entity": "HAI: Zmierzony przepływ świeżego powietrza (m³/h)",
+          "occupied_entity": "HAI: Obecność domowników",
+          "window_entity": "HAI: Otwarte okno",
+          "price_entity": "HAI: Cena zakupu energii za kWh",
+          "panel_diagnostics": "HAI: Odczyt diagnostyki z lokalnego panelu Smart Controls (HTTP, port 80)",
+          "rated_wet_flow_m3h": "HAI: Nominalny przepływ wywiewu mokrego (m³/h)",
+          "recovery_efficiency_pct": "HAI: Sprawność odzysku ciepła (%)",
+          "supply_fan_w": "HAI: Moc wentylatora nawiewnego w punkcie pracy (W)",
+          "exhaust_fan_w": "HAI: Moc wentylatora wywiewnego w punkcie pracy (W)",
+          "coil_heat_kw": "HAI: Moc grzewcza wymiennika (kW)",
+          "coil_cool_kw": "HAI: Moc chłodnicza wymiennika (kW)",
+          "steam_kg_h": "HAI: Wydajność maksymalna nawilżacza (kg/h)",
+          "steam_kw": "HAI: Moc elektryczna nawilżacza (kW)"
         }
       }
     },
@@ -681,6 +677,8 @@
         "name": "HAI: faza pompy ciepła",
         "state": {
           "disabled": "Wyłączona",
+          "manual": "Sterowanie ręczne",
+          "taking_over": "Przejmowanie sterowania",
           "idle": "Bezczynna",
           "stopping": "Zatrzymywanie",
           "waiting_for_stop": "Oczekiwanie na stop",
@@ -1299,31 +1297,19 @@
         "name": "HAI: docelowe CO₂"
       },
       "intelligence_nominal_air_flow_m3h": {
-        "name": "HAI: wydajność nominalna centrali"
+        "name": "HAI: przepływ nominalny"
       },
       "intelligence_maximum_air_flow_m3h": {
-        "name": "HAI: wydajność maksymalna centrali"
+        "name": "HAI: maksymalny przepływ powietrza"
       },
       "intelligence_minimum_fresh_air_m3h": {
         "name": "HAI: minimalny dopływ powietrza zewnętrznego"
-      },
-      "intelligence_bms_min_run_s": {
-        "name": "HAI: minimalny czas pracy pompy"
-      },
-      "intelligence_bms_min_off_s": {
-        "name": "HAI: minimalny czas postoju pompy"
       },
       "intelligence_bms_changeover_s": {
         "name": "HAI: czas przełączenia kierunku pompy"
       },
       "intelligence_bms_cooling_min_outdoor_c": {
         "name": "HAI: minimalna temperatura zewnętrzna chłodzenia"
-      },
-      "intelligence_defrost_supply_target": {
-        "name": "HAI: minimalna temperatura nawiewu w odszranianiu"
-      },
-      "intelligence_defrost_max_kw": {
-        "name": "HAI: maksymalna moc dogrzewania w odszranianiu"
       },
       "intelligence_heater_1_kw": {
         "name": "HAI: moc znamionowa nagrzewnicy 1"
@@ -1624,6 +1610,15 @@
           "air_to_water": "Pompa ciepła powietrze-woda"
         }
       },
+      "intelligence_pump_channel": {
+        "name": "HAI: kanał sterowania pompą ciepła",
+        "state": {
+          "coil": "Chłodnico-nagrzewnica (HR425)",
+          "pc1": "PC1 (HR408/409)",
+          "pc2": "PC2 (HR410/411)",
+          "pc3": "PC3 (HR412/413)"
+        }
+      },
       "intelligence_bms_coil_mode": {
         "name": "HAI: tryb pompy ciepła",
         "state": {
@@ -1637,9 +1632,9 @@
         "name": "HAI: minimalny bieg wentylatorów",
         "state": {
           "auto": "Automatyczny",
-          "1": "1",
-          "2": "2",
-          "3": "3"
+          "1": "1 - niski",
+          "2": "2 - średni",
+          "3": "3 - wysoki"
         }
       },
       "intelligence_heater_1_type": {
@@ -3106,7 +3101,7 @@
         }
       },
       "intelligence": {
-        "name": "Intelligence"
+        "name": "HAI: sterowanie"
       },
       "intelligence_use_wet_flow": {
         "name": "HAI: pomiar wywiewu mokrego"
@@ -3144,6 +3139,14 @@
               "comfort": "Komfort",
               "comfort_plus": "Komfort+",
               "manual": "Ręczny"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "auto": "Automatyczny",
+              "low": "Niski",
+              "medium": "Średni",
+              "high": "Wysoki"
             }
           }
         }
