@@ -42,6 +42,8 @@ from .entity import device_info, is_writable
 from .intelligence import api as air_api
 from .intelligence import telemetry
 from .intelligence.controller import AirIntelligence, async_remove_state
+from .intelligence.legacy_ratings import migrate_options
+from .intelligence.options import RETIRED_OPTIONS
 from .invitation_api import async_setup_invitations
 from .lighting_api import async_register_lighting_api
 from .managed_lighting import ManagedLightingManager
@@ -138,6 +140,15 @@ async def _async_setup_air_entry(
     hass: HomeAssistant, entry: HombeeAirConfigEntry
 ) -> bool:
     """Sets up one Hombee Air unit from a config entry."""
+    if "air_model" in entry.options or RETIRED_OPTIONS.intersection(entry.options):
+        hass.config_entries.async_update_entry(
+            entry,
+            options={
+                key: value
+                for key, value in migrate_options(entry.options).items()
+                if key not in RETIRED_OPTIONS
+            },
+        )
     slug = installation_slug(entry.data[CONF_INSTALLATION_ID])
     client = HombeeAirModbusClient(
         entry.data[CONF_HOST], entry.data.get(CONF_PORT, DEFAULT_PORT)

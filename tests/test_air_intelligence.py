@@ -209,7 +209,9 @@ async def test_real_mpc_sensor_choice_switch_and_handback(hass, unit):
     client, control = unit
     state = hass.states.get(SWITCH)
     assert state.state == "off"
-    assert state.name == "Hombee Air Intelligence"
+    assert state.name == "Hombee Air HAI: control"
+    fast, slow = control.runtime.fast, control.runtime.slow
+    original = fast.update_interval, slow.update_interval
     registered = er.async_get(hass).async_get(SWITCH)
     assert registered.entity_category is None
     assert (
@@ -219,6 +221,9 @@ async def test_real_mpc_sensor_choice_switch_and_handback(hass, unit):
     assert not client.writes and not control.telemetry.pending
     await _switch(hass, True)
     assert control.status == "active", control.reason
+    assert fast.update_interval.total_seconds() == 5
+    assert slow.update_interval.total_seconds() == 30
+    assert 0 < control.next_cycle - time() <= 60
     assert control.model["observed"] == 23.6
     assert control.telemetry.pending == 1
     assert control.last_decision["diagnostics"]["horizon_hours"] == 24
@@ -226,6 +231,7 @@ async def test_real_mpc_sensor_choice_switch_and_handback(hass, unit):
     assert client.writes == [(COIL, 0)]
     assert client.raw[FAN] == 2
     await _switch(hass, False)
+    assert (fast.update_interval, slow.update_interval) == original
     assert not control.owned and not control.telemetry.pending
     assert all(client.raw[k] == RAW[k] for k in (TEMP, HUMIDITY, FAN))
     assert hass.states.get(SWITCH).state == "off"
@@ -249,6 +255,7 @@ async def test_interlocks(hass, unit, key, value, reason):
     await _switch(hass, True)
     assert control.status == "hold"
     assert control.reason == reason
+    assert 0 < control.next_cycle - time() <= 10
     assert not client.writes
 
 
@@ -1083,3 +1090,29 @@ async def test_hai_heat_cool_range_and_off_restores_program(hass, unit):
     await _switch(hass, False)
     assert client.raw["program_mode"] == 3
     assert client.raw[COIL] == 101
+
+
+async def test_air_custom_ratings_and_legacy_snapshot(hass, unit, hass_ws_client):
+    ws = await hass_ws_client(hass)
+    before = (await _air_read(ws))["result"]["units"][0]
+    values = {"coil_cool_kw": 9.9, "supply_fan_w": 1137, "recovery_efficiency_pct": 0}
+    reply = await _air_update(ws, 2, before, options=values, includeRatings=True)
+    after = reply["result"]["units"][0]
+    assert values.items() <= after["options"].items()
+    legacy = (await _air_read(ws, 3))["result"]["units"][0]
+    assert values.keys().isdisjoint(legacy["options"])
+    assert before["revision"] != legacy["revision"] == after["revision"]
+    for number, bad in enumerate(
+        (
+            {"air_model": "L2700-DX"},
+            {"coil_cool_kw": 0},
+            {"recovery_efficiency_pct": 101},
+        ),
+        4,
+    ):
+        assert not (await _air_update(ws, number, legacy, options=bad))["success"]
+    assert not (await _air_update(ws, 7, before, resetOptions=list(values)))["success"]
+    reply = await _air_update(
+        ws, 8, legacy, resetOptions=list(values), includeRatings=True
+    )
+    assert values.keys().isdisjoint(reply["result"]["units"][0]["options"])

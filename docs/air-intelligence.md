@@ -3,16 +3,16 @@
 ## Setup and control
 
 In Home Assistant, open **Settings → Devices & services → Hombee → Devices**.
-Choose the Air unit and turn on **Hombee Air Intelligence** under Controls.
+Choose the Air unit and turn on **HAI: control** under Controls.
 Each unit starts with the switch off. The switch controls both local supervision
 and analytics, and takes full control over all installed components immediately.
 While Intelligence is enabled, all direct PLC register writes through Home
-Assistant (entities, services, and controller clock sync) are blocked; HAI
-configuration entities under **Configuration** remain editable both while
-Intelligence is on and off. It does not start a stopped unit. The switch stays
+Assistant (entities, services, and controller clock sync) are blocked. Most
+HAI settings remain editable during operation. Turn HAI off to change
+the pump channel. It does not start a stopped unit. The switch stays
 on during a temporary hold. Inspect its `control_status`, `reason`,
 `last_decision`, `restore_pending` and `analytics` attributes (or the
-diagnostic **HAI status** and **HAI pump phase** sensors) to see why.
+diagnostic **HAI: status** and **HAI: pump phase** sensors) to see why.
 
 Intelligence checks running status, fan operation, direction and interlocks.
 It can run during a schedule when the unit reports normal operation. It
@@ -33,7 +33,7 @@ the latest `revision` as `expectedRevision` and a new `idempotencyKey`.
 Choose one of the following edits.
 
 * Set fields in `options` or remove overrides by name in `resetOptions`.
-  Unmentioned fields survive the update. Both fan curves must be valid when set.
+  Unmentioned fields survive the update.
   Map AUX and diffuser inputs only after commissioning their physical functions.
 * Set one field in `control`. Stage local objectives while disabled, then
   enable separately. The profile `auto` follows the unit program.
@@ -53,13 +53,16 @@ selection apply in both modes.
 ## Direct outputs
 
 When enabled, Intelligence automatically takes full control over all installed
-component groups (fans when curves are configured, reversible coil, heat
+component groups (permitted fans, selected pump channel, heat
 exchanger, humidifier, mixing damper, isolation damper, coolers, and heat pumps)
 and journals each channel's pre-HAI value before writing whole percentages
 (0–100) to HR400–427. When Intelligence is turned off, every channel it
 controlled is restored to its pre-HAI value (typically 101 for automatic mode).
-The planner runs every five minutes. Output demands are updated on the live
-scan, normally every ten seconds.
+HAI replans every minute and on changes such as a new occupancy profile,
+a CO₂ boost threshold crossing or loss of the sensor. During control it
+polls live readings every 5 seconds and settings every 30 seconds. It
+rechecks a hold or recoverable error after 10 seconds. Modbus write pacing
+and safety interlocks still apply. The actual intervals depend on PLC latency.
 
 With the switch on, the climate entity edits local targets stored per Air
 unit in Home Assistant. Initial targets are 22 °C, 40% RH and fan level 2.
@@ -69,11 +72,9 @@ the switch off, the climate entity again displays and edits the PLC program.
 Upgrading discards the old program restoration journal without rewriting
 any program settings. Check the existing PLC values after an upgrade.
 
-For fans, enter both commissioned speed curves in the Air options. Each
-curve consists of three comma-separated percentages in nondecreasing order,
-one per local level, for the corresponding fan. The physical speed limits
-remain enforced. Previously selected fans without local curves cause a
-`fan_curves_missing` hold. The integration never imports PLC program speeds.
+Automatic fan control respects the PLC speed limits and the building's airflow
+cap. Fixed levels use 40%, 75% and 100% of the capped maximum, subject to
+the lower limit.
 
 These are service overrides. Before selecting a channel, confirm on the
 installed PLC that alarm, frost, fire and airflow interlocks retain priority,
@@ -85,10 +86,10 @@ alarms, change protection settings or write equipment enable flags.
 | --- | --- |
 | 400–403 | Each heater requires an assigned type, individual permission and an enabled PLC channel. Resistance backup follows the separate defrost rules below. |
 | 404–407 | Modulate active cooling stages in cooling mode. |
-| 408–413 | Modulate the active direction of each enabled heat pump. |
+| 408–413 | Control the selected PC through separate heating and cooling overrides. |
 | 414 | Control the outdoor-air fraction on a verified increasing-opening mixer. HAI commands at most 16%. |
 | 415 | Adjust heat recovery using indoor and outdoor temperature and the planned target. |
-| 416–417 | Apply the paired speed curves for the planned gear within the configured limits. Pressure, airflow and air quality regulation keep priority. |
+| 416–417 | Apply paired fan speeds within the configured limits. Pressure, airflow and air quality regulation keep priority. |
 | 418 | Modulate humidification from the local RH error below the duct humidity limit. |
 | 419–424, 426 | Map a local percentage sensor for each known AUX function or diffuser. Missing, invalid or stale input releases that output. |
 | 425 | Modulate the reversible coil and optionally start or stop it via BMS. |
@@ -145,11 +146,13 @@ including A10, still triggers handback.
 
 With a configured mixer and usable rated flow, `profile_ventilation` tracks
 the profile without CO₂ feedback. After a high reading triggers a boost,
-loss of the sensor keeps that boost until the original five-minute planning
-deadline (`co2_boost_hold`). Then the fans can step down one gear per cycle
+loss of the sensor keeps that boost for one minute from detection (`co2_boost_hold`). Then the fans can step down one gear per cycle
 if the outdoor-air floor and current Autopilot request permit it. Sensor
 recovery triggers replanning on the next scan. Air quality remains unknown
-while the reading is missing.
+while the reading is missing. When an external sensor fails, a valid native
+reading is used only if the panel explicitly confirms the probe is enabled.
+If both CO₂ and the nominal airflow rating are missing, automatic fan
+control uses the local fan level as its minimum.
 
 The model prefers measured total supply and scales it for planned fan speed
 changes. Otherwise it multiplies nominal flow by the supply speed fraction.
@@ -167,23 +170,46 @@ recovery. HAI compares the remaining heating or cooling load and the cost
 of adding or removing moisture. For example, warm outdoor air can reduce
 coil demand when the building needs heat. Cool humid air may be expensive
 to dry. Without outdoor humidity, the comparison uses temperature alone.
-In **Configure**, optionally choose the unit selection sheet matching the
-installed variant. The [plant catalogue](air-plant.md) supplies nominal flow,
-both design fan powers, wet exhaust flow, exchanger effectiveness, steam and
-coil capacities. An explicit nominal supply flow takes priority. Equal nominal
-flows can correspond to different units, so HAI never guesses a variant from
-that number. The sheet grants no actuator permissions.
+
+### Equipment ratings
+
+Enter the installed unit's design values in **Configure** or edit the HAI
+number entities under **Configuration**. Leave unknown values blank. The
+example shows a water coil. Set the coil type separately. Ratings never
+grant control permissions.
+
+| Setting | Option | Example |
+|---|---|---:|
+| Nominal supply | `nominal_air_flow_m3h` | 2700 m³/h |
+| Wet exhaust | `rated_wet_flow_m3h` | 450 m³/h |
+| Heat recovery efficiency | `recovery_efficiency_pct` | 92.7% |
+| Supply fan electrical power | `supply_fan_w` | 1137 W |
+| Exhaust fan electrical power | `exhaust_fan_w` | 101 W |
+| Coil heating capacity | `coil_heat_kw` | 10.1 kW |
+| Coil cooling capacity | `coil_cool_kw` | 9.9 kW |
+| Steam output | `steam_kg_h` | 4 kg/h |
+| Humidifier electrical power | `steam_kw` | 3.1 kW |
+
+The planner uses the steam ratings together when steam control is enabled.
+On upgrade, a saved model populates missing ratings once. Explicit values
+take priority. Update any automations that used the retired model selector.
+
+Admin WebSocket clients can send `includeRatings: true` on
+`hombee/air/options/get` and `hombee/air/options/update` to see the eight
+new fields. The default v1 response keeps the original keys for strict
+clients. Both views share a revision covering all settings. Use
+`resetOptions` to clear individual ratings.
 
 Enable the wet exhaust measurement option only when the return flow register
 has been verified to measure the wet branch. A measured zero then means no
 recoverable heat. Otherwise HAI estimates wet flow using the commissioned
-return speed and selection sheet. Measured fresh flow at a known damper
+return speed and rated wet exhaust flow. Measured fresh flow at a known damper
 opening calibrates the local slope. The planner and live mixer include heat
 recovery limited by the smaller active stream, condensation and the thermal
 and moisture cost of infiltration. A small imbalance penalty breaks close
 trade-offs. The wet exhaust never enters recirculation. Without a wet estimate
-HAI assumes balanced exchange. Without a sheet it uses 75% effectiveness and
-a 315 W full-speed fan prior. Estimated flows cannot prove balance.
+HAI assumes balanced exchange. Missing ratings default to 75% effectiveness,
+315 W supply fan power and no additional exhaust fan power. Estimated flows cannot prove balance.
 
 Inspect `last_decision` for the required and estimated outdoor flows, the
 capacity and command limits, measurement flags and `fresh_air_shortfall_m3h`.
@@ -193,6 +219,34 @@ model estimate. Positive shortfall indicates unmet demand at this scan.
 With wet flow information, inspect `wet_flow_m3h`, `wet_flow_measured`,
 `air_balance_m3h` and `recirculation_m3h`. Negative balance indicates possible
 infiltration. The normal alarm and handback rules remain in force.
+
+### Heat pump control channel
+
+Turn HAI off and wait for output restoration. Under **Configuration**, use
+**HAI heat pump control channel** to select the installed output pair.
+The selection is stored per unit. Set the air-to-air or air-to-water type
+separately. Changing the channel does not issue a Modbus command. It
+revokes resistance heater permissions. Recheck the defrost backup pairing
+before granting permission again.
+
+| Channel | Heating | Cooling | Feedback |
+| --- | --- | --- | --- |
+| Reversible coil (default) | HR425 | HR425 | Coil contacts and Y4 |
+| PC1 | HR408 | HR409 | PC1 contacts and output levels |
+| PC2 | HR410 | HR411 | PC2 contacts and output levels |
+| PC3 | HR412 | HR413 | PC3 contacts and output levels |
+
+Confirm the PLC mapping, shared season control, interlocks and response to
+zero before enabling HAI. The selected PC must be enabled in the PLC and
+both overrides must be in automatic mode (101). HAI takes both to zero,
+waits for a confirmed stop and observes the minimum off time. Only one
+direction can receive 100%. A conflicting contact or opposite demand
+stops operation. HAI leaves HR425 and the other PC overrides alone in PC
+mode. An unconfigured pump type prevents PC control.
+
+Admin WebSocket clients can opt in with `includePumpChannel: true` on
+Air options get/update. Write `control.pump_channel` as `coil`, `pc1`,
+`pc2` or `pc3` while HAI is off. All clients share the same revision.
 
 ### Pump start, stop and BMS season
 
@@ -204,7 +258,7 @@ are journaled and overridden immediately once the coil is safely stopped, and
 restored to their pre-HAI values when Intelligence is turned off. Hardware
 interlocks remain enforced: the coil is always brought to neutral before
 changing season, and minimum run, off, changeover, and outdoor temperature
-limits are respected. Confirm NO4 is run, NO7 is heat and NO8 is cool,
+limits are respected. For HR425, confirm NO4 is run, NO7 is heat and NO8 is cool,
 including physical mutual exclusion and stop on zero. Do not enable this on a
 different wiring scheme. Software can verify reported contacts at scan time only.
 
@@ -215,10 +269,21 @@ current revision. Policy changes apply live without releasing the coil.
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `bms_coil_mode` | `auto`, `heat_only`, `cool_only`, `off` (hold zero under HAI) | `auto` |
-| `bms_min_run_s` | Minimum normal run, 60 to 3600 seconds | 300 |
-| `bms_min_off_s` | Minimum confirmed stop before starting, 180 to 3600 seconds | 300 |
-| `bms_changeover_s` | Confirmed stop before changing direction, 30 to 3600 seconds | 300 |
+| `bms_changeover_s` | Confirmed stop before changing direction, 30 to 3600 seconds | 60 |
 | `bms_cooling_min_outdoor_c` | Cooling lockout below this temperature, −25 to 35 °C | 5 |
+
+The pump type sets the local cycle limits. Earlier run and stop options
+are removed on upgrade. The changeover delay runs concurrently with the
+minimum stop. An explicitly configured changeover delay is retained.
+
+| Pump type | Minimum normal run | Minimum confirmed stop |
+| --- | ---: | ---: |
+| Air-to-air | 180 s | 180 s |
+| Air-to-water | 300 s | 240 s |
+
+The longer water cycle allows for hydronic lag. These are scheduling
+defaults. Check the installed compressor's required limits and retain its
+hardware protections. A fault or a safety stop overrides the minimum run.
 
 The default outdoor limits follow the [LG HM143MR U34 operating envelope](https://www.lg.com/uk/business/hvac/residential-solutions/heating/air-to-water-heat-pumps_back/monobloc/hm143mr-u341/).
 Heating is limited to −25 through 35 °C and cooling to 48 °C maximum.
@@ -226,8 +291,8 @@ Only lower the cooling threshold on equipment rated for it.
 
 The controller compares the local plan to zone temperature, with a smaller
 stop band than start band. It uses the same live demand calculation and
-pump-specific ramp as modulation. A change of direction first brings HR425
-to zero. The two stop timers run together from observed zero demand, zero Y4
+pump-specific ramp as modulation. A change of direction first brings the selected commands
+to zero. The two stop timers run together from observed zero demand, zero output
 and all three contacts off. The selector is written with the coil stopped.
 A separate scan must confirm the BMS source and actual season before start.
 The controller checks feedback again before increasing demand. A conflicting
@@ -235,27 +300,26 @@ direction forces zero even during minimum run. The controller never writes
 the contacts, comfort setpoints, protections or heater permissions.
 
 Read `bms` in the configuration response for phase, requested mode, reported
-contacts, winter flag, selection, HR425 and Y4. These observations do not
+contacts, winter flag, selection, override and output for the selected channel. These observations do not
 change the configuration revision. The original source and BMS selection
 are journaled locally. A restart requires a fresh confirmed stop. Handback
-stops the coil and restores owned selections before returning HR425 to 101.
+stops the coil and restores owned selections before returning the selected overrides to 101.
 An unconfirmed stop leaves restoration pending. Factory control can restart
 the pump after handback, including on an interlock or controller shutdown.
 
 ### Reversible heat pump
 
-The local coil type selector determines the HR425 model, independently of
-the sheet. Predictive modulation needs a selected heating/cooling output,
+The local coil type selector determines the pump dynamics, independently of
+the ratings. Predictive modulation needs a selected heating/cooling output,
 known air-to-air or air-to-water type, nominal supply, a usable flow estimate
 and valid seasonal duct limits. Without these inputs the existing bounded
-error controller remains available where permitted. A typed coil without a
-sheet uses a design temperature lift of 11 K heating or 10 K cooling at full
+error controller remains available where permitted. A typed coil without a capacity
+for the active season uses a design temperature lift of 11 K heating or 10 K cooling at full
 nominal flow as an initial capacity estimate.
 
 The 24-hour search carries both command and delivered heat between intervals.
 It integrates a ramp and first-order response. The initial time constants
-are 30 s for DX and 180 s for water. The 10 s scan limits are 5 and 1
-percentage points respectively. The same demand function runs on fresh
+are 30 s for DX and 180 s for water. The PC and HR425 overrides use binary commands. The same demand function runs on fresh
 observations between planning cycles. It combines learned building losses,
 ventilation, comfort-band drift, available free heating or cooling and duct
 headroom. The predicted supply margin is 1.5 K for DX and 2 K for water.
@@ -303,9 +367,7 @@ Classify the reversible coil and the four independent heaters in the linked
 installation or HA. The coil can be air-to-air or air-to-water. A dedicated
 heater can also be resistive. Unconfigured dedicated heaters stay with the
 PLC. An unclassified reversible coil retains its existing direct-control
-behavior. A classified water coil or water heating stage moves by at most
-one percentage point per scan from measured output, compared with five
-for air-to-air. If any source is water-based, the controller never requests
+behavior. If any source is water-based, the controller never requests
 positive resistance power, including mixed systems with ambiguous signals.
 
 For an air-to-air source, use an enabled, proportionally controlled resistance
@@ -314,15 +376,17 @@ heater. A permitted bank receives 0% outside defrost, including during
 cooling. A loss of control, alarm, manual takeover or disabled Intelligence
 returns owned channels to factory control (101). Factory control may heat
 independently. A network outage can delay the release until reconnection.
-A software power budget cannot replace circuit protection.
+The former peak power and defrost temperature options are removed on
+upgrade. A permitted bank can draw its full nameplate power during a PWM
+pulse. Check the circuit capacity before enabling a bank.
 
-In the Air integration options, set the following for defrost backup.
-
-* Set the minimum supply temperature in °C within the winter duct limits.
-  The room or return-air setpoint is independent.
-* Enter each resistance bank's full nameplate kW and the permitted peak kW.
-  The default budget is zero. Only one bank may be used, and its entire
-  rating must fit. Do not configure binary-only contactors as PWM outputs.
+* Set each permitted resistance bank's full nameplate power in kW. HAI
+  uses the smallest bank that covers the deficit, or the largest available
+  if none can cover it. Only one bank can run at a time. A zero or missing
+  rating excludes that bank. Do not configure binary-only contactors as PWM outputs.
+* The supply target follows the local climate setpoint. In heat/cool mode
+  it follows the lower heating threshold. It is bounded by the winter duct
+  minimum and the winter maximum minus 0.5 °C.
 * Confirm measured supply airflow from the PLC or select a local m³/h
   sensor reporting at least once per minute. A missing, stale or invalid
   selected sensor blocks heating. Outdoor airflow is a separate measurement.
@@ -341,7 +405,7 @@ allows up to 15 minutes of assistance. Missing temperature, flow, power
 data or an unavailable signal prevents a positive request.
 
 Each scan estimates the supply temperature without the previous heater
-contribution and projects a falling temperature one scan ahead. It requests
+contribution and projects a falling temperature ten seconds ahead. It requests
 the estimated shortfall times 0.000335 kWh/(m³ K) times supply flow, with
 a 0.05 K allowance for sensor rounding only when heating is needed. It
 rounds up to whole PWM points. The decision log includes predicted supply,
@@ -353,9 +417,8 @@ lag, scan time and limited capacity can allow brief dips below target.
 
 While Intelligence is enabled, all direct PLC register writes through Home
 Assistant (entities, services, and controller clock sync) are blocked and never
-sent to the controller. HAI configuration entities remain editable both while
-Intelligence is on and off, and editing local climate targets replans
-immediately. Changing PLC program targets while HAI is off has no effect on
+sent to the controller. Editing climate targets triggers immediate replanning.
+The pump channel can only be changed after handback. Changing PLC program targets while HAI is off has no effect on
 the local objectives. When Intelligence is turned off, every output and BMS
 season register it took over is restored to its pre-HAI value. Failed releases
 remain pending for retry on reconnection. During loss of HA power or Modbus,
@@ -401,8 +464,9 @@ counter resets separately when calculating consumption from cumulative values.
 
 ## Local model and Autopilot
 
-Home Assistant runs the optimizer in a worker thread. Every five minutes it
-searches a 24-hour horizon. With a linked plan it splits the first half hour
+Home Assistant runs the optimizer in a worker thread. Every minute it
+searches a 24-hour horizon. Thermal learning combines short observations
+into intervals of at least three minutes. With a linked plan it splits the first half hour
 into steps of up to five minutes, cutting steps at UTC quarter boundaries.
 The rest uses individual quarters. Offline the tail can use hourly steps.
 A bounded beam search scores energy, cost, comfort, changes of setting and

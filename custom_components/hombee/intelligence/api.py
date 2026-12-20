@@ -18,6 +18,7 @@ from .options import (
     option_schema,
     sensor_domain,
 )
+from .ratings import FIELDS
 from .ventilation import PEOPLE
 
 _PERMISSIONS = {f"heater_{n}_allowed": n for n in range(1, 5)}
@@ -28,7 +29,7 @@ def register(hass):
         websocket_api.async_register_command(hass, command)
 
 
-def _snapshot(unit):
+def _snapshot(unit, *, include_ratings=False, include_channel=False):
     control = {
         "enabled": unit.enabled,
         "profile": unit.profile or "auto",
@@ -46,10 +47,22 @@ def _snapshot(unit):
         "control": control,
         "options": {k: v for k, v in entry.options.items() if k in OPTION_KEYS},
     }
+    # The v1 MCP client rejects unknown keys. Hash all options even for older readers.
+    visible = settings["options"]
+    if not include_ratings:
+        visible = {k: v for k, v in visible.items() if k not in FIELDS}
     return {
         **settings,
+        "control": (
+            {**control, "pump_channel": unit.bms.channel}
+            if include_channel
+            else control
+        ),
+        "options": visible,
         "revision": hashlib.sha256(
-            json.dumps(settings, sort_keys=True).encode()
+            json.dumps(
+                {**settings, "pump_channel": unit.bms.channel}, sort_keys=True
+            ).encode()
         ).hexdigest(),
         "name": entry.title,
         "autopilot": bool(unit.advice()),
@@ -60,7 +73,13 @@ def _snapshot(unit):
     }
 
 
-@websocket_api.websocket_command({vol.Required("type"): "hombee/air/options/get"})
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "hombee/air/options/get",
+        vol.Optional("includeRatings"): bool,
+        vol.Optional("includePumpChannel"): bool,
+    }
+)
 @websocket_api.require_admin
 @websocket_api.async_response
 async def _get(hass, connection, msg):
@@ -69,7 +88,15 @@ async def _get(hass, connection, msg):
         msg["id"],
         {
             "api_version": 1,
-            "units": [_snapshot(unit) for unit in units.values() if not unit.closed],
+            "units": [
+                _snapshot(
+                    unit,
+                    include_ratings=msg.get("includeRatings", False),
+                    include_channel=msg.get("includePumpChannel", False),
+                )
+                for unit in units.values()
+                if not unit.closed
+            ],
         },
     )
 
@@ -84,7 +111,6 @@ def _validate_patch(options):
             raise vol.Invalid(f"Expected an integer for {key}")
         if key not in (
             *SENSORS,
-            "air_model",
             "bms_coil_mode",
             "panel_diagnostics",
             "use_wet_flow",
@@ -117,6 +143,8 @@ async def _control(unit, data, check, user_id):
     key, value = next(iter(data.items()))
     if key == "enabled" and type(value) is bool:
         await unit.async_set_enabled(value, user_id=user_id, check=check)
+    elif key == "pump_channel" and isinstance(value, str):
+        await unit.async_set_pump_channel(value, check=check)
     elif key in _PERMISSIONS and type(value) is bool:
         await unit.async_set_heater_permission(_PERMISSIONS[key], value, check=check)
     elif key in defrost.TYPE_OPTIONS and isinstance(value, str):
@@ -174,6 +202,8 @@ async def _apply(hass, unit, msg, user_id):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "hombee/air/options/update",
+        vol.Optional("includeRatings"): bool,
+        vol.Optional("includePumpChannel"): bool,
         vol.Required("entryId"): str,
         vol.Required("expectedRevision"): str,
         vol.Optional("options"): dict,
@@ -195,4 +225,16 @@ async def _update(hass, connection, msg):
     except (HomeAssistantError, vol.Invalid) as err:
         connection.send_error(msg["id"], "hombee_air_configuration", str(err))
         return
-    connection.send_result(msg["id"], {"api_version": 1, "units": [_snapshot(updated)]})
+    connection.send_result(
+        msg["id"],
+        {
+            "api_version": 1,
+            "units": [
+                _snapshot(
+                    updated,
+                    include_ratings=msg.get("includeRatings", False),
+                    include_channel=msg.get("includePumpChannel", False),
+                )
+            ],
+        },
+    )

@@ -135,15 +135,14 @@ Home Assistant retries setup automatically.
 
 ### Hombee Air Intelligence
 
-Each Air device has a **Hombee Air Intelligence** switch under Configuration.
+Each Air device has a **HAI: control** switch under Controls.
 It starts off. Turning it on enables local predictive control and history
 reporting to Hombee. Configure direct outputs per unit after verifying PLC
 interlock priority. Turning the switch off stops reporting, discards pending
 uploads and returns owned outputs to 101. Intelligence writes manual overrides at HR400–427.
 [Optional BMS pump control](docs/air-intelligence.md#pump-start-stop-and-bms-season)
 also uses HR100 and HR110 to select a single direction at standstill. It never writes a PLC program, fan gear,
-temperature or humidity target. Configure local fan curves for both fans.
-An empty configuration keeps all outputs under factory control.
+temperature or humidity target. Verify the pump channel and PLC fan limits before enabling control.
 Check the switch attributes for a pending restore after a communication failure.
 
 For [outdoor airflow and occupancy](docs/air-intelligence.md#outdoor-airflow-and-occupancy),
@@ -153,7 +152,9 @@ Comfort+ set occupancy locally. HR414 commands are limited to 16%.
 
 Classify the heat sources under Configuration. Air-to-water systems use
 slower modulation. Only air-to-air systems can request resistance backup
-during confirmed defrost. The default backup budget is zero.
+during confirmed defrost. The supply target follows the climate target
+within duct limits. Set the rated kW and grant permission for each bank.
+HAI selects pump run and stop times by pump type.
 [Heat sources and defrost](docs/air-intelligence.md#heat-sources-and-defrost)
 explains commissioning, power limits and handback.
 
@@ -307,8 +308,9 @@ The controller clock is checked at setup and after configuration refreshes.
 Hombee writes Home Assistant's local date and time if the controller's date is
 invalid or differs by more than 15 minutes.
 
-Live registers are polled every 10 seconds; setpoints and configuration every
-60 seconds, with a refresh requested after writes. The climate entity becomes
+HAI polls live registers every 5 seconds and settings every 30 seconds.
+With HAI off the intervals are 10 and 60 seconds respectively. Writes
+request a refresh. The climate entity becomes
 unavailable if either polling group fails. Register entities follow the
 availability of their own group.
 

@@ -27,19 +27,6 @@ class Rating:
     steam_kw: float
 
 
-# Independent design points, not necessarily maximum achievable flows.
-RATINGS = {
-    "LV2200-water": Rating(2200, 300, 367, 0.924, 1145, 93, 8.1, 7.70, 5, 4.24),
-    "LV2200-DX": Rating(2200, 300, 367, 0.924, 1132, 93, 8.1, 9.53, 4, 3.1),
-    "L2700-DX": Rating(2700, 450, 450, 0.927, 1117, 101, 10.1, 11.30, 4, 3.1),
-    "LV3600-DX": Rating(3600, 600, 600, 0.910, 1882, 194, 13.5, 13, 5, 4.24),
-    "LS1250": Rating(1250, 150, 150, 0.972, 681, 34, 8, 5.26, 8, 6.63),
-    "LS2200": Rating(2200, 300, 300, 0.962, 1537, 80, 14.1, 9.25, 15, 12.18),
-    "LS3300": Rating(3300, 400, 400, 0.959, 1893, 99, 20, 13.88, 20, 16.07),
-    "LS4850": Rating(4850, 500, 500, 0.967, 3496, 120, 30.1, 20.39, 30, 24.01),
-}
-
-
 @dataclass(frozen=True)
 class Air:
     t: float
@@ -136,10 +123,8 @@ def capacity_flow(core, wet, outdoor_w, wet_w):
     return min(core, wet * (CP + 0.00186 * wet_w) / (CP + 0.00186 * outdoor_w))
 
 
-def fan_power(rating, supply, wet):
-    return (
-        rating.supply_w * (supply / 100) ** 3 + rating.exhaust_w * (wet / 100) ** 3
-    ) / 1000
+def fan_power(supply_w, exhaust_w, supply, wet):
+    return (supply_w * (supply / 100) ** 3 + exhaust_w * (wet / 100) ** 3) / 1000
 
 
 def mix_streams(flow, efficiency, outside, room, wet):
@@ -227,7 +212,7 @@ def operate(
         leaving.h + 2676 * steam / mass, leaving.w + 1000 * steam / mass
     )
     drain = hx.drain_kg_h + max(0, steam + (hx.mixed.w - supply.w) * mass / 1000)
-    fans = fan_power(rating, command.supply, command.wet)
+    fans = fan_power(rating.supply_w, rating.exhaust_w, command.supply, command.wet)
     return Output(
         flow, hx, supply, coil, fans, rating.steam_kw * command.steam / 100, drain
     )

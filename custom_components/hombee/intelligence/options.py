@@ -5,10 +5,14 @@ from homeassistant.helpers import selector
 
 from ..const import CONF_PANEL_DIAGNOSTICS
 from .components import GROUPS, MAPPED
-from .plant import RATINGS
+from .ratings import FIELDS
 from .ventilation import BASE_FLOW
 
-BMS_TIMERS = {"bms_min_run_s": 60, "bms_min_off_s": 180, "bms_changeover_s": 30}
+RETIRED_OPTIONS = frozenset(
+    {"bms_min_run_s", "bms_min_off_s", "defrost_supply_target", "defrost_max_kw"}
+)
+CHANGEOVER_SECONDS = 60
+BMS_TIMERS = {"bms_changeover_s": 30}
 BMS_MODES = ["auto", "heat_only", "cool_only", "off"]
 SENSORS = (
     "power_entity",
@@ -27,11 +31,7 @@ SENSORS = (
     "window_entity",
     *(name + "_entity" for name in MAPPED),
 )
-BACKUP = {
-    "defrost_supply_target": (10, 35),
-    "defrost_max_kw": (0, 100),
-    **{f"heater_{n}_kw": (0, 100) for n in range(1, 5)},
-}
+BACKUP = {f"heater_{n}_kw": (0, 100) for n in range(1, 5)}
 ALL_GROUPS = tuple(GROUPS)
 
 
@@ -57,8 +57,6 @@ def bms_enabled(options):
 
 def airflow_errors(options):
     nominal = options.get("nominal_air_flow_m3h")
-    if nominal is None and (rating := RATINGS.get(options.get("air_model"))):
-        nominal = float(rating.supply)
     maximum = options.get("maximum_air_flow_m3h")
     if (
         isinstance(nominal, (int, float))
@@ -83,11 +81,12 @@ def option_schema(options):
         vol.Optional("co2_target", default=options.get("co2_target", 900)): vol.All(
             vol.Coerce(int), vol.Range(min=400, max=2000)
         ),
-        vol.Optional("air_model"): selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=list(RATINGS), mode=selector.SelectSelectorMode.DROPDOWN
+        **{
+            vol.Optional(key): vol.All(
+                vol.Coerce(float), vol.Range(min=field.minimum, max=field.maximum)
             )
-        ),
+            for key, field in FIELDS.items()
+        },
         vol.Optional("use_wet_flow"): bool,
         vol.Optional("nominal_air_flow_m3h"): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)
@@ -133,10 +132,7 @@ DEFAULT_OPTIONS = {
     "co2_target": 900,
     "minimum_fresh_air_m3h": BASE_FLOW,
     "bms_coil_mode": "auto",
-    "bms_min_run_s": 300,
-    "bms_min_off_s": 300,
-    "bms_changeover_s": 300,
+    "bms_changeover_s": CHANGEOVER_SECONDS,
     "bms_cooling_min_outdoor_c": 5.0,
-    "defrost_max_kw": 0.0,
     **{f"heater_{n}_kw": 0.0 for n in range(1, 5)},
 }

@@ -4,7 +4,7 @@ from time import monotonic
 
 from ..registers import REGISTERS_BY_KEY
 from . import components, defrost
-from .options import bms_enabled, bms_policy, selected_outputs
+from .options import CHANGEOVER_SECONDS, bms_enabled, bms_policy, selected_outputs
 from .pump import (
     BINARY_OFF,
     BINARY_ON,
@@ -35,6 +35,9 @@ SELECTION = {
 _RESTORE_ORDER = (SOURCE, SEASON, AUTO_SEASON, TRANSITION)
 # Seconds after writing HR425=100 for PLC relays (NO4 + NO7/NO8) to energize.
 START_GRACE_S = 20
+# HAI scheduling minima in seconds. PLC and compressor protections remain in force.
+MIN_RUN = {"air_to_air": 180, "air_to_water": 300}
+MIN_OFF = {"air_to_air": 180, "air_to_water": 240}
 
 
 def neutral(raw):
@@ -126,6 +129,20 @@ def demand(sample, plan, options, heat, *, currently_on=False):
 class Changeover:
     """NO4, NO7 and NO8 are binary relays (0/100%). Never change season under load."""
 
+    channel = "coil"
+    commands = (COIL,)
+    points = POINTS
+    extra = EXTRA
+
+    def command(self):
+        return COIL
+
+    def feedback_valid(self, raw, heat):
+        return raw[COOL if heat else HEAT] == 0
+
+    def view(self, raw):
+        return raw
+
     def __init__(self, unit):
         self.unit = unit
         self.journal = {}
@@ -150,12 +167,16 @@ class Changeover:
     def remaining_min_run(self, now):
         if self.run_since is None:
             return 0.0
-        return max(0.0, self.options.get("bms_min_run_s", 300) - (now - self.run_since))
+        return max(
+            0.0, MIN_RUN[self.unit.heater_types[defrost.COIL]] - (now - self.run_since)
+        )
 
     def remaining_min_off(self, now):
         if self.off_since is None:
             return 0.0
-        return max(0.0, self.options.get("bms_min_off_s", 300) - (now - self.off_since))
+        return max(
+            0.0, MIN_OFF[self.unit.heater_types[defrost.COIL]] - (now - self.off_since)
+        )
 
     def load(self, journal):
         if (
@@ -177,6 +198,8 @@ class Changeover:
 
     def snapshot(self):
         raw = self.feedback if self.journal else self.unit.raw()
+        if not self.journal and self.channel != "coil":
+            raw = self.view(raw) if all(k in raw for k in self.points) else {}
         status = {"phase": self.phase, "requestedMode": self.request}
         for name, key in (
             ("start", START),
@@ -199,7 +222,7 @@ class Changeover:
 
     async def read(self):
         self.feedback = {}
-        self.feedback = await self.unit.read(POINTS)
+        self.feedback = self.view(await self.unit.read(self.points))
         return self.feedback
 
     def matches(self, raw):
@@ -408,7 +431,7 @@ class Changeover:
                 active
                 and not blocked_by_duct
                 and self.run_since is not None
-                and now - self.run_since < self.options.get("bms_min_run_s", 300)
+                and self.remaining_min_run(now) > 0
             ):
                 self.phase = "minimum_run"
                 return BINARY_ON
@@ -453,7 +476,9 @@ class Changeover:
         heat = self.request == "heat"
         if not aligned(raw, heat):
             self.phase = "changeover"
-            if now - self.off_since >= self.options.get("bms_changeover_s", 300):
+            if now - self.off_since >= self.options.get(
+                "bms_changeover_s", CHANGEOVER_SECONDS
+            ):
                 if raw[SEASON] != heat:
                     await self.select(SEASON, int(heat), writes)
                 elif raw[SOURCE] != 1:
@@ -461,7 +486,7 @@ class Changeover:
                 else:
                     self.phase = "waiting_for_season"
             return False
-        if now - self.off_since < self.options.get("bms_min_off_s", 300):
+        if self.remaining_min_off(now) > 0:
             self.phase = "minimum_off"
             return False
         return True
@@ -512,7 +537,10 @@ class Changeover:
         for key, choices in SELECTION.items():
             if key not in self.journal and raw[key] in choices:
                 self.journal[key] = [int(raw[key]), int(raw[key])]
-        if COIL not in self.unit.owned or raw[COIL] not in self.unit.owned[COIL][1:]:
+        if any(
+            k not in self.unit.owned or raw[k] not in self.unit.owned[k][1:]
+            for k in self.commands
+        ):
             self.phase = "stopping"
             await self.stop(raw, writes)
             return
@@ -542,15 +570,14 @@ class Changeover:
             await self._apply_modulation(raw, value, writes)
 
     async def _apply_modulation(self, raw, value, writes):
-        writes.update(await self.unit.apply(raw, {COIL: value}))
+        writes.update(await self.unit.apply(raw, {self.command(): value}))
         fresh = await self.read()
-        # A PLC scan can lag HR425 by a few seconds. Allow START_GRACE_S for the
+        # A PLC scan can lag the command. Allow START_GRACE_S for the
         # expected relays, never a single scan with the opposite relay energized.
-        opposite = COOL if self.direction else HEAT
         if (
             not aligned(fresh, self.direction)
-            or fresh[opposite] != 0
-            or fresh[COIL] != value
+            or not self.feedback_valid(fresh, self.direction)
+            or fresh[self.command()] != value
             or not allowed(
                 fresh, self.options, self.direction, hvac_mode=self._hvac_mode()
             )

@@ -203,6 +203,31 @@ def learned_parameters(previous: dict) -> dict:
     return model
 
 
+def _training_window(previous, now):
+    """Average inputs over a training interval independent of the replan rate."""
+    anchor = previous.get("training")
+    if not (
+        isinstance(anchor, dict)
+        and _continuous(anchor, now)
+        and anchor["now"] <= previous["now"]
+        and now > anchor["now"]
+    ):
+        anchor = previous
+    window = {
+        key: anchor[key]
+        for key in ("now", "observed", "air", "mass", "cov", "outdoor", "supply")
+    }
+    window["trend"] = (
+        previous.get("trend", 0.0) if valid(previous.get("trend"), -3, 3) else 0.0
+    )
+    elapsed = now - window["now"]
+    if elapsed > 0:
+        fraction = (now - previous["now"]) / elapsed
+        for key in ("supply", "outdoor"):
+            window[key] += fraction * (previous[key] - window[key])
+    return window, elapsed
+
+
 def estimate(sample: dict, previous: dict) -> tuple[dict, str | None]:
     """Re-anchor after gaps. Never train across outages or suspect intervals."""
     now = sample["now"]
@@ -227,7 +252,14 @@ def estimate(sample: dict, previous: dict) -> tuple[dict, str | None]:
     elapsed = now - previous["now"]
     dt = elapsed / 3600
     delta = _filter(previous, model, dt)
-    _forecast(previous, model, dt, delta)
+    window, seconds = _training_window(previous, now)
+    if seconds >= 180 and seconds > elapsed and abs(delta) < 0.5:
+        interval = seconds / 3600
+        _forecast(window, model, interval, _filter(window, model.copy(), interval))
+    else:
+        _forecast(previous, model, dt, delta)
+    if seconds < 180 and valid(previous.get("trend"), -3, 3):
+        model["trend"] = previous["trend"]
     if abs(delta) > 1.5:
         model.update(air=temperature, mass=temperature, cov=[0.01, 0.0, 1.0])
         return model, "unexpected_temperature_change"
@@ -241,6 +273,9 @@ def estimate(sample: dict, previous: dict) -> tuple[dict, str | None]:
         )
         if model["delivery_seconds"] >= 1200:
             return model, "opposing_supply_temperature"
-    elif abs(delta) < 0.5 and elapsed >= 180 and model["supply"] is not None:
-        _learn(previous, model, dt, temperature)
+    elif abs(delta) < 0.5 and model["supply"] is not None:
+        if seconds < 180:
+            model["training"] = window
+        elif abs(model["thermal_error"]) < 0.5:
+            _learn(window, model, seconds / 3600, temperature)
     return model, None

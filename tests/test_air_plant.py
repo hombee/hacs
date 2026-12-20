@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
+from custom_components.hombee.intelligence.legacy_ratings import LEGACY_RATINGS
 from custom_components.hombee.intelligence.plant import (
     DENSITY,
-    RATINGS,
     Air,
     Commands,
     Flow,
@@ -16,7 +16,7 @@ from custom_components.hombee.intelligence.plant import (
 from scripts.air_plant import Zone
 from scripts.simulate_air import CASES, simulate
 
-LV = RATINGS["LV2200-water"]
+LV = LEGACY_RATINGS["LV2200-water"]
 WINTER = Air.from_rh(-20, 100)
 ROOM = Air.from_rh(18, 45)
 
@@ -35,7 +35,7 @@ ROOM = Air.from_rh(18, 45)
     ],
 )
 def test_design_points(name, fresh, mixed, exhaust):
-    r = RATINGS[name]
+    r = LEGACY_RATINGS[name]
     room = Air.from_rh(18, 40 if name.startswith("LS") else 45)
     # Card exchanger and mixing sections can specify different flow rates.
     hx = recover(Flow(r.supply, r.core, r.core, 0), r.effectiveness, WINTER, room, room)
@@ -187,8 +187,13 @@ def test_co2_disappears_during_boost_and_recovers():
     rows = list(simulate("LV2200-water", CASES["co2-dropout"], 11))
     assert rows[0]["gear"] == 3 and rows[0]["hr414"] == 16
     assert rows[12]["measured_ppm"] is None and not rows[12]["co2_available"]
-    assert rows[29]["gear"] == 3 and rows[29]["hr414"] == 16
+    assert rows[17]["gear"] == 3 and rows[17]["hr414"] == 16
+    assert rows[17]["ventilation_mode"] == "co2_boost_hold"
+    # The pump can still require high airflow. Check actual speed and damper
+    # position at hold expiry, then the discrete gear when the pump cycles off.
+    assert rows[18]["ventilation_mode"] == "auto_fan"
+    assert rows[18]["hr416"] < rows[17]["hr416"] and rows[18]["hr414"] < 16
     assert rows[30]["gear"] < 3 and rows[30]["hr414"] < 16
-    assert abs(rows[30]["balance"]) <= rows[30]["supply"] / 100
+    assert abs(rows[18]["balance"]) <= rows[18]["supply"] / 100
     assert rows[60]["co2_available"] and rows[60]["measured_ppm"] > 950
     assert rows[60]["gear"] == 3 and rows[60]["hr414"] == 16

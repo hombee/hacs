@@ -77,7 +77,7 @@ class Trim:
             else (now, decision.get("inlet_estimate", supply / 10))
         )
 
-    def plan(self, hass, options, now, raw, *, types, allowed, owned, active):
+    def plan(self, hass, options, now, raw, *, types, allowed, owned, active, target):
         outputs = {
             k: 0
             for k, n in components.HEATERS.items()
@@ -87,6 +87,7 @@ class Trim:
         info = {"defrost": bool(active), "backup_kw": 0.0}
         if (
             not active
+            or target is None
             or not outputs
             or "air_to_water" in types.values()
             or "air_to_air" not in types.values()
@@ -103,26 +104,21 @@ class Trim:
             default=raw.get("supply_air_flow_val_mdb"),
             max_age=60,
         )
-        target = options.get("defrost_supply_target")
-        limit = options.get("defrost_max_kw", 0)
-        if not (
-            flow
-            and 0 < flow <= 10000
-            and target
-            and 10 <= target <= 35
-            and raw["winter_min_duct_temperature"]
-            <= target * 10
-            < raw["winter_max_duct_temperature"]
-            and 0 < limit <= 100
-        ):
+        if not flow or not 0 < flow <= 10000:
             return outputs, info
+        # Stay inside the PLC duct limits, reserving room for sensor lag.
+        low = raw["winter_min_duct_temperature"] / 10
+        high = raw["winter_max_duct_temperature"] / 10 - 0.5
+        if high <= low or not 5 <= target <= 35:
+            return outputs, info
+        target = min(high, max(low, target))
         supply = raw["supply_temperature"] / 10
         banks = []
         previous = 0
         for key in outputs:
             n = components.HEATERS[key]
             rating = options.get(f"heater_{n}_kw", 0)
-            if not 0 < rating <= limit:
+            if not 0 < rating <= 100:
                 continue
             banks.append((rating, key))
             # The downstream sensor includes heat already delivered by our bank.
@@ -142,7 +138,7 @@ class Trim:
             inlet_estimate=inlet,
             predicted_supply=inlet - fall,
         )
-        if not banks or supply >= raw["winter_max_duct_temperature"] / 10 - 0.5:
+        if not banks or supply >= high:
             return outputs, info
         deficit = target - inlet + fall
         if deficit <= 0:
@@ -150,8 +146,7 @@ class Trim:
         # The PLC reports tenths of a degree. Cover half a quantization
         # step only after a deficit is predicted, with no idle heating.
         need = AIR * flow * (deficit + 0.05)
-        # A PWM limit alone cannot bound the instantaneous load. Use one
-        # commissioned bank whose full nameplate load fits the peak budget.
+        # Prefer the smallest sufficient bank. Otherwise use the largest.
         rating, key = min(banks, key=lambda pair: (max(0, need - pair[0]), pair))
         percent = min(100, math.ceil(100 * need / rating))
         outputs[key] = percent

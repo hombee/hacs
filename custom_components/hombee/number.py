@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -13,6 +14,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .coordinator import HombeeAirConfigEntry, HombeeAirRuntime
 from .entity import HombeeAirRegisterEntity, device_info, is_writable
+from .intelligence.options import CHANGEOVER_SECONDS, RETIRED_OPTIONS
+from .intelligence.ratings import FIELDS
 from .registers import REGISTERS, HombeeAirRegister
 
 
@@ -40,10 +43,16 @@ _HAI_OPTION_NUMBERS: tuple[_HaiNumberSpec, ...] = (
     _HaiNumberSpec(
         "minimum_fresh_air_m3h", 1, 100000, 5, "m³/h", "mdi:weather-windy", 30
     ),
-    _HaiNumberSpec("bms_min_run_s", 60, 3600, 10, "s", "mdi:timer-outline", 300, True),
-    _HaiNumberSpec("bms_min_off_s", 180, 3600, 10, "s", "mdi:timer-sand", 300, True),
+    *(_HaiNumberSpec(key, *field) for key, field in FIELDS.items()),
     _HaiNumberSpec(
-        "bms_changeover_s", 30, 3600, 10, "s", "mdi:swap-vertical", 300, True
+        "bms_changeover_s",
+        30,
+        3600,
+        10,
+        "s",
+        "mdi:swap-vertical",
+        CHANGEOVER_SECONDS,
+        True,
     ),
     _HaiNumberSpec(
         "bms_cooling_min_outdoor_c",
@@ -54,10 +63,6 @@ _HAI_OPTION_NUMBERS: tuple[_HaiNumberSpec, ...] = (
         "mdi:snowflake-thermometer",
         5.0,
     ),
-    _HaiNumberSpec(
-        "defrost_supply_target", 10, 35, 0.5, "°C", "mdi:thermometer-low", None
-    ),
-    _HaiNumberSpec("defrost_max_kw", 0, 100, 0.5, "kW", "mdi:flash", 0.0),
     *(
         _HaiNumberSpec(f"heater_{n}_kw", 0, 100, 0.5, "kW", "mdi:radiator", 0.0)
         for n in range(1, 5)
@@ -72,6 +77,13 @@ async def async_setup_entry(
 ) -> None:
     """Sets up numbers for HAI options and writable registers without enumerations."""
     runtime = entry.runtime_data
+    registry = er.async_get(hass)
+    for key in RETIRED_OPTIONS:
+        old = registry.async_get_entity_id(
+            "number", DOMAIN, f"{DOMAIN}_{runtime.slug}_intelligence_{key}"
+        )
+        if old:
+            registry.async_remove(old)
     async_add_entities(
         AirOptionNumber(runtime, entry.title, spec) for spec in _HAI_OPTION_NUMBERS
     )

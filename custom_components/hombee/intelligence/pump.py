@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import exp
 
 from .model import clamp, valid
-from .plant import CP, DENSITY, RATINGS, condition
+from .plant import CP, DENSITY, condition
 
 AIR_KW = DENSITY * CP / 3600
 BINARY_OFF = 0
@@ -193,10 +193,8 @@ def configured_pump(sample, flow):
         or not valid(high, low + 1, 80)
     ):
         return None
-    rating = RATINGS.get(sample.get("air_model"))
-    if rating:
-        capacity = rating.heat_kw if heating else rating.cool_kw
-    else:
+    capacity = sample.get("coil_heat_kw" if heating else "coil_cool_kw")
+    if not valid(capacity, 0.01, 1000):
         capacity = nominal * AIR_KW * (11 if heating else 10)
     percent = sample.get("coil_percent")
     initial = percent / 100 if valid(percent, 0, 100) else 0.0

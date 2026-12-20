@@ -380,7 +380,7 @@ async def test_permission_required_even_when_plc_requests_heat(hass, direct):
 RESISTOR = "heater_1_manual_override"
 HEATER_TYPE = "intelligence_heater_1_type"
 COIL_TYPE = "intelligence_coil_type"
-BACKUP = {"heater_1_kw": 3, "defrost_max_kw": 3, "defrost_supply_target": 21}
+BACKUP = {"heater_1_kw": 3}
 
 
 async def _select(hass, key, option):
@@ -403,6 +403,7 @@ async def _commission(hass, direct, source="air_to_air", **options):
     hass.config_entries.async_update_entry(
         control.entry, options={**control.entry.options, **BACKUP, **options}
     )
+    await control.async_set_target("target_temperature", 21, allow_inactive=True)
     await _select(hass, COIL_TYPE, source)
     await _select(hass, HEATER_TYPE, "resistive")
     await control.async_set_heater_permission(1, True)
@@ -518,9 +519,9 @@ async def test_ha_defrost_signal_and_loss(hass, direct):
 
 @pytest.mark.parametrize(
     "options",
-    [{"defrost_max_kw": 2.9}, {"heater_1_kw": 0}, {"defrost_supply_target": 0}],
+    [{"heater_1_kw": 0}, {"heater_1_kw": -1}],
 )
-async def test_missing_budget_or_rating_blocks_pwm(hass, direct, options):
+async def test_invalid_rating_blocks_pwm(hass, direct, options):
     client, control = await _commission(hass, direct, **options)
     client.raw["alarm_pc1_defrost"] = True
     await _scan(hass, control)
@@ -570,7 +571,7 @@ async def test_supply_prediction_over_complete_defrost(hass, direct):
         ):
             await _scan(hass, control)
             assert control.reason == "defrost"
-    assert min(delivered) >= BACKUP["defrost_supply_target"]
+    assert min(delivered) >= control.targets["target_temperature"]
     assert max(watts) < 1000
     assert sum(watts) * 10 / 3_600_000 < 0.05
     assert client.raw[RESISTOR] == 0
@@ -784,7 +785,7 @@ async def test_flow_configuration_and_clear(hass, direct):
             {
                 "nominal_air_flow_m3h": 1300,
                 "minimum_fresh_air_m3h": 85,
-                "air_model": "LS1250",
+                "rated_wet_flow_m3h": 150,
                 "use_wet_flow": True,
             },
             {},
@@ -798,7 +799,7 @@ async def test_flow_configuration_and_clear(hass, direct):
             for key in (
                 "nominal_air_flow_m3h",
                 "minimum_fresh_air_m3h",
-                "air_model",
+                "rated_wet_flow_m3h",
                 "use_wet_flow",
             ):
                 assert control.entry.options.get(key) == values.get(key)
@@ -865,13 +866,14 @@ async def test_optional_external_co2_can_appear_and_disappear(hass, direct):
     assert client.raw[MIXER] == 101
 
 
-async def test_selected_model_and_pump_reach_ha_dispatch(hass, direct):
+async def test_equipment_ratings_and_pump_reach_ha_dispatch(hass, direct):
     client, control = direct
     hass.config_entries.async_update_entry(
         control.entry,
         options={
             **control.entry.options,
-            "air_model": "LV2200-water",
+            "nominal_air_flow_m3h": 2200,
+            "coil_heat_kw": 8.1,
             "use_wet_flow": True,
         },
     )
@@ -890,3 +892,108 @@ async def test_selected_model_and_pump_reach_ha_dispatch(hass, direct):
     assert plan["wet_flow_measured"]
     assert client.raw[COIL] == 0
     assert all(k in components.DIRECT for k, _ in client.writes)
+
+
+async def test_migrate_unit_and_edit_rating(hass, direct):
+    client, control = direct
+    entry = control.entry
+    registry = er.async_get(hass)
+    prefix = "hombee_test_unit_intelligence_"
+    old = registry.async_get_or_create(
+        "select", "hombee", prefix + "air_model", config_entry=entry
+    )
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "air_model": "LV3600-DX",
+            "nominal_air_flow_m3h": 3700,
+            "supply_fan_w": 1234,
+        },
+    )
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert registry.async_get(old.entity_id) is None
+    assert "air_model" not in entry.options
+    expected = {
+        "nominal_air_flow_m3h": 3700,
+        "rated_wet_flow_m3h": 600,
+        "recovery_efficiency_pct": 91,
+        "supply_fan_w": 1234,
+        "exhaust_fan_w": 194,
+        "coil_heat_kw": 13.5,
+        "coil_cool_kw": 13,
+        "steam_kg_h": 5,
+        "steam_kw": 4.24,
+    }
+    for key, value in expected.items():
+        assert entry.options[key] == value
+        entity = registry.async_get_entity_id("number", "hombee", prefix + key)
+        assert float(hass.states.get(entity).state) == value
+    entity = registry.async_get_entity_id("number", "hombee", prefix + "steam_kw")
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity, "value": 3.1}, blocking=True
+    )
+    assert entry.options["steam_kw"] == 3.1
+
+
+async def test_pump_channel_select_reload(hass, direct):
+    client, control = direct
+    assert control.bms.channel == "coil"
+    await _select(hass, "intelligence_pump_channel", "pc1")
+    assert control.bms.channel == "pc1"
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(control.entry.entry_id)
+        await hass.async_block_till_done()
+    reloaded = control.entry.runtime_data.intelligence
+    assert reloaded.bms.channel == "pc1"
+    assert reloaded.heater_types == control.heater_types
+    await _select(hass, "intelligence_pump_channel", "coil")
+    assert reloaded.bms.channel == "coil"
+    assert not client.writes
+
+
+async def test_defrost_follows_climate_target(hass, direct):
+    client, control = await _commission(hass, direct)
+    client.raw.update(alarm_pc1_defrost=True)
+    await _switch(hass, True)
+    assert control.last_decision["supply_floor"] == 21
+    await control.async_set_target("target_temperature", 23)
+    assert control.last_decision["supply_floor"] == 23
+    assert client.raw[RESISTOR] == 28
+    await control.async_set_target("hvac_mode", "heat_cool")
+    assert (
+        control.last_decision["supply_floor"]
+        == control.targets["target_temperature_low"]
+    )
+    await control.async_set_target("hvac_mode", "fan_only")
+    assert control.last_decision["defrost"]
+    assert client.raw[RESISTOR] == 0
+
+
+async def test_removed_hai_options_and_numbers_cleaned_on_reload(hass, direct):
+    client, control = direct
+    registry = er.async_get(hass)
+    entry = control.entry
+    old = {
+        "bms_min_off_s": 300,
+        "bms_min_run_s": 300,
+        "defrost_supply_target": 19,
+        "defrost_max_kw": 2,
+    }
+    obsolete = [
+        registry.async_get_or_create(
+            "number",
+            "hombee",
+            f"hombee_test_unit_intelligence_{key}",
+            config_entry=entry,
+        ).entity_id
+        for key in old
+    ]
+    hass.config_entries.async_update_entry(entry, options={**old, "heater_2_kw": 9})
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert dict(entry.options) == {"heater_2_kw": 9}
+    assert all(registry.async_get(e) is None for e in obsolete)

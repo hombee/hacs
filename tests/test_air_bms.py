@@ -22,8 +22,6 @@ __all__ = ["hass_config_dir", "unit"]
 
 OPTIONS = {
     "bms_coil_mode": "auto",
-    "bms_min_off_s": 180,
-    "bms_min_run_s": 60,
     "bms_changeover_s": 30,
 }
 
@@ -88,7 +86,7 @@ async def heating(pump):
     await scan()
     await scan(30)
     assert client.raw[SOURCE] == 1 and not client.raw[START]
-    await scan(149)
+    await scan(209)
     assert control.bms.phase == "minimum_off"
     await scan(1)
     assert bms.running(client.raw, True), (control.reason, control.bms.snapshot())
@@ -105,12 +103,12 @@ async def test_changeover_and_restore(hass, pump):
     assert control.status == "active", control.reason
     await scan()
     assert control.bms.phase == "minimum_run" and raw[HEAT]
-    await scan(60)
+    await scan(300)
     assert bms.neutral(raw) and raw[SEASON] == 1
     await scan()
     await scan(30)
     assert raw[SEASON] == 0 and bms.neutral(raw)
-    await scan(150)
+    await scan(210)
     assert bms.running(raw, False)
     await _switch(hass, False)
     assert client.writes[-4:] == [(COIL, 0), (SOURCE, 3), (SEASON, 1), (COIL, 101)]
@@ -144,7 +142,7 @@ async def test_conflicting_plc_season_flags_are_overridden_and_restored(hass, pu
     assert client.raw[bms.TRANSITION] == 0
     await scan(30)
     assert client.raw[SOURCE] == 1
-    await scan(180)
+    await scan(240)
     assert bms.running(client.raw, True)
     await _switch(hass, False)
     assert client.raw[SOURCE] == 3
@@ -233,7 +231,7 @@ async def test_mcp_off_is_not_factory_release(hass, pump, hass_ws_client):
     assert result["success"], result
     assert "bms_coil_mode" not in result["result"]["units"][0]["options"]
     assert COIL in control.owned and client.raw[SOURCE] == 1
-    await scan(180)
+    await scan(240)
     assert bms.running(client.raw, True)
 
 
@@ -247,7 +245,7 @@ async def test_restart_requalifies_off_time_and_keeps_original_source(pump):
     assert bms.neutral(client.raw)
     await scan(3600)
     assert control.bms.phase == "minimum_off"
-    await scan(180)
+    await scan(240)
     assert bms.running(client.raw, True)
     await control.async_set_enabled(False)
     assert client.raw[SOURCE] == 3 and client.raw[COIL] == 101
@@ -257,7 +255,7 @@ async def test_handback_waits_for_stuck_contact_and_retries(pump):
     client, control, scan = pump
     await heating(pump)
     await control.async_set_target("target_temperature", 17)
-    await scan(61)
+    await scan(301)
     client.raw[HEAT] = True
     with pytest.raises(HomeAssistantError, match="restore pending"):
         await control.async_set_enabled(False)
@@ -276,7 +274,7 @@ async def test_external_source_change_is_overridden_safely(hass, pump):
     await scan()
     await scan(30)
     assert client.raw[SOURCE] == 1
-    await scan(180)
+    await scan(240)
     assert bms.running(client.raw, True)
     await _switch(hass, False)
     assert client.raw[SOURCE] == 3 and client.raw[COIL] == 101
@@ -358,7 +356,7 @@ async def test_binary_commands_only_and_relay_startup_grace(hass, pump, monkeypa
     await scan()
     await scan(30)
     assert raw[SOURCE] == 1
-    await scan(180)
+    await scan(240)
     # HR425 jumped directly to 100 (binary ON) and waits cleanly during startup grace.
     assert raw[COIL] == 100
     assert control.bms.phase == "starting"
@@ -398,7 +396,7 @@ async def test_relay_never_closing_past_grace_stops_safely(pump, monkeypatch):
     monkeypatch.setattr(client, "async_write", dead_relays)
     await scan()
     await scan(30)
-    await scan(180)
+    await scan(240)
     assert raw[COIL] == 100 and control.bms.phase == "starting"
     await scan(bms.START_GRACE_S + 1)
     assert control.bms.phase == "feedback_mismatch"
@@ -429,7 +427,7 @@ async def test_bms_hvac_modes_enforce_direction_and_fan_only(hass, pump):
 
     # In cool mode, raising target above room (cold room) stops cooling and NEVER heats.
     await control.async_set_target("target_temperature", 23.0)
-    await scan(70)
+    await scan(310)
     assert bms.neutral(raw)
     await scan(240)
     assert bms.neutral(raw) and raw[SEASON] == 0
@@ -438,13 +436,182 @@ async def test_bms_hvac_modes_enforce_direction_and_fan_only(hass, pump):
     await control.async_set_target("hvac_mode", "heat")
     await scan(30)
     assert raw[SEASON] == 1 and bms.neutral(raw)
-    await scan(150)
+    await scan(210)
     assert bms.running(raw, True)
 
     # In heat_cool, room (19.5 C) inside [18.0, 22.0] stops and coasts cleanly.
     await control.async_set_temperature_range(18.0, 22.0)
     await control.async_set_target("hvac_mode", "heat_cool")
-    await scan(70)
+    await scan(310)
     assert bms.neutral(raw)
     await scan(240)
     assert bms.neutral(raw)
+
+
+@pytest.fixture
+async def pc_unit(hass, unit, monkeypatch, channel):
+    client, control = unit
+    hass.config_entries.async_update_entry(control.entry, options=OPTIONS)
+    control.heater_types[defrost.COIL] = "air_to_air"
+    await control.async_set_pump_channel(channel)
+    pump = control.bms
+    heat, cool = pump.commands
+    raw = client.raw
+    raw.update(
+        {
+            bms.AUTO_SEASON: 0,
+            bms.TRANSITION: 0,
+            SOURCE: 1,
+            SEASON: 1,
+            HEAT: False,
+            COOL: False,
+            START: False,
+            OUTPUT: 0,
+            pump.enable: True,
+            "msk_heat_img": False,
+            "temp_to_regulation": 195,
+            "outdoor_temperature": 120,
+            "summer_min_duct_temperature": 120,
+            "summer_max_duct_temperature": 400,
+        }
+    )
+    raw.update(dict.fromkeys((*pump.relays, *pump.levels), 0))
+    write = client.async_write
+
+    def send(point, value):
+        key = point.key
+        assert key in (heat, cool, SEASON, SOURCE)
+        result = write(point, value)
+        if key in pump.commands:
+            other = cool if key == heat else heat
+            if value == 100:
+                assert raw[other] == 0
+                assert raw[WINTER] == (key == heat)
+            raw[pump.relays[0]] = value == 100
+            raw[pump.relays[1 if key == heat else 2]] = value == 100
+            raw[pump.levels[int(key == cool)]] = 1000 if value == 100 else 0
+        else:
+            raw[WINTER] = bool(raw[SEASON])
+        return result
+
+    monkeypatch.setattr(client, "async_write", send)
+    clock = [0]
+    monkeypatch.setattr(bms, "monotonic", lambda: clock[0])
+    await control.runtime.fast.async_refresh()
+    return client, control, clock
+
+
+@pytest.mark.parametrize("channel", ["pc1", "pc2", "pc3"])
+async def test_pc_channel_start_stop(hass, pc_unit):
+    client, control, clock = pc_unit
+    pump = control.bms
+    heat, cool = pump.commands
+    raw = client.raw
+    await _switch(hass, True)
+    assert raw[heat] == raw[cool] == 0, (control.reason, client.writes)
+    with pytest.raises(HomeAssistantError):
+        await control.async_set_pump_channel("coil")
+    await control.run(force=True)
+    clock[0] += 181
+    await control.run(force=True)
+    assert raw[heat] == 100 and raw[cool] == 0, (control.reason, pump.snapshot())
+    assert pump.snapshot()["heat"] and pump.snapshot()["outputPercent"] == 100
+    await control.async_set_target("target_temperature", 17)
+    for seconds in (181, 10, 30, 151):
+        clock[0] += seconds
+        await control.run(force=True)
+    assert raw[heat] == 0 and raw[cool] == 100, (control.reason, pump.snapshot())
+    assert pump.snapshot()["cool"] and not pump.snapshot()["heat"]
+    await _switch(hass, False)
+    assert raw[heat] == raw[cool] == 101
+    assert not control.owned and not pump.journal
+    assert all(k != COIL for k, _ in client.writes)
+
+
+@pytest.mark.parametrize("channel", ["pc1"])
+@pytest.mark.parametrize("fault", ["disabled", "manual", "opposite"])
+async def test_pc_inhibited(hass, pc_unit, fault):
+    client, control, clock = pc_unit
+    pump = control.bms
+    heat, cool = pump.commands
+    if fault == "disabled":
+        client.raw[pump.enable] = False
+    elif fault == "manual":
+        client.raw[cool] = 45
+    await _switch(hass, True)
+    await control.run(force=True)
+    clock[0] += 181
+    await control.run(force=True)
+    if fault == "opposite":
+        assert client.raw[heat] == 100
+        client.raw[pump.relays[2]] = True
+        await control.run(force=True)
+        assert pump.phase == "feedback_mismatch"
+        assert client.raw[heat] == 0
+        client.raw[pump.relays[2]] = False
+    else:
+        assert not client.writes
+        assert not control.owned
+    await _switch(hass, False)
+
+
+async def test_pc_admin_revision(hass, unit, hass_ws_client):
+    client, control = unit
+    ws = await hass_ws_client(hass)
+    before = (await _air_read(ws))["result"]["units"][0]
+    assert "pump_channel" not in before["control"]
+    reply = await _air_update(
+        ws, 2, before, control={"pump_channel": "pc2"}, includePumpChannel=True
+    )
+    after = reply["result"]["units"][0]
+    assert after["control"]["pump_channel"] == "pc2"
+    assert after["revision"] != before["revision"]
+    assert not (await _air_update(ws, 3, before, control={"enabled": True}))["success"]
+    assert not (await _air_update(ws, 4, after, control={"pump_channel": "pc4"}))[
+        "success"
+    ]
+    assert control.bms.channel == "pc2" and not client.writes
+
+
+@pytest.mark.parametrize("channel", ["pc1"])
+async def test_pc_release_waits_for_neutral(hass, pc_unit):
+    client, control, clock = pc_unit
+    pump = control.bms
+    await _switch(hass, True)
+    await control.run(force=True)
+    clock[0] += 181
+    await control.run(force=True)
+    assert client.raw[pump.commands[0]] == 100
+    client.raw[pump.relays[2]] = True
+    with pytest.raises(HomeAssistantError, match="restore pending"):
+        await control.async_set_enabled(False)
+    assert all(client.raw[k] == 0 for k in pump.commands)
+    assert pump.journal
+    with pytest.raises(HomeAssistantError):
+        await control.async_set_pump_channel("pc3")
+    client.raw[pump.relays[2]] = False
+    await control.run(force=True)
+    assert all(client.raw[k] == 101 for k in pump.commands)
+    assert not control.owned and not pump.journal
+
+
+async def test_pc_change_revokes_resistance_permission(unit):
+    client, control = unit
+    control.heater_types["intelligence_heater_2_type"] = "resistive"
+    control.heaters = frozenset({2})
+    await control.async_set_pump_channel("pc1")
+    assert not control.heaters and not client.writes
+
+
+@pytest.mark.parametrize(
+    ("kind", "run", "off"), [("air_to_air", 180, 180), ("air_to_water", 300, 240)]
+)
+async def test_pump_type_sets_minima(unit, kind, run, off):
+    _, control = unit
+    control.heater_types[defrost.COIL] = kind
+    control.bms.run_since = 0
+    assert control.bms.remaining_min_run(run - 1) == 1
+    assert control.bms.remaining_min_run(run) == 0
+    control.bms.off_since = 0
+    assert control.bms.remaining_min_off(off - 1) == 1
+    assert control.bms.remaining_min_off(off) == 0

@@ -182,7 +182,12 @@ def test_outdoor_heat_reduces_coil_command_and_recovery():
 
 def test_continuous_auto_fan_scales_with_presets_co2_and_pump_cop():
     base = zone(
-        air_model="LV2200-water",
+        rated_wet_flow_m3h=300,
+        supply_fan_w=1145,
+        exhaust_fan_w=93,
+        coil_heat_kw=8.1,
+        coil_cool_kw=7.7,
+        recovery_efficiency_pct=92.4,
         nominal_air_flow_m3h=2200,
         coil_type="air_to_water",
         duct_min=15,
@@ -275,7 +280,6 @@ def test_zero_humidity_and_fan_only_in_optimizer_and_ventilation():
         temperature=25.0,
         target_temperature=21.0,
         outdoor_temperature=14.0,
-        air_model="LV2200",
         coil_type="air_to_water",
         coil_percent=0,
         coil_on=False,
@@ -330,3 +334,33 @@ def test_nominal_and_maximum_airflow_govern_speeds_and_capacity():
     # Even under severe CO2 (1400 ppm), continuous auto fan never exceeds 91% (6 ACH).
     s, r = continuous_fan_speeds(data, pump_on=False)
     assert s == 91 and r <= 91
+
+
+def test_no_co2_or_rated_flow_keeps_local_auto_fan_baseline():
+    raw = {**INPUTS, "panel_AIN_RetAir_CO2_Lev.Enabled": False}
+    data = make_sample(
+        None, {}, 10000, raw, DEFAULT_TARGETS, meters={}, hint={}, forecast=[]
+    )
+    assert data["co2"] is None
+    speed, _ = continuous_fan_speeds(data, pump_on=False)
+    assert speed >= data["speed_2"]
+    assert not decide(data, {})[0].get("hold")
+
+
+async def test_verified_native_co2_backup(hass):
+    raw = {
+        **INPUTS,
+        "panel_AIN_RetAir_CO2_Lev.Enabled": True,
+        "ret_air_co2_lev_mdb": 1200,
+    }
+    data = make_sample(
+        hass,
+        {"co2_entity": "sensor.not_available"},
+        10000,
+        raw,
+        DEFAULT_TARGETS,
+        meters={},
+        hint={},
+        forecast=[],
+    )
+    assert data["co2"] == 1200

@@ -282,49 +282,52 @@
       },
       "air": {
         "title": "Hombee Air",
-        "description": "The Hombee Air Intelligence device switch enables local control and sends measurement, energy and decision history to Hombee. Sensors are optional. Leave meters blank to detect them on the Air device.",
+        "description": "The HAI: control switch enables local control and sends measurement, energy and decision history to Hombee. Sensors are optional. Leave meters blank to detect them on the Air device.",
         "data": {
-          "air_model": "Unit selection sheet (optional)",
-          "use_wet_flow": "Use verified wet exhaust airflow sensor on the unit",
-          "nominal_air_flow_m3h": "Nominal unit airflow at 100% fan speed (m³/h)",
-          "maximum_air_flow_m3h": "Maximum building airflow at 6 ACH (m³/h)",
-          "minimum_fresh_air_m3h": "Minimum outdoor airflow for the building (m³/h)",
-          "bms_coil_mode": "BMS pump control (select pump type, verify NO4/7/8)",
-          "bms_min_run_s": "Minimum run (s, default 300)",
-          "bms_min_off_s": "Minimum off (s, default 300)",
-          "bms_changeover_s": "Off before changeover (s, default 300)",
-          "bms_cooling_min_outdoor_c": "Minimum outdoor temperature for cooling (°C, default 5)",
-          "air_diffuser_entity": "Diffuser command (%), verify PLC interlocks first",
-          "aux_reg_1_entity": "AUX 1 (%), verify role and PLC interlocks",
-          "aux_reg_2_entity": "AUX 2 (%), verify role and PLC interlocks",
-          "aux_reg_3_entity": "AUX 3 (%), verify role and PLC interlocks",
-          "aux_reg_4_entity": "AUX 4 (%), verify role and PLC interlocks",
-          "aux_reg_5_entity": "AUX 5 (%), verify role and PLC interlocks",
-          "aux_reg_6_entity": "AUX 6 (%), verify role and PLC interlocks",
-          "comfort_band": "Temperature tolerance (±°C)",
-          "co2_target": "CO₂ target (ppm)",
-          "min_gear": "Verified minimum fan speed (1-3, defaults to local HAI speed)",
-          "power_entity": "Combined or unit power",
-          "energy_entity": "Combined or unit energy",
-          "pump_power_entity": "Heat pump power (separate meter only)",
-          "pump_energy_entity": "Heat pump energy (separate meter only)",
-          "temperature_entity": "Indoor temperature (°C)",
-          "humidity_entity": "Indoor humidity (%)",
-          "co2_entity": "CO₂ concentration (ppm)",
-          "outdoor_humidity_entity": "Outdoor humidity (%)",
-          "defrost_entity": "Heat pump defrost (optional HA signal)",
-          "supply_flow_entity": "Supply flow instead of PLC reading (m³/h)",
-          "defrost_supply_target": "Minimum supply temperature during defrost (°C)",
-          "defrost_max_kw": "Allowed peak backup power (kW, default 0)",
-          "heater_1_kw": "Resistance heater 1 rated power (kW)",
-          "heater_2_kw": "Resistance heater 2 rated power (kW)",
-          "heater_3_kw": "Resistance heater 3 rated power (kW)",
-          "heater_4_kw": "Resistance heater 4 rated power (kW)",
-          "fresh_air_entity": "Measured outdoor air flow (m³/h)",
-          "occupied_entity": "Occupancy",
-          "window_entity": "Open window",
-          "price_entity": "Purchase price per kWh",
-          "panel_diagnostics": "Read local Smart Controls diagnostics (HTTP, port 80)"
+          "use_wet_flow": "HAI: Use verified wet exhaust airflow sensor on the unit",
+          "nominal_air_flow_m3h": "HAI: Nominal total airflow at 100% fan speed (m³/h)",
+          "maximum_air_flow_m3h": "HAI: Maximum building airflow (m³/h)",
+          "minimum_fresh_air_m3h": "HAI: Minimum outdoor airflow for the building (m³/h)",
+          "bms_coil_mode": "HAI: BMS pump control (select pump type, verify NO4/7/8)",
+          "bms_changeover_s": "HAI: Off before changeover (s, default 60)",
+          "bms_cooling_min_outdoor_c": "HAI: Minimum outdoor temperature for cooling (°C, default 5)",
+          "air_diffuser_entity": "HAI: Diffuser command (%), verify PLC interlocks first",
+          "aux_reg_1_entity": "HAI: AUX 1 (%), verify role and PLC interlocks",
+          "aux_reg_2_entity": "HAI: AUX 2 (%), verify role and PLC interlocks",
+          "aux_reg_3_entity": "HAI: AUX 3 (%), verify role and PLC interlocks",
+          "aux_reg_4_entity": "HAI: AUX 4 (%), verify role and PLC interlocks",
+          "aux_reg_5_entity": "HAI: AUX 5 (%), verify role and PLC interlocks",
+          "aux_reg_6_entity": "HAI: AUX 6 (%), verify role and PLC interlocks",
+          "comfort_band": "HAI: Temperature tolerance (±°C)",
+          "co2_target": "HAI: CO₂ target (ppm)",
+          "min_gear": "HAI: Verified minimum fan speed (1-3, defaults to local HAI speed)",
+          "power_entity": "HAI: Combined or unit power",
+          "energy_entity": "HAI: Combined or unit energy",
+          "pump_power_entity": "HAI: Heat pump power (separate meter only)",
+          "pump_energy_entity": "HAI: Heat pump energy (separate meter only)",
+          "temperature_entity": "HAI: Indoor temperature (°C)",
+          "humidity_entity": "HAI: Indoor humidity (%)",
+          "co2_entity": "HAI: CO₂ concentration (ppm)",
+          "outdoor_humidity_entity": "HAI: Outdoor humidity (%)",
+          "defrost_entity": "HAI: Heat pump defrost (optional HA signal)",
+          "supply_flow_entity": "HAI: Supply flow instead of PLC reading (m³/h)",
+          "heater_1_kw": "HAI: Resistance heater 1 rated power (kW)",
+          "heater_2_kw": "HAI: Resistance heater 2 rated power (kW)",
+          "heater_3_kw": "HAI: Resistance heater 3 rated power (kW)",
+          "heater_4_kw": "HAI: Resistance heater 4 rated power (kW)",
+          "fresh_air_entity": "HAI: Measured outdoor air flow (m³/h)",
+          "occupied_entity": "HAI: Occupancy",
+          "window_entity": "HAI: Open window",
+          "price_entity": "HAI: Purchase price per kWh",
+          "panel_diagnostics": "HAI: Read local Smart Controls diagnostics (HTTP, port 80)",
+          "rated_wet_flow_m3h": "HAI: Rated wet exhaust airflow (m³/h)",
+          "recovery_efficiency_pct": "HAI: Heat recovery efficiency (%)",
+          "supply_fan_w": "HAI: Supply fan design power (W)",
+          "exhaust_fan_w": "HAI: Exhaust fan design power (W)",
+          "coil_heat_kw": "HAI: Coil heating capacity (kW)",
+          "coil_cool_kw": "HAI: Coil cooling capacity (kW)",
+          "steam_kg_h": "HAI: Maximum steam output (kg/h)",
+          "steam_kw": "HAI: Humidifier electrical power (kW)"
         }
       }
     },
@@ -661,7 +664,7 @@
         "name": "Panel additional sensor 3"
       },
       "intelligence_status": {
-        "name": "HAI status",
+        "name": "HAI: status",
         "state": {
           "off": "Off",
           "active": "Active",
@@ -671,9 +674,11 @@
         }
       },
       "intelligence_bms_phase": {
-        "name": "HAI pump phase",
+        "name": "HAI: pump phase",
         "state": {
           "disabled": "Disabled",
+          "manual": "Manual control",
+          "taking_over": "Taking control",
           "idle": "Idle",
           "stopping": "Stopping",
           "waiting_for_stop": "Waiting for stop",
@@ -1286,49 +1291,61 @@
         "name": "Isolation dampers manual override"
       },
       "intelligence_comfort_band": {
-        "name": "HAI comfort band"
+        "name": "HAI: comfort band"
       },
       "intelligence_co2_target": {
-        "name": "HAI CO₂ target"
+        "name": "HAI: CO₂ target"
       },
       "intelligence_nominal_air_flow_m3h": {
-        "name": "HAI nominal airflow"
+        "name": "HAI: nominal airflow"
       },
       "intelligence_maximum_air_flow_m3h": {
-        "name": "HAI maximum airflow"
+        "name": "HAI: maximum airflow"
       },
       "intelligence_minimum_fresh_air_m3h": {
-        "name": "HAI minimum outdoor airflow"
-      },
-      "intelligence_bms_min_run_s": {
-        "name": "HAI pump minimum run time"
-      },
-      "intelligence_bms_min_off_s": {
-        "name": "HAI pump minimum off time"
+        "name": "HAI: minimum outdoor airflow"
       },
       "intelligence_bms_changeover_s": {
-        "name": "HAI pump changeover delay"
+        "name": "HAI: pump changeover delay"
       },
       "intelligence_bms_cooling_min_outdoor_c": {
-        "name": "HAI minimum outdoor cooling temperature"
-      },
-      "intelligence_defrost_supply_target": {
-        "name": "HAI defrost minimum supply temperature"
-      },
-      "intelligence_defrost_max_kw": {
-        "name": "HAI defrost backup peak power"
+        "name": "HAI: minimum outdoor cooling temperature"
       },
       "intelligence_heater_1_kw": {
-        "name": "HAI heater 1 rated power"
+        "name": "HAI: heater 1 rated power"
       },
       "intelligence_heater_2_kw": {
-        "name": "HAI heater 2 rated power"
+        "name": "HAI: heater 2 rated power"
       },
       "intelligence_heater_3_kw": {
-        "name": "HAI heater 3 rated power"
+        "name": "HAI: heater 3 rated power"
       },
       "intelligence_heater_4_kw": {
-        "name": "HAI heater 4 rated power"
+        "name": "HAI: heater 4 rated power"
+      },
+      "intelligence_rated_wet_flow_m3h": {
+        "name": "HAI: Rated wet exhaust airflow"
+      },
+      "intelligence_recovery_efficiency_pct": {
+        "name": "HAI: Heat recovery efficiency"
+      },
+      "intelligence_supply_fan_w": {
+        "name": "HAI: Supply fan design power"
+      },
+      "intelligence_exhaust_fan_w": {
+        "name": "HAI: Exhaust fan design power"
+      },
+      "intelligence_coil_heat_kw": {
+        "name": "HAI: Coil heating capacity"
+      },
+      "intelligence_coil_cool_kw": {
+        "name": "HAI: Coil cooling capacity"
+      },
+      "intelligence_steam_kg_h": {
+        "name": "HAI: Maximum steam output"
+      },
+      "intelligence_steam_kw": {
+        "name": "HAI: Humidifier electrical power"
       }
     },
     "select": {
@@ -1586,15 +1603,24 @@
         }
       },
       "intelligence_coil_type": {
-        "name": "HAI reversible coil type",
+        "name": "HAI: reversible coil type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
           "air_to_water": "Air-to-water heat pump"
         }
       },
+      "intelligence_pump_channel": {
+        "name": "HAI: heat pump control channel",
+        "state": {
+          "coil": "Reversible coil (HR425)",
+          "pc1": "PC1 (HR408/409)",
+          "pc2": "PC2 (HR410/411)",
+          "pc3": "PC3 (HR412/413)"
+        }
+      },
       "intelligence_bms_coil_mode": {
-        "name": "HAI pump mode",
+        "name": "HAI: pump mode",
         "state": {
           "auto": "Automatic",
           "heat_only": "Heating only",
@@ -1602,31 +1628,17 @@
           "off": "Hold pump off"
         }
       },
-      "intelligence_air_model": {
-        "name": "HAI unit model",
-        "state": {
-          "none": "None",
-          "lv2200_water": "LV2200-water",
-          "lv2200_dx": "LV2200-DX",
-          "l2700_dx": "L2700-DX",
-          "lv3600_dx": "LV3600-DX",
-          "ls1250": "LS1250",
-          "ls2200": "LS2200",
-          "ls3300": "LS3300",
-          "ls4850": "LS4850"
-        }
-      },
       "intelligence_min_gear": {
-        "name": "HAI minimum fan gear",
+        "name": "HAI: minimum fan gear",
         "state": {
           "auto": "Automatic",
-          "1": "1",
-          "2": "2",
-          "3": "3"
+          "1": "1 - low",
+          "2": "2 - medium",
+          "3": "3 - high"
         }
       },
       "intelligence_heater_1_type": {
-        "name": "HAI heater 1 type",
+        "name": "HAI: heater 1 type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
@@ -1635,7 +1647,7 @@
         }
       },
       "intelligence_heater_2_type": {
-        "name": "HAI heater 2 type",
+        "name": "HAI: heater 2 type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
@@ -1644,7 +1656,7 @@
         }
       },
       "intelligence_heater_3_type": {
-        "name": "HAI heater 3 type",
+        "name": "HAI: heater 3 type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
@@ -1653,7 +1665,7 @@
         }
       },
       "intelligence_heater_4_type": {
-        "name": "HAI heater 4 type",
+        "name": "HAI: heater 4 type",
         "state": {
           "unconfigured": "Unconfigured",
           "air_to_air": "Air-to-air heat pump",
@@ -3089,25 +3101,25 @@
         }
       },
       "intelligence": {
-        "name": "Intelligence"
+        "name": "HAI: control"
       },
       "intelligence_use_wet_flow": {
-        "name": "HAI wet exhaust flow sensor"
+        "name": "HAI: wet exhaust flow sensor"
       },
       "intelligence_panel_diagnostics": {
-        "name": "HAI panel diagnostics"
+        "name": "HAI: panel diagnostics"
       },
       "intelligence_heater_1": {
-        "name": "HAI allow heater 1"
+        "name": "HAI: allow heater 1"
       },
       "intelligence_heater_2": {
-        "name": "HAI allow heater 2"
+        "name": "HAI: allow heater 2"
       },
       "intelligence_heater_3": {
-        "name": "HAI allow heater 3"
+        "name": "HAI: allow heater 3"
       },
       "intelligence_heater_4": {
-        "name": "HAI allow heater 4"
+        "name": "HAI: allow heater 4"
       },
       "circadian_lighting": {
         "name": "Circadian lighting"
@@ -3127,6 +3139,14 @@
               "comfort": "Comfort",
               "comfort_plus": "Comfort+",
               "manual": "Manual"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "auto": "Automatic",
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
             }
           }
         }
