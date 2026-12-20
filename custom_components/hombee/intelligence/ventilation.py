@@ -507,6 +507,13 @@ def wet_flow(sample, gear, speed=None):
     return None
 
 
+def rated_supply_flow(nominal, speed):
+    """Estimate m³/h at a percentage of the nominal supply fan speed."""
+    if valid(nominal, 1, 100000) and valid(speed, 1, 100):
+        return nominal * speed / 100
+    return None
+
+
 def supply_flow(sample, gear, speed=None):
     """Measured total flow takes priority. Project changes using fan speed."""
     measured = sample.get("air_flow_m3h")
@@ -517,10 +524,7 @@ def supply_flow(sample, gear, speed=None):
         if valid(current, 1, 100) and valid(planned, 1, 100):
             return measured * planned / current
         return measured
-    eff_speed = planned or current
-    if valid(nominal, 1, 100000) and valid(eff_speed, 1, 100):
-        return nominal * eff_speed / 100
-    return None
+    return rated_supply_flow(nominal, planned or current)
 
 
 @dataclass(frozen=True, slots=True)

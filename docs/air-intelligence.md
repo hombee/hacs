@@ -161,7 +161,7 @@ limited to one sixth of nominal flow. The independent 16% command limit
 rounds down, so modeled delivery at full speed can be less than one sixth.
 A fresh-air flow sensor can increase the requested minimum or tighten the
 opening limit. Verify actual flow on site because damper travel and flow
-may not be proportional. Estimates never authorize resistance heating.
+may not be proportional. Estimated outdoor flow never authorizes resistance heating.
 Without a nominal rating or usable flow estimate, only the bounded CO₂
 boost operates on the mixer.
 
@@ -387,9 +387,22 @@ pulse. Check the circuit capacity before enabling a bank.
 * The supply target follows the local climate setpoint. In heat/cool mode
   it follows the lower heating threshold. It is bounded by the winter duct
   minimum and the winter maximum minus 0.5 °C.
-* Confirm measured supply airflow from the PLC or select a local m³/h
-  sensor reporting at least once per minute. A missing, stale or invalid
-  selected sensor blocks heating. Outdoor airflow is a separate measurement.
+* Use measured supply airflow from the PLC or select a local m³/h sensor
+  reporting at least once per minute. A missing, stale or invalid selected
+  sensor blocks resistance heating. Once HAI sees a positive PLC flow in a
+  session it treats a subsequent zero as loss of flow.
+* On speed-controlled units without a flow meter, HAI estimates supply
+  flow from the nominal rating and the PLC's current final fan request.
+  For example, 3,600 m³/h at 50% gives an estimate of 1,800 m³/h. The fan
+  percentage alone cannot verify airflow. HAI also requires positive
+  supply pressure or a healthy, enabled supply pressure switch reported by
+  the diagnostic panel. A zero from an explicitly enabled pressure sensor
+  inhibits the estimate. Verify the switch polarity and heater interlocks
+  on site. Static pressure cannot determine actual flow through a duct.
+* The estimated request stops at the supply target. Inspect
+  `last_decision.supply_flow_measured` and `supply_flow_source` during
+  defrost. The source identifies the external sensor, PLC meter, pressure
+  transmitter, pressure switch or an unconfirmed estimate.
 * Confirm the PC1, PC2 or PC3 defrost indication for an enabled pump.
   An optional local binary sensor overrides detection and must report within
   120 seconds. Unconfirmed PLC defrost alarms remain blocking. A cold

@@ -154,7 +154,9 @@ Classify the heat sources under Configuration. Air-to-water systems use
 slower modulation. Only air-to-air systems can request resistance backup
 during confirmed defrost. The supply target follows the climate target
 within duct limits. Set the rated kW and grant permission for each bank.
-HAI selects pump run and stop times by pump type.
+Without a flow meter, HAI uses nominal airflow and current fan speed only
+when a supply pressure reading or an enabled pressure switch supports the
+estimate. HAI selects pump run and stop times by pump type.
 [Heat sources and defrost](docs/air-intelligence.md#heat-sources-and-defrost)
 explains commissioning, power limits and handback.
 

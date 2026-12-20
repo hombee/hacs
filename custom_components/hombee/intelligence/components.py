@@ -44,6 +44,8 @@ PERMITS = (
     "ain_afreeze_ret_wat_sens_val",
     "supply_temperature",
     "supply_air_flow_val_mdb",
+    "supply_air_pval_mdb",
+    "supply_fan_request",
     *(f"cooler{i}_req_final" for i in range(1, 5)),
     "supply_humidity",
     "do_on_off_damp_do1_val",
@@ -132,6 +134,8 @@ def permit_changed(key, before, fresh, heaters):
             "supply_temperature",
             "supply_humidity",
             "supply_air_flow_val_mdb",
+            "supply_air_pval_mdb",
+            "supply_fan_request",
             "ain_afreeze_ret_wat_sens_val",
         )
     )
