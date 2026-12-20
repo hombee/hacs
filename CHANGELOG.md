@@ -1,3 +1,9 @@
+## [3.1.0](https://github.com/hombee/hacs/compare/v3.0.0...v3.1.0) (2026-12-20)
+
+### Features
+
+* **air:** enable monitoring by default and add installation-aware HAI control ([3301a2b](https://github.com/hombee/hacs/commit/3301a2b48923e825a495b8336e4c7fec34d7bb98))
+
 ## [3.0.0](https://github.com/hombee/hacs/compare/v2.29.0...v3.0.0) (2026-12-20)
 
 ### ⚠ BREAKING CHANGES
