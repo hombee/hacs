@@ -586,3 +586,59 @@ async def test_balanced_pair_rechecked_at_each_journal_boundary(
         assert client.writes == [(SUPPLY_COMMAND, 75)]
     else:
         assert not client.writes
+
+
+@pytest.mark.parametrize(
+    ("fresh_air", "return_flow", "command", "change"),
+    [
+        (500, 495, 75, {"ain_aux1_prb_val": 0}),
+        (500, 497, 74, {"ain_aux1_prb_val": 0}),
+        (20, 497, 74, {"mix_damper_request": 16}),
+    ],
+)
+async def test_balanced_fan_write_refreshes_outdoor_delivery(
+    direct, fresh_air, return_flow, command, change
+):
+    client, control = direct
+    hass = control.hass
+    options = {**_balanced_inputs(), "probe_roles": {"aux1": "fresh_air"}}
+    hass.config_entries.async_update_entry(control.entry, options=options)
+    client.raw.update(
+        supply_fan_request=500,
+        return_fan_request=500,
+        supply_air_flow_val_mdb=500,
+        return_air_flow_val_mdb=return_flow,
+        mix_damper_request=9,
+        ain_aux1_prb_val=fresh_air,
+    )
+    await control.runtime.fast.async_refresh()
+    await hass.async_block_till_done()
+    control.targets.update(fan_mode="medium", fan_gear=2)
+    raw = {**control.raw(), "panel_AIN_Aux1_Prb.Enabled": 1}
+    control.trim.remember_meter(raw)
+    await control.save()
+    commands = {SUPPLY_COMMAND: command, RETURN_COMMAND: command}
+    if return_flow == 497:
+        sample = make_sample(
+            hass, options, time(), raw, control.targets, meters={}, hint={}, forecast=[]
+        )
+        assert fan_commands(raw, 2, options, sample=sample) == {
+            "supply_fan": command,
+            "return_fan": command,
+        }
+    save = control.save
+
+    async def changed_during_save(**kwargs):
+        await save(**kwargs)
+        if kwargs.get("pending"):
+            client.raw.update(change)
+
+    # Keep the coordinator cache unchanged while the live PLC diverges.
+    with patch.object(control, "raw", return_value=raw):
+        await control.verify(raw, SUPPLY_COMMAND, command, commands=commands)
+        with (
+            patch.object(control, "save", changed_during_save),
+            pytest.raises(ValueError, match="fan_balance_changed"),
+        ):
+            await control.apply(raw, commands)
+    assert not client.writes and not control.owned

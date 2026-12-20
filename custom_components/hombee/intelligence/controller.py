@@ -1152,10 +1152,11 @@ class AirIntelligence:
         extra = self.bms.extra if key in self.bms.commands and self.bms.enabled else ()
         if key in FAN_KEYS:
             roles = self.entry.options.get("probe_roles", {})
-            extra = tuple(
+            extra = ["mix_damper_request"]
+            extra.extend(
                 f"ain_aux{slot[-1]}_prb_val"
                 for slot, role in roles.items()
-                if slot.startswith("aux") and role == "supply_flow"
+                if slot.startswith("aux") and role in ("supply_flow", "fresh_air")
             )
         fresh = await self.read(dict.fromkeys((*_SAFETY_READS, *OVERRIDES, *extra)))
         await self.refresh_panel(force=True)
