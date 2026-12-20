@@ -46,7 +46,7 @@ class ThermalResponse:
             ):
                 self.profiles[key] = p
 
-    def target(self, pump, basis, sample, *, inlet, observed, initial):
+    def target(self, pump, basis, sample, *, inlet, observed, initial, stable):
         """Blend the full-load forecast toward repeatedly observed delivery."""
         now = sample["now"]
         outside = sample.get("outdoor_temperature")
@@ -56,6 +56,11 @@ class ThermalResponse:
             return 1.0
         if self.since is None:
             self.since = now
+        # A quantized probe can step between closely spaced reads. Ignore
+        # that scan without restarting the physical warmup of a running coil.
+        # Neither the profile nor its weight may influence this scan.
+        if not stable:
+            return 1.0
         key = "heat" if pump.heating else "cool"
         prior = self.profiles.get(key)
         if prior and (

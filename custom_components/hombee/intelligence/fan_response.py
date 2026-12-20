@@ -110,7 +110,6 @@ class FanResponse:
             and state == "running"
             and not sample.get("window_open")
             and lift >= 1
-            and abs(rise) <= 0.04 * dt
             and margin >= pump.duct_margin + 3
         ):
             target = self.thermal.target(
@@ -120,6 +119,7 @@ class FanResponse:
                 inlet=inlet,
                 observed=sensible,
                 initial=initial,
+                stable=abs(rise) <= 0.04 * dt,
             )
         else:
             self.thermal.reset()

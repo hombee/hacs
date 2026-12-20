@@ -137,3 +137,22 @@ def test_closed_loop_after_learning_reacts_to_abrupt_full_capacity(kind, heat):
     assert max(weights[:72]) > 0
     assert min(weights[73:]) == 0
     assert max(speeds[72:]) > max(speeds[60:72])
+
+
+def test_water_probe_quantization_skips_a_scan_without_restarting_transport_lag():
+    response = FanResponse()
+    _, _, sample, _ = steady("air_to_water", True)
+    for _ in range(32):
+        sample["now"] += 10
+        response.load(sample, "coil", "running")
+        before = response.thermal.profiles.copy()
+        sample["now"] += 2
+        sample["supply_temperature"] += 0.1
+        response.load(sample, "coil", "running")
+        assert response.thermal.weight == 0
+        assert response.thermal.profiles == before
+        sample["supply_temperature"] -= 0.1
+    assert response.thermal.profiles["heat"]["count"] >= 3
+    sample["now"] += 10
+    response.load(sample, "coil", "running")
+    assert response.thermal.weight > 0
