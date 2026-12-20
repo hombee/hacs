@@ -12,16 +12,14 @@ from time import time
 import voluptuous as vol
 from aiohttp import ClientError
 from homeassistant.components import websocket_api
-from homeassistant.components.weather import WeatherEntityFeature
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP, UnitOfTemperature
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import instance_id
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
-from homeassistant.util.unit_conversion import TemperatureConverter
 
 from ..backend import ENERGY
+from .weather import WeatherCache
 
 _KEY = "hombee_linked_autopilot"
 SIGNAL = "hombee_linked_autopilot_changed"
@@ -34,6 +32,8 @@ _TOLERANCE = {
     "socPercent": 1,
     "outdoorTemperatureC": 0.3,
     "outdoorHumidity": 2,
+    "solarEstimateWm2": 25,
+    "windSpeedMps": 0.5,
 }
 
 
@@ -182,44 +182,9 @@ def allocate(hass, device, slots):
     return slots
 
 
-async def _weather(hass):
-    """Use a unique hourly HA provider. Unknown or ambiguous weather stays local."""
-    if not hass.services.has_service("weather", "get_forecasts"):
-        return {}
-    entities = [
-        state
-        for state in hass.states.async_all("weather")
-        if state.state not in ("unknown", "unavailable")
-        and state.attributes.get("supported_features", 0)
-        & WeatherEntityFeature.FORECAST_HOURLY
-    ]
-    if len(entities) != 1:
-        return {}
-    entity = entities[0]
-    unit = entity.attributes.get("temperature_unit", hass.config.units.temperature_unit)
-    async with asyncio.timeout(3):
-        data = await hass.services.async_call(
-            "weather",
-            "get_forecasts",
-            {"entity_id": entity.entity_id, "type": "hourly"},
-            blocking=True,
-            return_response=True,
-        )
-    result = {}
-    for item in data[entity.entity_id]["forecast"]:
-        dt = datetime.fromisoformat(item["datetime"])
-        if dt.tzinfo is None:
-            continue
-        temperature = TemperatureConverter.convert(
-            float(item["temperature"]), unit, UnitOfTemperature.CELSIUS
-        )
-        if -60 <= temperature <= 65:
-            row = {"outdoorTemperatureC": temperature}
-            humidity = item.get("humidity")
-            if type(humidity) in (float, int) and 1 <= humidity <= 100:
-                row["outdoorHumidity"] = humidity
-            result[int(dt.timestamp())] = row
-    return result
+def local_weather(hass, now):
+    runtime = getattr(hass, "data", {}).get(_KEY)
+    return runtime.weather.local(now) if runtime and not runtime.closed else []
 
 
 def household_rows(hass, rows):
@@ -259,8 +224,7 @@ class LinkedAutopilot:
         self.lock = asyncio.Lock()
         self.closed = False
         self.offers = {}
-        self.weather = {}
-        self.weather_due = 0
+        self.weather = WeatherCache(hass)
 
     def payload(self):
         plan = current(self.hass)
@@ -271,28 +235,11 @@ class LinkedAutopilot:
         return {"siteId": plan.site, "offers": offers} if offers else {}
 
     async def with_weather(self, plan):
-        if time() >= self.weather_due:
-            self.weather_due = time() + 900
-            try:
-                self.weather = await _weather(self.hass)
-            except (
-                TimeoutError,
-                HomeAssistantError,
-                ClientError,
-                ValueError,
-                TypeError,
-                KeyError,
-                OverflowError,
-                AttributeError,
-            ):
-                self.weather = {}
+        await self.weather.refresh()
         rows = []
         for slot in plan.rows:
             at = datetime.fromisoformat(slot["start"]).timestamp()
-            point = max(
-                (key for key in self.weather if key <= at < key + 3600), default=None
-            )
-            rows.append({**slot, **self.weather.get(point, {})})
+            rows.append({**slot, **self.weather.rows.get(at, {})})
         return Forecast(plan.site, plan.plan, plan.expires, tuple(rows))
 
     @callback

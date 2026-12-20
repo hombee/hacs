@@ -44,6 +44,17 @@ async def test_observations_on_device_and_translated(hass):
     pump = _state(hass, "intelligence_pump_cop")
     recovery = _state(hass, "intelligence_recovery_efficiency")
     assert pump.state == recovery.state == "unknown"
+    key = "intelligence_temperature_forecast_error_1h"
+    assert _state(hass, key).state == "unknown"
+    control = entry.runtime_data.intelligence
+    control.model = {"forecast_quality": {"1": [3, 0.5, -0.4, 0.36]}}
+    control.notify()
+    await hass.async_block_till_done()
+    score = _state(hass, key)
+    assert float(score.state) == 0.5
+    assert score.attributes["samples"] == 3
+    assert score.attributes["bias_c"] == -0.4
+    assert score.attributes["rmse_c"] == 0.6
     assert pump.attributes["reason"] == "inactive"
     assert recovery.attributes["reason"] == "inactive_or_partial_recovery"
     await hass.config_entries.async_unload(entry.entry_id)

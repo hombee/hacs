@@ -24,6 +24,7 @@ from .coordinator import HombeeAirRuntime
 from .entity import device_info
 from .intelligence.air_performance import OUTPUT_KEYS
 from .intelligence.filters import FILTER_KEYS
+from .intelligence.forecast_quality import HORIZONS, metrics
 
 type _Row = Mapping[str, Any]
 type _Listener = Callable[[], None]
@@ -353,6 +354,18 @@ def observation_sensors(
         attributes=("groups",),
     )
     control = runtime.intelligence
+    for hours in HORIZONS:
+        yield sensor(
+            f"temperature_forecast_error_{hours}h",
+            lambda hours=hours: metrics(control.model, hours),
+            "mae_c",
+            icon="mdi:chart-line",
+            unit=UnitOfTemperature.CELSIUS,
+            device_class=SensorDeviceClass.TEMPERATURE_DELTA,
+            precision=2,
+            attributes=("samples", "rmse_c", "bias_c"),
+            sources=(partial(async_dispatcher_connect, control.hass, control.signal),),
+        )
     safety = partial(
         sensor,
         sources=(

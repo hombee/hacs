@@ -19,6 +19,7 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.storage import Store
 
 from ..autopilot import linked
+from ..autopilot.weather import current_conditions
 from ..const import (
     FAN_AUTO,
     FAN_MODE_TO_GEAR,
@@ -1498,6 +1499,8 @@ class AirIntelligence:
             (runner.current_forecast for runner, _ in self.mapped() if runner.active),
             [],
         )
+        if not linked_plan:
+            rows = [*rows, *linked.local_weather(self.hass, now)]
         slots = quarter_forecast(rows, linked_plan, now)
         return (
             linked.allocate(self.hass, self.entry.entry_id, slots)
@@ -1535,6 +1538,7 @@ class AirIntelligence:
             return {"reason": "defrost"}, []
         if not planning:
             return self.last_decision, []
+        sample.update(current_conditions(self.hass, sample["now"]))
         return await self.solve(sample, linked_plan)
 
     def _fan_limits(self, raw, sample, reason, active, linked_plan):

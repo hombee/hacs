@@ -757,6 +757,62 @@
           "external": "External"
         }
       },
+      "intelligence_temperature_forecast_error_1h": {
+        "name": "HAI: Room temperature forecast MAE (1 h)",
+        "state_attributes": {
+          "samples": {
+            "name": "Scored forecasts"
+          },
+          "rmse_c": {
+            "name": "Root mean square error (°C)"
+          },
+          "bias_c": {
+            "name": "Mean forecast minus observation (°C)"
+          }
+        }
+      },
+      "intelligence_temperature_forecast_error_3h": {
+        "name": "HAI: Room temperature forecast MAE (3 h)",
+        "state_attributes": {
+          "samples": {
+            "name": "Scored forecasts"
+          },
+          "rmse_c": {
+            "name": "Root mean square error (°C)"
+          },
+          "bias_c": {
+            "name": "Mean forecast minus observation (°C)"
+          }
+        }
+      },
+      "intelligence_temperature_forecast_error_6h": {
+        "name": "HAI: Room temperature forecast MAE (6 h)",
+        "state_attributes": {
+          "samples": {
+            "name": "Scored forecasts"
+          },
+          "rmse_c": {
+            "name": "Root mean square error (°C)"
+          },
+          "bias_c": {
+            "name": "Mean forecast minus observation (°C)"
+          }
+        }
+      },
+      "intelligence_temperature_forecast_error_24h": {
+        "name": "HAI: Room temperature forecast MAE (24 h)",
+        "state_attributes": {
+          "samples": {
+            "name": "Scored forecasts"
+          },
+          "rmse_c": {
+            "name": "Root mean square error (°C)"
+          },
+          "bias_c": {
+            "name": "Mean forecast minus observation (°C)"
+          }
+        }
+      },
       "intelligence_supply_filter_status": {
         "name": "HAI: supply filter {number} status",
         "state": {

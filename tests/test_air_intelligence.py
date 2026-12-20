@@ -759,9 +759,17 @@ async def test_changed_during_solve_rejects_stale_result(hass, unit):
 async def test_weather_conversion_and_shared_site_budgets(hass, unit):
     runtime = hass.data["hombee_linked_autopilot"]
     plan = linked.decode(_live_forecast(), time())
-    point = {"datetime": plan.rows[0]["start"], "temperature": 50, "humidity": 74}
+    point = {
+        "datetime": plan.rows[0]["start"],
+        "temperature": 50,
+        "humidity": 74,
+        "wind_speed": 18,
+        "cloud_coverage": 60,
+    }
     hass.states.async_set(
-        "weather.site", "cloudy", {"supported_features": 2, "temperature_unit": "°F"}
+        "weather.site",
+        "cloudy",
+        {"supported_features": 2, "temperature_unit": "°F", "wind_speed_unit": "km/h"},
     )
 
     async def weather(call):
@@ -774,6 +782,8 @@ async def test_weather_conversion_and_shared_site_budgets(hass, unit):
     result = await runtime.with_weather(plan)
     assert result.rows[0]["outdoorTemperatureC"] == pytest.approx(10)
     assert result.rows[3]["outdoorHumidity"] == 74
+    assert result.rows[0]["windSpeedMps"] == 5
+    assert 0 <= result.rows[2]["solarEstimateWm2"] <= 1100
     assert "outdoorTemperatureC" not in result.rows[4]
     runtime.plan = result
     start = int(time() // 900) * 900

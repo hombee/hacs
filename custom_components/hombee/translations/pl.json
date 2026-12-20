@@ -757,6 +757,62 @@
           "external": "Zewnętrzna"
         }
       },
+      "intelligence_temperature_forecast_error_1h": {
+        "name": "HAI: Średni błąd bezwzględny prognozy temperatury w domu za 1 h",
+        "state_attributes": {
+          "samples": {
+            "name": "Liczba porównań"
+          },
+          "rmse_c": {
+            "name": "Pierwiastek błędu średniokwadratowego (°C)"
+          },
+          "bias_c": {
+            "name": "Średnia różnica prognoza minus pomiar (°C)"
+          }
+        }
+      },
+      "intelligence_temperature_forecast_error_3h": {
+        "name": "HAI: Średni błąd bezwzględny prognozy temperatury w domu za 3 h",
+        "state_attributes": {
+          "samples": {
+            "name": "Liczba porównań"
+          },
+          "rmse_c": {
+            "name": "Pierwiastek błędu średniokwadratowego (°C)"
+          },
+          "bias_c": {
+            "name": "Średnia różnica prognoza minus pomiar (°C)"
+          }
+        }
+      },
+      "intelligence_temperature_forecast_error_6h": {
+        "name": "HAI: Średni błąd bezwzględny prognozy temperatury w domu za 6 h",
+        "state_attributes": {
+          "samples": {
+            "name": "Liczba porównań"
+          },
+          "rmse_c": {
+            "name": "Pierwiastek błędu średniokwadratowego (°C)"
+          },
+          "bias_c": {
+            "name": "Średnia różnica prognoza minus pomiar (°C)"
+          }
+        }
+      },
+      "intelligence_temperature_forecast_error_24h": {
+        "name": "HAI: Średni błąd bezwzględny prognozy temperatury w domu za 24 h",
+        "state_attributes": {
+          "samples": {
+            "name": "Liczba porównań"
+          },
+          "rmse_c": {
+            "name": "Pierwiastek błędu średniokwadratowego (°C)"
+          },
+          "bias_c": {
+            "name": "Średnia różnica prognoza minus pomiar (°C)"
+          }
+        }
+      },
       "intelligence_supply_filter_status": {
         "name": "HAI: filtr nawiewu {number} - stan",
         "state": {

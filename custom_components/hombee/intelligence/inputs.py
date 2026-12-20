@@ -211,6 +211,8 @@ def quarter_forecast(rows, plan, now):
             ("export_price", "sellPrice"),
             ("outdoor_temperature", "outdoorTemperatureC"),
             ("outdoor_humidity", "outdoorHumidity"),
+            ("wind_m_s", "windSpeedMps"),
+            ("solar_estimate_w_m2", "solarEstimateWm2"),
             ("marginal_price", "marginalPrice"),
             ("storage_kw", "storageKw"),
             ("headroom_kw", "headroomKw"),
