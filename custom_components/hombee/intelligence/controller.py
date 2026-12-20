@@ -955,7 +955,13 @@ class AirIntelligence:
             if (
                 key in self.bms.commands
                 and previous
-                and previous[1] == actual == 100
+                and actual == 100
+                and (
+                    previous[1] == actual
+                    # A stop may have been journaled but not reached the PLC.
+                    # Never infer a run command from a new takeover's base.
+                    or (base != actual and previous[1:] == [0, actual])
+                )
                 and (await self.read([key]))[key] == actual
             ):
                 # Keep both outcomes until readback. Propagate the storage

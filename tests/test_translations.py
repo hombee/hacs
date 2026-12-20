@@ -9,7 +9,6 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.icon import async_get_icons
 from homeassistant.helpers.translation import async_get_translations
-from scripts.observation_translations import observation_translations
 
 from custom_components.hombee.air_panel import PANEL_FLAGS, PANEL_SENSORS
 from custom_components.hombee.catalog_translations import (
@@ -28,6 +27,7 @@ from custom_components.hombee.sensor import (
     _HAI_BMS_PHASE_OPTIONS,
     _HAI_STATUS_OPTIONS,
 )
+from scripts.observation_translations import observation_translations
 
 COMPONENT_PATH = Path("custom_components/hombee")
 

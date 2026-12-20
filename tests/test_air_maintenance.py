@@ -22,6 +22,7 @@ from custom_components.hombee.intelligence.filters import (
 )
 from custom_components.hombee.intelligence.maintenance import (
     AirMaintenance,
+    _restore,
     async_remove_maintenance,
 )
 
@@ -185,7 +186,8 @@ def test_recovery_excludes_mixed_supply_and_marks_proxy():
     )
 
 
-def test_pump_uses_only_isolated_stable_samples_in_matching_weather():
+@pytest.fixture
+def pump_run():
     pump = PumpPerformance()
     history = {}
     raw = {
@@ -205,21 +207,64 @@ def test_pump_uses_only_isolated_stable_samples_in_matching_weather():
         },
     }
 
-    def sample(day, *, power=1, outside=10, defrosting=False):
+    def sample(
+        day, *, power=1, outside=10, defrosting=False, supply=30, channel="coil"
+    ):
         return pump.observe(
             history,
             raw,
-            {"coil_inlet": 20, "supply": 30, "outdoor": outside},
+            {"coil_inlet": 20, "supply": supply, "outdoor": outside},
             power=power,
             flow=1000,
             day=day,
             elapsed=10,
-            channel="coil",
+            channel=channel,
             kind="air_to_air",
             defrosting=defrosting,
             options={},
         )
 
+    return raw, history, sample
+
+
+@pytest.mark.parametrize("variable", ["output", "power", "lift", "all", "pc1"])
+def test_fluctuating_operation_cannot_qualify_for_pump_comparison(pump_run, variable):
+    raw, history, sample = pump_run
+    channel = "pc1" if variable == "pc1" else "coil"
+    if channel == "pc1":
+        raw.update(
+            do_heat_cool_com_dout_val=0,
+            do_pc1_com_dout_val=1,
+            do_pc1_heat_dout_val=1,
+            do_pc1_cool_dout_val=0,
+        )
+    output = "pc1_heat_req_final" if channel == "pc1" else "ao_heat_cool_aout_val"
+    for i in range(150):
+        raw[output] = 300 if i % 2 and variable in ("output", "all", "pc1") else 1000
+        result = sample(
+            1,
+            channel=channel,
+            power=1.5 if i % 2 and variable in ("power", "all") else 1,
+            supply=27 if i % 2 and variable == "lift" else 30,
+        )
+        assert result["sensible_cop"] is None
+    assert "bins" not in history
+    raw[output] = 1000
+    for _ in range(60):
+        assert sample(1, channel=channel)["sensible_cop"] is None
+    assert sample(1, channel=channel)["sensible_cop"] is not None
+    assert next(iter(history["bins"].values()))[0][1] == 0
+
+
+def test_pump_slow_power_drift_restarts_stabilization(pump_run):
+    _, history, sample = pump_run
+    for i in range(150):
+        assert sample(1, power=1 + 0.005 * i)["sensible_cop"] is None
+    assert "bins" not in history
+
+
+def test_pump_uses_only_isolated_stable_samples_in_matching_weather(pump_run):
+    raw, _, sample = pump_run
     assert sample(1)["sensible_cop"] is None
     for day in range(1, 7):
         for _ in range(125):
@@ -315,8 +360,22 @@ def test_stable_filter_pressure_loss_is_normalized_across_flow_drift():
 
 def test_sustained_pump_loss_keeps_reference_days():
     history = {}
-    for day in range(1, 30):
+    for day in range(1, 366):
         result = _compare(history, "heating", day, 4 if day <= 3 else 3, 600)
+        if day >= 6:
+            assert result["degradation_pct"] == 25
+        if day == 183:
+            history = _restore({"pump": json.loads(json.dumps(history))})["pump"]
     assert result["baseline_cop"] == 4
     assert result["degradation_pct"] == 25
     assert len(history["bins"]["heating"]) <= 14
+
+
+def test_only_recent_comparison_days_expire_after_a_gap():
+    history = {}
+    for day in range(1, 7):
+        _compare(history, "heating", day, 4 if day <= 3 else 3, 600)
+    for day in (200, 201):
+        result = _compare(history, "heating", day, 3, 600)
+        assert "degradation_pct" not in result
+    assert _compare(history, "heating", 202, 3, 600)["degradation_pct"] == 25

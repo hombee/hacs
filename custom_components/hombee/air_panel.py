@@ -258,13 +258,23 @@ def input_channel(index: float | None) -> str | None:
 # Keep each enable/value pair in the same response, including all six
 # interlocks. Only two requests are needed for a pre-write safety check.
 _CRITICAL = ("alarms", "interlocks")
+_SAFETY_PROBES = frozenset(
+    PROBE_ENABLE[key]
+    for key in (
+        "ain_afreeze_ret_wat_sens_val",
+        "supply_air_pval_mdb",
+        "return_air_pval_mdb",
+        "supply_temperature",
+        "outdoor_temperature",
+        "supply_humidity",
+    )
+)
 _GROUPS = {
     "alarms": frozenset(
         (
             *(point.variable for point in PANEL_ALARMS),
             "UnitWorkPermit",
-            "AIN_AFreezeRetWatSens.Enabled",
-            "AIN_SupplyAirP.Enabled",
+            *_SAFETY_PROBES,
         )
     ),
     "interlocks": frozenset(
@@ -273,8 +283,7 @@ _GROUPS = {
     "probes": frozenset(
         n
         for n in PROBE_ENABLE.values()
-        if not n.startswith("AIN_Aux")
-        and n not in ("AIN_AFreezeRetWatSens.Enabled", "AIN_SupplyAirP.Enabled")
+        if not n.startswith("AIN_Aux") and n not in _SAFETY_PROBES
     ),
     "configuration": frozenset(
         n for n in _VARIABLES if n.startswith(("AIN_Aux", "En_"))

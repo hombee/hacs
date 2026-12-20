@@ -48,7 +48,7 @@ eight groups covering 77 names. For an assigned input, one additional
 request reads the dynamic channels together with their indices and units.
 A changed binding invalidates the batch. All of these reads are local.
 
-Twenty safety fields use two batches on the ten-second schedule. HAI checks
+Twenty-four safety fields use two batches on the ten-second schedule. HAI checks
 the critical groups again for control, including a new read before an
 energizing write on a known panel. Slower groups normally update about once
 a minute. Stale data expires after 25 seconds for safety and 150 seconds for

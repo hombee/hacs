@@ -98,8 +98,19 @@ is never assumed. Without suitable measurements, use the contact and schedule.
   upstream of the coil. Once selected, the inlet reading is also a BMS
   interlock. It must report in °C at least every 60 seconds, even at a
   constant temperature. Missing or stale data puts BMS control on hold.
-  Compare only similar weather, flow and direction
-  after stable isolated operation. This estimate excludes latent heat.
+  The estimate excludes latent heat. It requires ten uninterrupted minutes of
+  isolated operation in one direction, with power within 10% and temperature
+  lift within 0.5 °C of their starting readings. Output must stay in the same
+  five-percentage-point band. The comparison also groups outdoor and inlet
+  temperatures in 2 °C bands and airflow in roughly 10% bands.
+- Each qualifying day needs ten minutes of accepted readings after stabilization.
+  HAI keeps the first three qualifying days as a reference and compares their
+  median with the median of the latest three other qualifying days within
+  180 days. A reference spread above 20% of its median prevents comparison.
+  The reference stays fixed through a long loss of performance. HAI keeps
+  up to 14 daily summaries per group and 32 groups per unit, evicting the
+  least recently used group first. Changing the pump channel, coil type,
+  or mapped power, airflow or coil inlet sensor starts a new comparison.
 - For recovery, measure the wet inlet when it differs from zone return.
   A return-based proxy is labeled separately. Low temperature differences
   and partial recovery prevent a reliable direct efficiency estimate.

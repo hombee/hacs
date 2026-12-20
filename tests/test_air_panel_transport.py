@@ -80,11 +80,28 @@ async def test_fixed_batch_plan_and_pair_integrity(panel):
     assert len(batches) == 8
     assert len(_VARIABLES) == len(coordinator.data) == 77
     assert set.union(*batches) == set(_VARIABLES) == set(coordinator.data)
-    assert len(batches[0] | batches[1]) == 20
+    assert len(batches[0] | batches[1]) == 24
     assert coordinator.health == "ok"
     for point in PANEL_FLAGS + PANEL_OUTPUTS:
         if point.enabled_by:
             assert any({point.variable, point.enabled_by} <= b for b in batches)
+
+
+async def test_forced_reads_notice_disabled_temperature_and_pressure_changes(panel):
+    coordinator, device = panel
+    changes = {
+        "AIN_SupplyTemp.Enabled": 0,
+        "AIN_ExtTemp.Enabled": 0,
+        "AIN_SupplyHum.Enabled": 0,
+        "AIN_ReturnAirP.Enabled": 1,
+    }
+    device.values.update({name: 1 - flag for name, flag in changes.items()})
+    await coordinator.async_refresh()
+    device.batches.clear()
+    device.values.update(changes)
+    await coordinator.async_refresh_critical(force=True)
+    assert len(device.batches) == 2
+    assert changes.items() <= coordinator.data.items()
 
 
 async def test_group_failures_expiration_and_recovery(panel):

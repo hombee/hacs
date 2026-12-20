@@ -18,6 +18,7 @@ _REQUESTS = {
     "humidifier": "humidifier_request",
 }
 OUTPUT_KEYS = tuple(_REQUESTS)
+_STABILIZATION_SECONDS = 600
 
 
 def _track(history, before, current, elapsed):
@@ -167,6 +168,10 @@ def _isolated(raw, channel):
     )
 
 
+def _qualified(row):
+    return row[1] >= 600 and valid(row[2], 0.25, 10)
+
+
 def _compare(history, key, day, ratio, elapsed):
     """Compare medians of separate days at similar temperatures and airflow."""
     bins = history.setdefault("bins", {})
@@ -174,23 +179,21 @@ def _compare(history, key, day, ratio, elapsed):
         oldest = min(bins, key=lambda k: bins[k][-1][0])
         del bins[oldest]
     days = bins.setdefault(key, [])
-    days[:] = [row for row in days if day - 180 <= row[0] <= day]
+    if days and days[-1][0] > day:
+        # A clock correction must not destroy the original reference.
+        return {"matched_days": 0}
     if not days or days[-1][0] != day:
+        # Pin the first three qualifying days independently of the rolling
+        # comparison window. Keep chronological order across storage reloads.
+        reference = [row for row in days if _qualified(row)][:3]
+        recent = [row for row in days if row[0] > day - 180 and row not in reference]
+        days[:] = sorted(reference + recent[-10:])
         days.append([day, 0, ratio])
-        # Retain three qualified reference days alongside recent operation.
-        # A persistent loss must not silently become the next baseline.
-        if len(days) > 14:
-            reference = [row for row in days[:-1] if row[1] >= 600][:3]
-            days[:] = reference + [row for row in days if row not in reference][-11:]
     _, seconds, mean = days[-1]
     if elapsed:
         seconds += elapsed
         days[-1] = [day, seconds, mean + elapsed * (ratio - mean) / seconds]
-    comparable = [
-        value
-        for _, duration, value in days
-        if duration >= 600 and valid(value, 0.25, 10)
-    ]
+    comparable = [row[2] for row in days if _qualified(row)]
     data = {"matched_days": len(comparable)}
     if len(comparable) >= 6:
         baseline = median(comparable[:3])
@@ -210,6 +213,21 @@ class PumpPerformance:
         self.last = None
         self.steady = 0
         self.condition = None
+
+    def _stable(self, key, power, lift, elapsed):
+        # Compare with the start of the run so slow ramps also restart the timer.
+        if (
+            self.condition is not None
+            and self.condition[0] == key
+            and 0 < elapsed <= 25
+            and abs(power - self.condition[1]) <= 0.1 * self.condition[1]
+            and abs(lift - self.condition[2]) <= 0.5
+        ):
+            self.steady += elapsed
+        else:
+            self.condition = (key, power, lift)
+            self.steady = 0
+        return self.steady >= _STABILIZATION_SECONDS
 
     def observe(
         self,
@@ -243,7 +261,7 @@ class PumpPerformance:
                 history.clear()
             history.pop("bins", None)
             history["source"] = source
-            self.last = None
+            self.last = self.condition = None
         direction = _direction(raw, channel)
         mode = direction if direction in ("heat", "cool") else None
         previous = self.last
@@ -286,20 +304,20 @@ class PumpPerformance:
         kw = AIR_KW * flow * lift
         ratio = kw / power
         if not (2 <= lift <= 40 and 0.25 <= ratio <= 10):
+            self.condition = None
             self.steady = 0
             return data
         flow_bin = round(log(flow, 1.1))
-        key = f"{mode}/{round(outside / 2)}/{round(inlet / 2)}/{flow_bin}"
-        self.steady = (
-            self.steady + elapsed
-            if elapsed and self.condition == key and previous == mode
-            else 0
-        )
-        self.condition = key
+        output = raw[bms.OUTPUT if channel == "coil" else f"{channel}_{mode}_req_final"]
+        # PLC output in tenths of a percent. Keep different loads separate
+        # across days while allowing power and delivered heat to change.
+        load_bin = round(output / 50)
+        key = f"{mode}/{round(outside / 2)}/{round(inlet / 2)}/{flow_bin}/{load_bin}"
         data["reason"] = "stabilizing"
-        if self.steady >= 600:
+        if self._stable(key, power, lift, elapsed):
             data.update(
                 sensible_kw=round(kw, 2), sensible_cop=round(ratio, 2), reason=None
             )
-            data.update(_compare(history, key, day, ratio, elapsed))
+            accepted = min(elapsed, self.steady - _STABILIZATION_SECONDS)
+            data.update(_compare(history, key, day, ratio, accepted))
         return data

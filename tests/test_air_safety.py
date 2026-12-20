@@ -23,6 +23,7 @@ from custom_components.hombee.intelligence.inputs import (
     panel_interlock,
     water_status,
 )
+from custom_components.hombee.modbus_client import HombeeAirModbusError
 from custom_components.hombee.probes import probe_value
 
 __all__ = ["direct", "pc_unit", "pump", "unit"]
@@ -483,11 +484,19 @@ async def test_real_panel_revokes_permit_between_plan_and_write(hass, unit):
         assert not (await control.store.async_load())["outputs"]
 
 
-async def _check_failed_stop_journal(client, control, key):
+async def _check_failed_stop_journal(client, control, key, fail_first):
     assert client.raw[key] == control.owned[key][1] == 100
     client.writes.clear()
     with patch.object(control.runtime, "panel", _panel({"UnitWorkPermit": 0})):
         with patch.object(control, "save", side_effect=HomeAssistantError("disk full")):
+            if fail_first:
+                with patch.object(
+                    client, "async_write", side_effect=HombeeAirModbusError("offline")
+                ) as failed_write:
+                    await control.handback("panel_inhibit")
+                failed_write.assert_called_once()
+                assert client.raw[key] == 100 and control.owned[key] == [101, 0, 100]
+                assert control.attributes["restore_pending"]
             await control.run(force=True)
             assert client.writes == [(key, 0)]
             assert client.raw[key] == control.owned[key][1] == 0
@@ -500,27 +509,34 @@ async def _check_failed_stop_journal(client, control, key):
         assert (key, 100) not in client.writes
 
 
-async def test_coil_lost_permit_stops_even_when_journal_fails(pump):
+@pytest.mark.parametrize("fail_first", [False, True])
+async def test_coil_lost_permit_stops_even_when_journal_fails(pump, fail_first):
     client, control, _ = pump
     await heating(pump)
-    await _check_failed_stop_journal(client, control, COIL)
+    await _check_failed_stop_journal(client, control, COIL, fail_first)
 
 
 @pytest.mark.parametrize("channel", ["pc1"])
-async def test_pc_lost_permit_stops_even_when_journal_fails(hass, pc_unit):
+@pytest.mark.parametrize("fail_first", [False, True])
+async def test_pc_lost_permit_stops_even_when_journal_fails(hass, pc_unit, fail_first):
     client, control, clock = pc_unit
     await _switch(hass, True)
     await control.run(force=True)
     clock[0] += 181
     await control.run(force=True)
-    await _check_failed_stop_journal(client, control, control.bms.commands[0])
+    await _check_failed_stop_journal(
+        client, control, control.bms.commands[0], fail_first
+    )
 
 
-@pytest.mark.parametrize(("owned", "actual"), [(False, 100), (True, 30)])
+@pytest.mark.parametrize(
+    ("owned", "actual"),
+    [(None, 100), ([101, 100], 30), ([100, 0, 100], 100), ([101, 0, 100], 30)],
+)
 async def test_failed_journal_never_takes_over_a_foreign_output(unit, owned, actual):
     client, control = unit
     if owned:
-        control.owned[COIL] = [101, 100]
+        control.owned[COIL] = owned
     client.raw[COIL] = actual
     with (
         patch.object(control, "save", side_effect=HomeAssistantError("disk full")),
@@ -528,7 +544,7 @@ async def test_failed_journal_never_takes_over_a_foreign_output(unit, owned, act
     ):
         await control.journal_pump_stop(COIL, 100, {})
     assert not client.writes
-    assert (COIL in control.owned) is owned
+    assert control.owned.get(COIL) == owned
 
 
 async def test_failed_meter_checkpoint_retains_modbus_and_retries(hass):
