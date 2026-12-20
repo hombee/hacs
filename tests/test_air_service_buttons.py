@@ -1,12 +1,13 @@
 """Exercise Home Assistant's button services against simulated PLC registers."""
 
+from time import time
 from unittest.mock import patch
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from test_air_components import SUPPLY, direct
-from test_air_intelligence import _panel, _switch
+from test_air_intelligence import _live_forecast, _panel, _switch
 
 from custom_components.hombee.const import DOMAIN
 from custom_components.hombee.intelligence.alarm_reset import RESET
@@ -36,12 +37,14 @@ async def press(hass, key):
     await hass.async_block_till_done()
 
 
-def panel():
+def panel(*, return_enabled=False):
     return _panel(
         {
             "UnitWorkPermit": 1,
             "DIN_SupplyAirFlwSw.Enabled": 1,
             "DIN_SupplyAirFlwSw.Val": 0,
+            "DIN_ReturnAirFlwSw.Enabled": int(return_enabled),
+            "DIN_ReturnAirFlwSw.Val": 0,
         }
     )
 
@@ -225,12 +228,7 @@ async def test_stuck_high_readback_does_not_enable(hass, direct):
     assert not control.enabled and client.writes == [(RESET, 1), (RESET, 0)]
 
 
-@pytest.mark.parametrize("end", ["cancel", "complete", "pressure"])
-async def test_manual_sweep_lowers_controller_minimum_every_thirty_seconds(
-    hass, direct, end
-):
-    client, control = direct
-    minimum = "min_supply_fan_set_value"
+def prepare_sweep(hass, client, control, *, nominal=3600, return_min=15):
     client.raw.update(
         do_heat_cool_com_dout_val=0,
         do_heat_cool_heat_dout_val=0,
@@ -243,12 +241,86 @@ async def test_manual_sweep_lowers_controller_minimum_every_thirty_seconds(
         supply_fan_request=300,
         return_fan_request=300,
         min_supply_fan_set_value=30,
-        min_return_fan_set_value=15,
+        min_return_fan_set_value=return_min,
     )
     hass.config_entries.async_update_entry(
-        control.entry, options={"nominal_air_flow_m3h": 3600, "rated_wet_flow_m3h": 600}
+        control.entry,
+        options={"nominal_air_flow_m3h": nominal, "rated_wet_flow_m3h": 600},
     )
     control.targets["hvac_mode"] = "fan_only"
+
+
+@pytest.mark.parametrize(
+    ("nominal", "return_min", "interrupt"),
+    [(3600, 15, "command"), (2700, 30, "pressure")],
+)
+async def test_manual_minimum_with_linked_forecast(
+    hass, direct, ws_gateway, *, nominal, return_min, interrupt
+):
+    """Advisory renewals allow a step, actual conflicts roll it back."""
+    client, control = direct
+    prepare_sweep(hass, client, control, nominal=nominal, return_min=return_min)
+    contacts = panel(return_enabled=return_min == 30)
+    runtime = hass.data["hombee_linked_autopilot"]
+    url = f"wss://hombee.app/api/energy/local/instances/{runtime.instance}/ws"
+    forecast = _live_forecast()
+    ws_gateway.reply(url, "linked-autopilot", body=forecast)
+    await runtime.refresh()
+    minimum = "min_supply_fan_set_value"
+    clock = 1000
+    with (
+        patch.object(control.runtime, "panel", contacts),
+        patch(
+            "custom_components.hombee.intelligence.controller.monotonic", lambda: clock
+        ),
+    ):
+        await control.runtime.fast.async_refresh()
+        await _switch(hass, True)
+        assert control.attributes["autopilot_plan"] == forecast["plan"]["planId"]
+        with patch.object(
+            control.filter_scan, "plan", wraps=control.filter_scan.plan
+        ) as scan:
+            await control.run(force=True)
+            assert not scan.call_args.kwargs["permitted"]
+        await press(hass, TEST)
+        assert control.fan_minimum.result == "supply"
+
+        clock += 20
+        forecast = _live_forecast()
+        forecast["plan"]["planId"] += 1
+        forecast["plan"]["slots"][0]["buyPrice"] += 1
+        ws_gateway.reply(url, "linked-autopilot", body=forecast)
+        await runtime.refresh()
+        await hass.async_block_till_done()
+        assert control.applied_plan.plan == forecast["plan"]["planId"]
+        assert client.raw[minimum] == 30
+        clock += 10
+        await control.run()
+        assert client.raw[minimum] == client.raw[SUPPLY] == 29
+        assert control.last_decision["diagnostics"]["source"] == "autopilot"
+        assert client.raw["min_return_fan_set_value"] == return_min
+
+        clock += 5
+        client.raw["supply_fan_request"] = 290
+        if interrupt == "command":
+            control.hint = {"temperature": 22, "expires_at": time() + 60}
+        else:
+            client.raw[A24] = 1
+        await control.run()
+        assert control.fan_minimum.result == (
+            "inhibited" if interrupt == "command" else "pressure_loss"
+        )
+        assert client.raw[minimum] == 30
+        assert control.commission.pending is None
+
+
+@pytest.mark.parametrize("end", ["cancel", "complete", "pressure"])
+async def test_manual_sweep_lowers_controller_minimum_every_thirty_seconds(
+    hass, direct, end
+):
+    client, control = direct
+    minimum = "min_supply_fan_set_value"
+    prepare_sweep(hass, client, control)
     clock = 1000
     with (
         patch.object(control.runtime, "panel", panel()),
