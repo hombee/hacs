@@ -457,6 +457,84 @@ async def test_defrost_closed_loop(hass, direct):
     assert client.raw[RESISTOR] == 101
 
 
+async def test_defrost_with_pressure_and_rated_fan(hass, direct):
+    client, control = await _commission(hass, direct, nominal_air_flow_m3h=3600)
+    client.raw.update(
+        alarm_pc1_defrost=True,
+        supply_air_flow_val_mdb=0,
+        supply_air_pval_mdb=72,
+        supply_fan_request=500,
+    )
+    await _switch(hass, True)
+    decision = control.last_decision
+    assert decision["supply_flow_source"] == "pressure"
+    assert decision["supply_flow_measured"] is False
+    assert decision["supply_flow_m3h"] == 1800
+    assert client.raw[RESISTOR] == 42
+    client.raw.update(supply_temperature=210, heater1_req_final=420)
+    await _scan(hass, control)
+    assert client.raw[RESISTOR] == 0
+    client.raw.update(
+        supply_temperature=190, heater1_req_final=0, supply_fan_request=300
+    )
+    await _scan(hass, control)
+    assert control.last_decision["supply_flow_m3h"] == 1080
+    assert client.raw[RESISTOR] == 25
+    client.raw["supply_air_pval_mdb"] = 0
+    await _scan(hass, control)
+    assert client.raw[RESISTOR] == 0
+    assert control.last_decision["supply_flow_source"] == "unconfirmed"
+
+
+async def test_defrost_meter_takes_priority_and_loss_blocks_estimation(hass, direct):
+    client, control = await _commission(hass, direct, nominal_air_flow_m3h=3600)
+    client.raw.update(
+        alarm_pc1_defrost=True, supply_air_pval_mdb=60, supply_fan_request=500
+    )
+    await _switch(hass, True)
+    assert control.last_decision["supply_flow_measured"]
+    assert control.last_decision["supply_flow_m3h"] == 600
+    assert client.raw[RESISTOR] == 14
+    client.raw["supply_air_flow_val_mdb"] = 0
+    await _scan(hass, control)
+    assert client.raw[RESISTOR] == 0
+
+
+async def test_defrost_pressure_switch_and_inhibits(hass, direct):
+    client, control = await _commission(hass, direct, nominal_air_flow_m3h=3600)
+    raw = {
+        **client.raw,
+        **await control.read(components.PERMITS),
+        "supply_air_flow_val_mdb": 0,
+        "supply_air_pval_mdb": 0,
+        "supply_fan_request": 500,
+        "panel_DIN_SupplyAirFlwSw.Enabled": 1,
+        "panel_DIN_SupplyAirFlwSw.Val": 0,
+    }
+    outputs, info = control.backup(raw, time(), True)
+    assert info["supply_flow_source"] == "pressure_switch"
+    assert outputs[RESISTOR] == 42
+    for changes in (
+        {"panel_DIN_SupplyAirFlwSw.Enabled": 0},
+        {"panel_DIN_SupplyAirFlwSw.Val": 1},
+        {"panel_AIN_SupplyAirP.Enabled": 1},
+        {"supply_air_pval_mdb": -32768},
+        {"supply_air_flow_val_mdb": -32768},
+        {"supply_fan_airflow_regulation_active": 1},
+        {"supply_fan_request": 0},
+        {"supply_fan_request": 1001},
+        {"supply_fan_request": 299},
+        {"fans_running": 0},
+    ):
+        outputs, _ = control.backup({**raw, **changes}, time(), True)
+        assert outputs[RESISTOR] == 0, changes
+    hass.config_entries.async_update_entry(
+        control.entry,
+        options={**control.entry.options, "supply_flow_entity": "sensor.missing"},
+    )
+    assert control.backup(raw, time(), True)[0][RESISTOR] == 0
+
+
 async def test_water_slow_coil_and_never_resistance(hass, direct):
     client, control = await _commission(hass, direct, "air_to_water")
     await _switch(hass, True)
@@ -997,81 +1075,3 @@ async def test_removed_hai_options_and_numbers_cleaned_on_reload(hass, direct):
         await hass.async_block_till_done()
     assert dict(entry.options) == {"heater_2_kw": 9}
     assert all(registry.async_get(e) is None for e in obsolete)
-
-
-async def test_defrost_with_pressure_and_rated_fan(hass, direct):
-    client, control = await _commission(hass, direct, nominal_air_flow_m3h=3600)
-    client.raw.update(
-        alarm_pc1_defrost=True,
-        supply_air_flow_val_mdb=0,
-        supply_air_pval_mdb=72,
-        supply_fan_request=500,
-    )
-    await _switch(hass, True)
-    decision = control.last_decision
-    assert decision["supply_flow_source"] == "pressure"
-    assert decision["supply_flow_measured"] is False
-    assert decision["supply_flow_m3h"] == 1800
-    assert client.raw[RESISTOR] == 42
-    client.raw.update(supply_temperature=210, heater1_req_final=420)
-    await _scan(hass, control)
-    assert client.raw[RESISTOR] == 0
-    client.raw.update(
-        supply_temperature=190, heater1_req_final=0, supply_fan_request=300
-    )
-    await _scan(hass, control)
-    assert control.last_decision["supply_flow_m3h"] == 1080
-    assert client.raw[RESISTOR] == 25
-    client.raw["supply_air_pval_mdb"] = 0
-    await _scan(hass, control)
-    assert client.raw[RESISTOR] == 0
-    assert control.last_decision["supply_flow_source"] == "unconfirmed"
-
-
-async def test_defrost_meter_takes_priority_and_loss_blocks_estimation(hass, direct):
-    client, control = await _commission(hass, direct, nominal_air_flow_m3h=3600)
-    client.raw.update(
-        alarm_pc1_defrost=True, supply_air_pval_mdb=60, supply_fan_request=500
-    )
-    await _switch(hass, True)
-    assert control.last_decision["supply_flow_measured"]
-    assert control.last_decision["supply_flow_m3h"] == 600
-    assert client.raw[RESISTOR] == 14
-    client.raw["supply_air_flow_val_mdb"] = 0
-    await _scan(hass, control)
-    assert client.raw[RESISTOR] == 0
-
-
-async def test_defrost_pressure_switch_and_inhibits(hass, direct):
-    client, control = await _commission(hass, direct, nominal_air_flow_m3h=3600)
-    raw = {
-        **client.raw,
-        **await control.read(components.PERMITS),
-        "supply_air_flow_val_mdb": 0,
-        "supply_air_pval_mdb": 0,
-        "supply_fan_request": 500,
-        "panel_DIN_SupplyAirFlwSw.Enabled": 1,
-        "panel_DIN_SupplyAirFlwSw.Val": 0,
-    }
-    outputs, info = control.backup(raw, time(), True)
-    assert info["supply_flow_source"] == "pressure_switch"
-    assert outputs[RESISTOR] == 42
-    for changes in (
-        {"panel_DIN_SupplyAirFlwSw.Enabled": 0},
-        {"panel_DIN_SupplyAirFlwSw.Val": 1},
-        {"panel_AIN_SupplyAirP.Enabled": 1},
-        {"supply_air_pval_mdb": -32768},
-        {"supply_air_flow_val_mdb": -32768},
-        {"supply_fan_airflow_regulation_active": 1},
-        {"supply_fan_request": 0},
-        {"supply_fan_request": 1001},
-        {"supply_fan_request": 299},
-        {"fans_running": 0},
-    ):
-        outputs, _ = control.backup({**raw, **changes}, time(), True)
-        assert outputs[RESISTOR] == 0, changes
-    hass.config_entries.async_update_entry(
-        control.entry,
-        options={**control.entry.options, "supply_flow_entity": "sensor.missing"},
-    )
-    assert control.backup(raw, time(), True)[0][RESISTOR] == 0
