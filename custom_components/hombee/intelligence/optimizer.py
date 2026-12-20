@@ -20,14 +20,14 @@ from .airflow import (
     flow_evidence,
     update_calibration,
 )
+from .forecast_quality import HORIZONS, metrics, update_quality
 from .model import (
-    AIR_TO_MASS,
-    MASS_TO_AIR,
     clamp,
     correction,
     estimate,
     learned_parameters,
     valid,
+    weather_rate,
 )
 from .plant import DENSITY, Air
 from .psychrometrics import dew_point, enthalpy, humidity_ratio, relative_humidity
@@ -335,6 +335,8 @@ class _Weather:
     storage: float = 0
     headroom: float | None = None
     curtailed: float = 0
+    irradiance: float = 0
+    wind: float = 0
 
 
 def _intervals(now, forecast):
@@ -372,6 +374,10 @@ def _weather(sample: dict, request: dict):
     outdoor = sample["outdoor_temperature"]
     humidity = _get(sample, "outdoor_humidity", 1, 100)
     for at, hours, row in _intervals(sample["now"], forecast):
+        # Hourly feeds often start at the next UTC hour. Use a current
+        # observation only for the near gap, never persist sunshine overnight.
+        current = sample if at < sample["now"] + 900 else {}
+
         hour = int((at - sample["now"]) // 3600)
         external = _get(row, "outdoor_temperature", -60, 65, outdoor)
         rh = _get(row, "outdoor_humidity", 1, 100, humidity)
@@ -388,6 +394,14 @@ def _weather(sample: dict, request: dict):
             _get(row, "storage_kw", 0, 1e6, 0),
             _get(row, "headroom_kw", 0, 1e6),
             _get(row, "curtailed_kw", 0, 1e6, 0),
+            _get(
+                row,
+                "solar_estimate_w_m2",
+                0,
+                1400,
+                _get(current, "solar_estimate_w_m2", 0, 1400, 0),
+            ),
+            _get(row, "wind_m_s", 0, 75, _get(current, "wind_m_s", 0, 75, 0)),
         )
 
 
@@ -409,11 +423,12 @@ class _Path:
     actions: tuple = ()
 
 
-def _passive(plant, air, mass, outside):
+def _passive(plant, air, mass, outside, *, solar, wind):
     loss, _, gain = plant.model["physics"]
     return (
         loss * (outside - air)
-        + AIR_TO_MASS * (mass - air)
+        + plant.model["response"][0] * (mass - air)
+        + weather_rate(plant.model["response"], outside - air, solar, wind)
         + gain
         + (0 if plant.occupied else -0.08)
     )
@@ -561,7 +576,9 @@ def _transition(
     air, mass, ratio, previous, command = state
     coupling = plant.model["physics"][1]
     outside = interval.outdoor + scenario * interval.spread
-    passive = _passive(plant, air, mass, outside)
+    passive = _passive(
+        plant, air, mass, outside, solar=interval.irradiance, wind=interval.wind
+    )
     active_mix = (
         plant.on_mix
         if plant.auto_fan and action.pump_on is True
@@ -645,7 +662,7 @@ def _transition(
     next_air = air + interval.hours * (
         passive + lift + bias + transient + scenario * 0.08
     )
-    next_mass = mass + interval.hours * MASS_TO_AIR * (air - mass)
+    next_mass = mass + interval.hours * plant.model["response"][1] * (air - mass)
     moisture_gain, steam_volume = _moisture_load(
         plant, interval, active_mix, outdoor_air, ratio=ratio, condensate=condensate
     )
@@ -835,14 +852,37 @@ def _actions(sample: dict, plant: _Plant, path: _Path, step: _Weather):
             yield _Action(temperature, option, None)
 
 
-def _plan(sample: dict, plant: _Plant, request: dict) -> _Path:
-    state = (
+def _initial_state(plant):
+    return (
         plant.model["air"],
         plant.model["mass"],
         plant.ratio,
         plant.pump.initial if plant.pump else 0,
         (1.0 if plant.pump.running else 0.0) if plant.pump else 0,
     )
+
+
+def _room_forecast(sample, plant, request, path):
+    """Replay the winning trajectory at exact lead times, including partial slots."""
+    state = _initial_state(plant)
+    result = {}
+    for step, action in zip(_weather(sample, request), path.actions, strict=True):
+        updated, *_ = _transition(plant, step, state, action, 0)
+        hours = HORIZONS[len(result)]
+        if hours == HORIZONS[-1]:
+            # The full 24 h horizon ends exactly at the nominal terminal state.
+            result[hours] = round(path.states[1][0], 4)
+            break
+        offset = sample["now"] + 3600 * hours - step.now
+        if offset <= step.hours * 3600:
+            fraction = clamp(offset / (step.hours * 3600), 0, 1)
+            result[hours] = round(state[0] + fraction * (updated[0] - state[0]), 4)
+        state = updated
+    return result
+
+
+def _plan(sample: dict, plant: _Plant, request: dict) -> _Path:
+    state = _initial_state(plant)
     current = _Action(
         sample["previous_temperature"],
         sample["previous_humidity"],
@@ -890,13 +930,7 @@ def _flexibility(sample, plant, request, path):
     """Replay the plan and fixed comfort reference through the same plant."""
     if plant.hvac_mode in ("off", "fan_only"):
         return []
-    state = (
-        plant.model["air"],
-        plant.model["mass"],
-        plant.ratio,
-        plant.pump.initial if plant.pump else 0,
-        (1.0 if plant.pump.running else 0.0) if plant.pump else 0,
-    )
+    state = _initial_state(plant)
     baseline = state
     reference = _Action(sample["target_temperature"], sample["target_humidity"])
     previous = _Path(
@@ -1028,6 +1062,7 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
     if not fault:
         updated, fault = estimate(sample, model)
     if fault:
+        updated["forecast_quality"] = update_quality(model)
         return {
             "temperature": None,
             "humidity": None,
@@ -1051,6 +1086,10 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         gear, ventilation = adjusted, "fresh_air_floor"
     plant = _plant(sample, updated, request, gear)
     path = _plan(sample, plant, request)
+    predictions = _room_forecast(sample, plant, request, path)
+    updated["forecast_quality"] = update_quality(
+        model, sample["now"], sample["temperature"], predictions
+    )
     action = path.first
     chosen_speeds = None
     active_fan_kw = plant.fan_kw
@@ -1097,6 +1136,12 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "air_temperature": round(updated["air"], 3),
         "mass_temperature": round(updated["mass"], 3),
         "model_updates": updated["updates"],
+        "air_mass_exchange_per_h": updated["response"][0],
+        "mass_time_constant_h": round(1 / updated["response"][1], 2),
+        "solar_gain_per_kw_m2": updated["response"][2],
+        "wind_loss_per_m_s": updated["response"][3],
+        "solar_estimate_w_m2": updated["solar_estimate_w_m2"],
+        "wind_m_s": updated["wind_m_s"],
         "innovation": updated["innovation"],
         "residual_weight": round(1 / (1 + exp(-updated["log_odds"])), 4),
         "trend_weight": round(1 / (1 + exp(-updated["trend_odds"])), 4),
@@ -1123,7 +1168,12 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "maximum_air_flow_m3h": sample.get("maximum_air_flow_m3h"),
         "supply_coupling": updated["physics"][1],
         "passive_rate": _passive(
-            plant, updated["air"], updated["mass"], sample["outdoor_temperature"]
+            plant,
+            updated["air"],
+            updated["mass"],
+            sample["outdoor_temperature"],
+            solar=updated["solar_estimate_w_m2"] or 0,
+            wind=updated["wind_m_s"] or 0,
         ),
         **ratings(sample),
         "coil_type": plant.pump.kind if plant.pump else None,
@@ -1147,6 +1197,10 @@ def decide(sample: dict, model: dict) -> tuple[dict, dict]:
         "mode": ventilation,
         "source": "autopilot" if request else "local",
     }
+    for hours, prediction in predictions.items():
+        diagnostics[f"forecast_temperature_{hours}h_c"] = prediction
+        for key, value in metrics(updated, hours).items():
+            diagnostics[f"forecast_{hours}h_{key}"] = value
     return {
         **(
             {"flexibility": _flexibility(sample, plant, request, path)}

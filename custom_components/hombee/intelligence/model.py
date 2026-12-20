@@ -1,8 +1,8 @@
 """Small, serializable per-unit thermal model. Temperatures in °C, time in hours.
 
 Two capacitances (air and building mass), two resistances (air to outdoors,
-air to mass). The slow mass exchange rates are priors. Only the envelope loss,
-supply coupling and free gains are identified, from actual past observations.
+air to mass). Learn effective exchange rates and weather response from past
+observations separately from the faster envelope, supply and gain estimates.
 """
 
 from __future__ import annotations
@@ -13,6 +13,15 @@ AIR_TO_MASS = 0.30
 MASS_TO_AIR = 0.045
 # Prior, lower and upper bounds in inverse hours (free gains in K/h).
 _PHYSICS = ((0.025, 0.002, 0.10), (0.055, 0.003, 0.15), (0.15, -0.5, 1.0))
+# Effective exchange rates (1/h), solar gain (K/h per kW/m²) and extra
+# envelope loss (1/h per m/s). No claim of absolute thermal capacity.
+_RESPONSE = (
+    (AIR_TO_MASS, 0.08, 0.6),
+    (MASS_TO_AIR, 0.012, 0.12),
+    (0.25, 0.0, 1.5),
+    (0.0008, 0.0, 0.004),
+)
+_WEATHER = {"solar_estimate_w_m2": 1400, "wind_m_s": 75}
 _RESIDUAL = ((0.0, -0.2, 0.2),) * 4
 
 
@@ -91,13 +100,60 @@ def correction(
     return clamp(prediction, -0.2, 0.2) / (1 + exp(-model["log_odds"]))
 
 
+def weather_rate(response, outdoor_delta, solar, wind):
+    """Bound the influence of uncertain irradiance and wind exposure in K/h."""
+    return (
+        response[2] * min(solar, 1000) / 1000
+        + response[3] * min(wind, 15) * outdoor_delta
+    )
+
+
+def _conditions(data):
+    return {
+        key: data[key] if valid(data.get(key), 0, high) else None
+        for key, high in _WEATHER.items()
+    }
+
+
+def _sensitivity(data):
+    value = data.get("mass_sensitivity")
+    return value if valid(value, -60, 60) else 0.0
+
+
+def _learn_response(previous, model, outdoor, mass_delta, error):
+    """Slow projected regression on the local Jacobian of the two-node model."""
+    response = model["response"]
+    solar, wind = _conditions(previous).values()
+    # The slow rate affects room temperature indirectly via prior mass states.
+    features = (
+        mass_delta if abs(mass_delta) >= 0.1 else 0,
+        response[0] * _sensitivity(previous),
+        min(solar or 0, 1000) / 1000,
+        min(wind or 0, 15) * outdoor,
+    )
+    proposed, covariance = _rls(
+        response, model["response_cov"], features, error, _RESPONSE
+    )
+    # Slower than the envelope fit. Never move a dormant coefficient through
+    # a cross-covariance when its observation was missing or uninformative.
+    model["response"] = [
+        old + 0.1 * (new - old) if feature else old
+        for feature, old, new in zip(features, response, proposed, strict=True)
+    ]
+    model["response_cov"] = covariance
+
+
 def _learn(previous: dict, model: dict, dt: float, temperature: float) -> None:
     air = previous["observed"]
     outdoor = previous["outdoor"] - air
     supply = previous["supply"] - air
     physics = (outdoor, supply, 1.0)
-    # Fit the measured change, excluding the fixed inter-node heat exchange.
-    change = temperature - air - dt * AIR_TO_MASS * (previous["mass"] - air)
+    mass_delta = previous["mass"] - air
+    solar, wind = _conditions(previous).values()
+    rate = model["response"][0] * mass_delta + weather_rate(
+        model["response"], outdoor, solar or 0, wind or 0
+    )
+    change = temperature - air - dt * rate
     predicted = sum(a * b for a, b in zip(model["physics"], physics, strict=True))
     error = change - predicted * dt
     basis = _basis(previous["now"], outdoor, supply)
@@ -109,6 +165,7 @@ def _learn(previous: dict, model: dict, dt: float, temperature: float) -> None:
     evidence = (error**2 - (error - residual * dt) ** 2) / (2 * 0.10**2)
     model["log_odds"] = clamp(0.995 * model["log_odds"] + clamp(evidence, -1, 1), -6, 6)
     rate_error = clamp(error / dt, -1.5, 1.5)
+    _learn_response(previous, model, outdoor, mass_delta, rate_error)
     model["physics"], model["physics_cov"] = _rls(
         model["physics"], model["physics_cov"], physics, rate_error, _PHYSICS
     )
@@ -128,13 +185,25 @@ def _filter(previous: dict, model: dict, dt: float) -> float:
     loss, coupling, gains = model["physics"]
     outdoor, supply = previous["outdoor"] - air, previous["supply"] - air
     bias = correction(model, previous["now"], outdoor, supply)
+    exchange, slow, *_ = model["response"]
+    solar, wind = _conditions(previous).values()
+    weather = weather_rate(model["response"], outdoor, solar or 0, wind or 0)
     predicted = air + dt * (
-        loss * outdoor + coupling * supply + gains + AIR_TO_MASS * (mass - air) + bias
+        loss * outdoor
+        + coupling * supply
+        + gains
+        + exchange * (mass - air)
+        + bias
+        + weather
     )
     delta = model["observed"] - predicted
     # P = A P A' + Q. Store only the upper triangle of the symmetric matrix.
-    a, b = 1 - dt * (loss + coupling + AIR_TO_MASS), dt * AIR_TO_MASS
-    c, d = dt * MASS_TO_AIR, 1 - dt * MASS_TO_AIR
+    a, b = (
+        1
+        - dt * (loss + coupling + exchange + model["response"][3] * min(wind or 0, 15)),
+        dt * exchange,
+    )
+    c, d = dt * slow, 1 - dt * slow
     p, q, r = previous["cov"]
     aa = a * a * p + 2 * a * b * q + b * b * r + 0.12 * dt
     am = a * c * p + (a * d + b * c) * q + b * d * r
@@ -143,6 +212,9 @@ def _filter(previous: dict, model: dict, dt: float) -> float:
     model.update(
         air=predicted + ka * delta,
         mass=mass + c * (air - mass) + km * delta,
+        mass_sensitivity=clamp(
+            (d - km * b) * _sensitivity(previous) + dt * (air - mass), -60, 60
+        ),
         cov=[(1 - ka) * aa, (1 - ka) * am, mm - km * am],
     )
     return delta
@@ -188,6 +260,7 @@ def learned_parameters(previous: dict) -> dict:
     """Keep only validated coefficients and sufficient statistics across resets."""
     model = {
         "physics": _parameters(previous, "physics", _PHYSICS),
+        "response": _parameters(previous, "response", _RESPONSE),
         "residual": _parameters(previous, "residual", _RESIDUAL),
     }
     for key, default, low, high in (
@@ -197,7 +270,7 @@ def learned_parameters(previous: dict) -> dict:
     ):
         value = previous.get(key)
         model[key] = value if valid(value, low, high) else default
-    for key, size in (("physics_cov", 3), ("residual_cov", 4)):
+    for key, size in (("physics_cov", 3), ("response_cov", 4), ("residual_cov", 4)):
         value = previous.get(key)
         model[key] = value if _matrix(value, size) else []
     return model
@@ -220,9 +293,16 @@ def _training_window(previous, now):
     window["trend"] = (
         previous.get("trend", 0.0) if valid(previous.get("trend"), -3, 3) else 0.0
     )
+    window.update(_conditions(anchor))
+    window["mass_sensitivity"] = _sensitivity(anchor)
     elapsed = now - window["now"]
     if elapsed > 0:
         fraction = (now - previous["now"]) / elapsed
+        for key, value in _conditions(previous).items():
+            if window[key] is None or value is None:
+                window[key] = None
+            else:
+                window[key] += fraction * (value - window[key])
         for key in ("supply", "outdoor"):
             window[key] += fraction * (previous[key] - window[key])
     return window, elapsed
@@ -235,6 +315,8 @@ def estimate(sample: dict, previous: dict) -> tuple[dict, str | None]:
     supply = sample.get("supply_temperature")
     model = {
         **learned_parameters(previous),
+        **_conditions(sample),
+        "mass_sensitivity": 0.0,
         "now": now,
         "observed": temperature,
         "air": temperature,
@@ -261,7 +343,12 @@ def estimate(sample: dict, previous: dict) -> tuple[dict, str | None]:
     if seconds < 180 and valid(previous.get("trend"), -3, 3):
         model["trend"] = previous["trend"]
     if abs(delta) > 1.5:
-        model.update(air=temperature, mass=temperature, cov=[0.01, 0.0, 1.0])
+        model.update(
+            air=temperature,
+            mass=temperature,
+            cov=[0.01, 0.0, 1.0],
+            mass_sensitivity=0.0,
+        )
         return model, "unexpected_temperature_change"
     delivery = previous.get("delivery_seconds")
     if model["supply"] is not None and (

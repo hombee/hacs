@@ -639,6 +639,43 @@ Predicted cost, energy and power limits are estimates. Without price data,
 the cost score uses a unit price. Local operation requires neither internet
 nor an Autopilot subscription.
 
+### Building response and room forecast errors
+
+HAI learns how quickly room air exchanges heat with the fabric of the
+building and how slowly that mass follows the air. These effective rates
+apply during heating and cooling. The second rate starts at 0.045 per hour
+and stays between 0.012 and 0.12. Its reciprocal in hours describes the
+slow node of the model. It is not a measurement of building heat capacity.
+The filter propagates sensitivity of the hidden mass temperature to that rate.
+Bounded updates feed subsequent plans immediately. Saved coefficients survive
+restarts. An observation gap longer than 15 minutes resets the estimated
+temperatures and prevents training across the gap.
+
+With one available hourly HA weather entity, HAI requests
+`weather.get_forecasts` locally every 15 minutes, with or without a linked
+Autopilot plan. It converts wind to m/s and estimates horizontal irradiance
+in W/m² from solar elevation at the HA location and cloud cover. This is a
+clear-sky approximation with cloud attenuation. Shading and window orientation
+are unknown. The gain coefficient adapts to the site's observed response.
+PV surplus in kW affects energy cost separately. Wind increases heat exchange
+in the direction of the outdoor temperature. The response saturates at
+15 m/s and 1000 W/m². Only recent current conditions train these coefficients.
+When a forecast field is missing, a current value may cover the first
+15 minutes. Missing or ambiguous sources leave the corresponding terms out.
+
+Once an hour HAI stores the nominal room temperature predicted by the selected
+plan for 1, 3, 6 and 24 hours ahead. Later plans cannot rewrite a saved
+prediction. Four HA diagnostic sensors track mean absolute error in °C.
+Attributes report the sample count, root mean square error and signed bias
+(prediction minus observation in °C). A positive bias means the room was
+cooler than predicted. The first valid solve within five minutes after each
+deadline scores that prediction once. Missed deadlines are skipped. A model
+fault clears outstanding predictions and retains accumulated scores. Before
+the first comparison the sensor has no value. Replanning and changes in
+occupancy or settings can also affect the observed error.
+
+### Linked energy plan
+
 With an existing HA to Victron link, Hombee checks the HA administrator
 connection and VRM management access during background discovery every
 five minutes. One installation-wide client reads the confirmed live plan

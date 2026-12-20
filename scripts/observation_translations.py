@@ -45,6 +45,27 @@ def observation_translations(language: str) -> dict:
             }
         entries[f"intelligence_{key}"] = entry
 
+    for hours in (1, 3, 6, 24):
+        add(
+            f"temperature_forecast_error_{hours}h",
+            (
+                f"Średni błąd bezwzględny prognozy temperatury w domu za {hours} h"
+                if pl
+                else f"Room temperature forecast MAE ({hours} h)"
+            ),
+            samples="Liczba porównań" if pl else "Scored forecasts",
+            rmse_c=(
+                "Pierwiastek błędu średniokwadratowego (°C)"
+                if pl
+                else "Root mean square error (°C)"
+            ),
+            bias_c=(
+                "Średnia różnica prognoza minus pomiar (°C)"
+                if pl
+                else "Mean forecast minus observation (°C)"
+            ),
+        )
+
     runtime = "Czas pracy (h)" if pl else "Operating time (h)"
     starts = "Liczba uruchomień" if pl else "Starts"
     reason = "Przyczyna" if pl else "Reason"
