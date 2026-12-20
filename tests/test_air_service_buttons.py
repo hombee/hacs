@@ -223,3 +223,101 @@ async def test_stuck_high_readback_does_not_enable(hass, direct):
     ):
         await press(hass, RESET_BUTTON)
     assert not control.enabled and client.writes == [(RESET, 1), (RESET, 0)]
+
+
+@pytest.mark.parametrize("end", ["cancel", "complete", "pressure"])
+async def test_manual_sweep_lowers_controller_minimum_every_thirty_seconds(
+    hass, direct, end
+):
+    client, control = direct
+    minimum = "min_supply_fan_set_value"
+    client.raw.update(
+        do_heat_cool_com_dout_val=0,
+        do_heat_cool_heat_dout_val=0,
+        ao_heat_cool_aout_val=0,
+        ret_air_co2_lev_mdb=0,
+        msk_heat_img=0,
+        temp_to_regulation=220,
+        outdoor_temperature=180,
+        supply_temperature=220,
+        supply_fan_request=300,
+        return_fan_request=300,
+        min_supply_fan_set_value=30,
+        min_return_fan_set_value=15,
+    )
+    hass.config_entries.async_update_entry(
+        control.entry, options={"nominal_air_flow_m3h": 3600, "rated_wet_flow_m3h": 600}
+    )
+    control.targets["hvac_mode"] = "fan_only"
+    clock = 1000
+    with (
+        patch.object(control.runtime, "panel", panel()),
+        patch(
+            "custom_components.hombee.intelligence.controller.monotonic", lambda: clock
+        ),
+    ):
+        await control.runtime.fast.async_refresh()
+        await _switch(hass, True)
+        assert client.raw[SUPPLY] == 30
+        await press(hass, TEST)
+        stop = {"cancel": 28, "complete": 15, "pressure": 24}[end]
+        for previous in range(30, stop - 1, -1):
+            if previous == stop and end != "complete":
+                break
+            for elapsed in (5, 10, 15, 20, 25, 29, 30):
+                clock = 1000 + (30 - previous) * 30 + elapsed
+                client.raw["supply_fan_request"] = 10 * client.raw[SUPPLY]
+                await control.run()
+                if elapsed < 30:
+                    assert client.raw[minimum] == previous
+            if previous == 15:
+                assert control.fan_minimum.result == "complete"
+                break
+            assert client.raw[minimum] == client.raw[SUPPLY] == previous - 1, (
+                control.fan_minimum.result,
+                control.reason,
+                client.writes,
+            )
+            assert (await control.store.async_load())["fan_trial"] == {
+                "side": "supply",
+                "target": previous - 1,
+            }
+        expected = list(range(29, stop - 1, -1))
+        if end == "cancel":
+            await press(hass, TEST)
+            expected.append(29)
+            assert client.raw[SUPPLY] >= 29
+        if end == "pressure":
+            clock += 5
+            client.raw["supply_fan_request"] = 10 * client.raw[SUPPLY]
+            client.raw[A24] = 1
+            await control.run()
+            assert control.fan_minimum.result == "pressure_loss"
+            expected.append(27)
+        assert client.raw[minimum] == expected[-1]
+        assert [v for k, v in client.writes if k == minimum] == expected
+        assert control.fan_minimum.banks["supply"].minimum == expected[-1]
+        assert (await control.store.async_load())["fan_trial"] is None
+        assert not any(key == "min_return_fan_set_value" for key, _ in client.writes)
+
+
+@pytest.mark.parametrize("current", [28, 27, 31])
+async def test_recover_unfinished_trial_without_overwriting_panel_edit(direct, current):
+    client, control = direct
+    minimum = "min_return_fan_set_value"
+    client.raw[minimum] = current
+    control.fan_minimum.banks["return"].minimum = 29
+    control.commission.load({"side": "return", "target": 28})
+    await control.save()
+    assert not control.enabled
+    client.fail_writes = True
+    await control.run()
+    if current == 28:
+        assert control.reason == "restore_pending"
+        assert (await control.store.async_load())["fan_trial"]["target"] == 28
+        client.fail_writes = False
+        await control.run()
+        assert client.raw[minimum] == 29
+    else:
+        assert not client.writes
+    assert (await control.store.async_load())["fan_trial"] is None

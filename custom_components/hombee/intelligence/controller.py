@@ -35,6 +35,7 @@ from ..registers import REGISTERS_BY_KEY
 from . import bms, components, defrost
 from .airflow import calibration_inputs
 from .alarm_reset import RESET, refused, reset_alarms
+from .fan_commission import FanCommission
 from .fan_pressure import FanMinimum, filter_warning
 from .fan_response import FanResponse
 from .filter_scan import FilterScan
@@ -91,6 +92,8 @@ _SAFETY_READS = (
     "a_freeze_low_water_temperature_enable",
     "return_air_flow_val_mdb",
     "return_fan_request",
+    "humidifier_request",
+    "ret_air_co2_lev_mdb",
     "return_air_pval_mdb",
     "outdoor_temperature",
     "temperature_lead_sensor",
@@ -183,6 +186,7 @@ class AirIntelligence:
         self.filter_scan = FilterScan()
         self.fan_response = FanResponse()
         self.fan_minimum = FanMinimum()
+        self.commission = FanCommission(self)
         self.trim = defrost.Trim()
         self._meter_saved = False
         self.owned = {}
@@ -263,6 +267,7 @@ class AirIntelligence:
             "heater_types": self.heater_types,
             "supply_meter_seen": self.trim.flow_seen,
             "fan_minimum": self.fan_minimum.saved(),
+            "fan_trial": self.commission.pending,
             "targets": self.targets,
             "profile": self.profile,
             "pre_off_program": self.pre_off_program,
@@ -331,6 +336,7 @@ class AirIntelligence:
         state = await self.store.async_load() or {}
         self.enabled = state.get("enabled") is True
         self.fan_minimum.restore(state.get("fan_minimum"))
+        self.commission.load(state.get("fan_trial"))
         if self.enabled and isinstance(state.get("pairing_user"), str):
             self.telemetry.pairing_user = state["pairing_user"]
         types = state.get("heater_types")
@@ -520,7 +526,7 @@ class AirIntelligence:
     @property
     def has_control_journal(self):
         """Include season selections even if a command was never acquired."""
-        return bool(self.owned or self.bms.journal)
+        return bool(self.owned or self.bms.journal or self.commission.pending)
 
     def require_handback(self):
         if self.has_control_journal:
@@ -1056,6 +1062,11 @@ class AirIntelligence:
         linked.publish(self.hass, self.entry.entry_id, None, [])
         self.status = "hold" if self.enabled else "off"
         self.reason = reason
+        try:
+            await self.commission.restore()
+        except _ERRORS:
+            self.status, self.reason = "error", "restore_pending"
+            _LOGGER.warning("Fan minimum restoration pending", exc_info=True)
         writes = await self.restore(self.owned)
         if self.bms.journal and self.owned.keys().isdisjoint(self.bms.commands):
             # A failed takeover can leave only the season checkpoint. Never
@@ -1229,8 +1240,9 @@ class AirIntelligence:
             raise ValueError("defrost_started")
         if reason := self.check(live, now):
             raise ValueError(reason)
+        sample = None
         if value != components.AUTO:
-            self.verify_probes(live, key, now, value=value, commands=commands)
+            sample = self.verify_probes(live, key, now, value=value, commands=commands)
         paired = (
             key in FAN_KEYS
             and value != components.AUTO
@@ -1259,6 +1271,7 @@ class AirIntelligence:
             self.bms.verify_start(self.bms.view(live))
         if self.hint and self.hint["expires_at"] <= time():
             raise ValueError("expired_plan")
+        return live, sample
 
     def _calibrate_flows(self, sample):
         maintenance = self.runtime.maintenance
@@ -1305,6 +1318,7 @@ class AirIntelligence:
             )
         ):
             raise ValueError("duct_limit")
+        return sample
 
     async def apply(self, raw, changes, *, release=frozenset()):
         writes = {}
@@ -1411,7 +1425,13 @@ class AirIntelligence:
 
     async def _process(self, force):
         try:
-            await self.cycle(force)
+            if self.commission.pending and not self.fan_minimum.testing:
+                await self.commission.restore()
+                force = True
+            if await self.cycle(force):
+                # Apply the new minimum through normal planning and interlocks
+                # immediately, without spending another scan at the old speed.
+                await self.cycle(True)
         except _ERRORS:
             _LOGGER.exception("Air control unavailable, releasing control")
             self.next_cycle = time() + RETRY_SECONDS
@@ -1546,11 +1566,11 @@ class AirIntelligence:
         )
         return sample_fault(sample), changed or floors_changed
 
-    async def cycle(self, force):
+    async def cycle(self, force) -> bool:
         if self.targets.get("hvac_mode") == HVACMode.OFF:
             await self._apply_hvac_off()
             self.next_cycle = time() + RETRY_SECONDS
-            return
+            return False
         now = time()
         force = self.expire_hint(now) or force
         linked_plan = linked.current(self.hass)
@@ -1562,7 +1582,7 @@ class AirIntelligence:
         planning = planning or bool(active) or self.reason == "defrost"
         if not planning and self.status != "active":
             await self.record("sample", raw)
-            return
+            return False
         meters = read_meters(self.hass, self.entry, self.runtime.slug)
         sample = make_sample(
             self.hass,
@@ -1591,7 +1611,7 @@ class AirIntelligence:
         )
         sample.pop("filter_test_floor", None)
         if decision is None:
-            return
+            return False
         if planning:
             self.applied_plan = linked_plan
         self.last_decision = decision
@@ -1612,6 +1632,10 @@ class AirIntelligence:
                 PLAN_SECONDS if self.status == "active" else RETRY_SECONDS
             )
             await self.save()
+        lowered = False
+        if not decision.get("hold"):
+            self.fan_minimum.note_command(writes, monotonic())
+            lowered = await self.commission.step(raw, sample, writes)
         if writes.keys() & bms.SELECTION.keys():
             self.next_cycle = 0
         await self.record(
@@ -1622,6 +1646,7 @@ class AirIntelligence:
             writes=writes,
             meters=meters,
         )
+        return lowered
 
     def _direct(self, raw, sample, decision):
         _validate_plan(sample, decision)

@@ -77,10 +77,10 @@ the lower limit.
 
 HAI learns a separate minimum per fan bank in automatic mode when the
 corresponding pressure switch is explicitly enabled and healthy. The learned
-minimum starts at 30% and never exceeds 30%. The PLC minimum (HR314 or HR316),
-flow limits, balance and ventilation demand still apply. A PLC floor of 30%
-leaves no room for a downward test. HAI never edits these commissioning
-registers. During thermal demand or a dirty-filter indication it reserves
+minimum starts at 30% and never exceeds 30%. Ordinary control respects the
+commissioned PLC minimum. The manual test can lower that setting from 30%
+on the supply (HR314) or exhaust (HR316) bank. Independent airflow, gear,
+balance and ventilation limits continue to apply. During thermal demand or a dirty-filter indication it reserves
 30% on monitored banks within the operating limits. Higher speeds remain
 available for heating, cooling and air quality.
 
@@ -93,13 +93,21 @@ test or external plan, PLC permission, room temperature 18–26 °C, outdoor
 temperature 12–26 °C and indoor humidity 25–65%. The test can cause a
 pressure trip that requires intervention. Run it only while attending the unit.
 
-One bank at a time, HAI checks the current floor and lowers it by one point
-after two minutes of matching feedback and healthy pressure. At most 60
-seconds are allowed to reach each command. A stronger ventilation demand
-always wins. A telemetry gap over 25 seconds, handback or restart cancels
-the test. HAI saves the result for a bank when it reaches the configured
-floor or 15%, whichever is higher. On a unit limited to 30%, it can confirm
-30% without requesting a lower speed.
+One bank at a time, HAI checks the current floor and steps down one
+percentage point every 30 seconds with matching feedback and healthy
+pressure. A delayed response restarts the observation period at the first
+matching reading. Allow up to 60 seconds to reach each command. A stronger
+ventilation demand always wins. The test stops at 15% or the first
+independent operating limit. It never lowers an unmonitored bank.
+
+At the PLC floor, the button authorizes a persistent change. HAI saves
+the pending step, rechecks the live permits, writes the new minimum,
+verifies readback and immediately replans the fan command. Confirmed
+changes remain in the PLC after the test, including after cancellation or
+disabling HAI. Cancelling, a telemetry gap over 25 seconds, handback or
+restart rolls back an unconfirmed step. If communication fails, the trial
+value can remain in the PLC until reconnection. HAI retries recovery
+without resuming the test and leaves a different panel setting alone.
 
 A pressure trip with recent HAI ownership raises the operating floor to
 at least three points above the failed command, capped at 30%. A trip at or
@@ -107,7 +115,7 @@ above 30% raises a Home Assistant Repairs warning to check the filters,
 ducts, fan and pressure switch. Five minutes of confirmed healthy operation
 at 30% clears this maintenance hint. The control switch's `fan_minimum`
 attribute shows the learned minimum, effective floor and service flag.
-Only the learned minimum and service flag survive a restart.
+HAI stores these learned minima, service flags and any pending recovery.
 
 PremiumBox+ v1.0.019, pages 31 and 33, describes filter dirt indications
 A29–A36 and A75–A78 as advisory. HAI can continue heating on a running unit

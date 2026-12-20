@@ -1,4 +1,4 @@
-"""Local fan floors learned from pressure contacts, never PLC configuration."""
+"""Fan minimum tests and pressure supervision for automatic ventilation."""
 
 from dataclasses import dataclass
 
@@ -7,6 +7,7 @@ from .model import valid
 
 CEILING = 30
 _MAX_GAP = 25
+_STEP_SECONDS = 30
 # PremiumBox+ 1.0.019 pp. 31 and 33 explicitly classify these as indication
 # only (A29-A36, A75-A78). A23-A25 and A37 remain blocking.
 FILTER_NOTICES = frozenset(
@@ -167,15 +168,25 @@ def _test_block(raw, sample, permitted):
     return None
 
 
+def test_permitted(raw, sample, owned, side, value):
+    """Require healthy current feedback before a commissioned minimum change."""
+    return (
+        _test_block(raw, sample, True) is None
+        and _proven(raw, side)
+        and _feedback(raw, owned, side) == value
+    )
+
+
 class FanMinimum:
     """A manual sweep relaxes only one floor. The normal writer retains control."""
 
     def __init__(self):
         self.banks = {side: Floor() for side in PRESSURE_ALARMS}
         self.effective = {}
+        self.reduce = False
         self.result = "idle"
         self.confirmed = {}
-        self.side = self.target = self.since = self.started = None
+        self.side = self.target = self.since = self.started = self.commanded = None
 
     @property
     def testing(self):
@@ -186,8 +197,14 @@ class FanMinimum:
         self.result = "starting"
 
     def finish(self, result):
+        self.reduce = False
         self.result = result
-        self.side = self.target = self.since = self.started = None
+        self.side = self.target = self.since = self.started = self.commanded = None
+
+    def note_command(self, writes, clock):
+        """Use the command time only if the next feedback confirms the step."""
+        if self.side and writes.get(f"{self.side}_fan_manual_override") == self.target:
+            self.commanded = clock
 
     def saved(self):
         return {side: bank.saved() for side, bank in self.banks.items()}
@@ -277,12 +294,14 @@ class FanMinimum:
             self.finish("inhibited")
             return
         if _feedback(raw, owned, side) != self.target:
+            self.commanded = None
             if self.since is not None or clock - self.started >= 60:
                 self.finish("limited")
             return
         if self.since is None:
-            self.since = clock
-        if clock - self.since < 120:
+            self.since = clock if self.commanded is None else self.commanded
+            self.commanded = None
+        if clock - self.since < _STEP_SECONDS:
             return
         self.confirmed[side] = self.target
         self.since = None
@@ -290,6 +309,9 @@ class FanMinimum:
         if self.target <= max(15, low):
             bank.minimum = self.target
             self.effective[side] = self.target
+            if self.target > 15 and raw.get(f"min_{side}_fan_set_value") == self.target:
+                self.reduce = True
+                return
             self.side = self.target = None
             if all(key in self.confirmed for key in self.effective):
                 self.finish("complete")

@@ -89,7 +89,7 @@ def scan(state, seconds, speed=30, *, changes=None, permitted=True, **kwargs):
 def trial():
     state = FanMinimum()
     state.start()
-    for seconds in range(0, 121, 10):
+    for seconds in range(0, 31, 10):
         sample = scan(state, seconds)
     assert sample["supply_fan_min"] == 29 and state.testing
     return state
@@ -97,10 +97,10 @@ def trial():
 
 def test_manual_sweep_confirms_each_step_and_respects_the_configured_floor():
     state = trial()
-    for seconds in range(130, 251, 10):
+    for seconds in range(40, 71, 10):
         sample = scan(state, seconds, 29, supply_fan_min=28)
     assert state.target == 28 and state.banks["supply"].minimum == 30
-    for seconds in range(260, 381, 10):
+    for seconds in range(80, 111, 10):
         sample = scan(state, seconds, 28, supply_fan_min=28)
     assert state.result == "complete" and state.confirmed == {"supply": 28}
     assert sample["supply_fan_min"] == 28
@@ -141,8 +141,8 @@ def test_no_automatic_probes_even_after_long_periods():
 )
 def test_interrupt_trial_and_restore_confirmed_floor(changes):
     state = trial()
-    scan(state, 130, 29)
-    assert scan(state, 140, 29, **changes)["supply_fan_min"] == 30
+    scan(state, 40, 29)
+    assert scan(state, 50, 29, **changes)["supply_fan_min"] == 30
     assert not state.testing
 
 
@@ -164,11 +164,11 @@ def test_failed_trial_backs_off_without_scheduling_a_second_drop():
     bank = state.banks["supply"]
     state.start()
     for i in range(7):
-        for seconds in range(0, 121, 10):
-            scan(state, i * 130 + seconds, 30 - i)
+        for seconds in range(0, 31, 10):
+            scan(state, i * 40 + seconds, 30 - i)
     assert state.target == 23
-    scan(state, 910, 23)
-    state.fault({**readings(23), CONTACT + ".Val": 1}, {SUPPLY: [101, 23]}, 915)
+    scan(state, 280, 23)
+    state.fault({**readings(23), CONTACT + ".Val": 1}, {SUPPLY: [101, 23]}, 285)
     assert state.result == "pressure_loss"
     assert bank.minimum == 26 and not bank.service
     for seconds in range(90000, 90301, 10):
@@ -193,7 +193,7 @@ def test_ceiling_service_latch_clears_after_proven_recovery():
 def test_two_pressure_switches_test_only_one_path_and_never_test_without_proof():
     state = FanMinimum()
     state.start()
-    for seconds in range(0, 121, 10):
+    for seconds in range(0, 31, 10):
         scan(state, seconds, changes={RETURN_CONTACT + ".Enabled": 1})
     assert state.effective == {"supply": 29, "return": 30}
     scan(state, 310, changes={CONTACT + ".Enabled": 0})
@@ -308,7 +308,7 @@ async def test_filter_warning_keeps_heat_and_pressure_loss_releases(hass, direct
 
 def test_filter_notice_during_write_vetoes_pending_trial():
     state = trial()
-    sample = scan(state, 130, 29)
+    sample = scan(state, 40, 29)
     state.apply(sample, {**readings(29), FILTER: 1})
     assert sample["supply_fan_min"] == 30
     with pytest.raises(ValueError, match="fan_limits_changed"):
@@ -345,10 +345,21 @@ def test_return_pressure_trip_only_raises_return_and_caps_at_thirty():
     assert not state.banks["supply"].service
 
 
-def test_native_floor_thirty_never_generates_a_lower_test():
+def test_independent_operating_floor_thirty_blocks_a_lower_test():
     state = FanMinimum()
     state.start()
     for seconds in range(0, 600, 10):
         sample = scan(state, seconds, supply_fan_min=30)
         assert sample["supply_fan_min"] == 30
     assert state.result == "complete" and state.confirmed == {"supply": 30}
+
+
+def test_delayed_feedback_requires_another_thirty_seconds():
+    state = trial()
+    state.note_command({SUPPLY: 29}, 30)
+    scan(state, 35, 29, changes={"supply_fan_request": 300})
+    for second in (40, 50, 60, 69):
+        scan(state, second, 29)
+        assert state.target == 29
+    scan(state, 70, 29)
+    assert state.target == 28
