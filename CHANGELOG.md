@@ -1,3 +1,9 @@
+## [3.3.2](https://github.com/hombee/hacs/compare/v3.3.1...v3.3.2) (2026-12-20)
+
+### Bug Fixes
+
+* **air:** allow manual fan minimum tests during linked Autopilot forecasts ([365d402](https://github.com/hombee/hacs/commit/365d4021023b2d837c0a0489c00c69c3213930e3))
+
 ## [3.3.1](https://github.com/hombee/hacs/compare/v3.3.0...v3.3.1) (2026-12-20)
 
 ### Bug Fixes
