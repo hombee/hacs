@@ -1,3 +1,9 @@
+## [3.5.0](https://github.com/hombee/hacs/compare/v3.4.0...v3.5.0) (2026-12-20)
+
+### Features
+
+* **air:** learn building inertia and weather response and measure room forecast accuracy ([907fd16](https://github.com/hombee/hacs/commit/907fd16ce87ba9f5b6ea2bc0a256c18e152971e7))
+
 ## [3.4.0](https://github.com/hombee/hacs/compare/v3.3.2...v3.4.0) (2026-12-20)
 
 ### Features
