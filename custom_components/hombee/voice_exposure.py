@@ -38,24 +38,17 @@ def async_apply_voice_settings(
     entity_id: str,
     options: dict[str, dict[str, Any]],
     aliases: tuple[str | None, ...],
-    *,
-    overwrite: bool,
 ) -> None:
-    """Transfer settings while retaining existing public choices on migration."""
+    """Copy the saved assistant options and aliases to the public entity."""
     registry = er.async_get(hass)
-    entry = registry.async_get(entity_id)
     for assistant in KNOWN_ASSISTANTS:
-        settings = options.get(assistant)
-        if not overwrite:
-            if settings is None:
-                continue
-            settings = settings | dict(entry.options.get(assistant, {}))
-        registry.async_update_entity_options(entity_id, assistant, settings)
-    if overwrite or entry.aliases == [er.COMPUTED_NAME]:
-        registry.async_update_entity(
-            entity_id,
-            aliases=[er.COMPUTED_NAME if alias is None else alias for alias in aliases],
+        registry.async_update_entity_options(
+            entity_id, assistant, options.get(assistant)
         )
+    registry.async_update_entity(
+        entity_id,
+        aliases=[er.COMPUTED_NAME if alias is None else alias for alias in aliases],
+    )
 
 
 @callback

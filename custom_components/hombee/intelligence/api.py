@@ -18,7 +18,6 @@ from .options import (
     option_schema,
     sensor_domain,
 )
-from .ratings import FIELDS
 from .ventilation import PEOPLE
 
 _PERMISSIONS = {f"heater_{n}_allowed": n for n in range(1, 5)}
@@ -29,9 +28,10 @@ def register(hass):
         websocket_api.async_register_command(hass, command)
 
 
-def _snapshot(unit, *, include_ratings=False, include_channel=False):
+def _snapshot(unit):
     control = {
         "enabled": unit.enabled,
+        "pump_channel": unit.bms.channel,
         "profile": unit.profile or "auto",
         **unit.targets,
         **{
@@ -47,22 +47,10 @@ def _snapshot(unit, *, include_ratings=False, include_channel=False):
         "control": control,
         "options": {k: v for k, v in entry.options.items() if k in OPTION_KEYS},
     }
-    # The v1 MCP client rejects unknown keys. Hash all options even for older readers.
-    visible = settings["options"]
-    if not include_ratings:
-        visible = {k: v for k, v in visible.items() if k not in FIELDS}
     return {
         **settings,
-        "control": (
-            {**control, "pump_channel": unit.bms.channel}
-            if include_channel
-            else control
-        ),
-        "options": visible,
         "revision": hashlib.sha256(
-            json.dumps(
-                {**settings, "pump_channel": unit.bms.channel}, sort_keys=True
-            ).encode()
+            json.dumps(settings, sort_keys=True).encode()
         ).hexdigest(),
         "name": entry.title,
         "autopilot": bool(unit.advice()),
@@ -76,8 +64,6 @@ def _snapshot(unit, *, include_ratings=False, include_channel=False):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "hombee/air/options/get",
-        vol.Optional("includeRatings"): bool,
-        vol.Optional("includePumpChannel"): bool,
     }
 )
 @websocket_api.require_admin
@@ -88,15 +74,7 @@ async def _get(hass, connection, msg):
         msg["id"],
         {
             "api_version": 1,
-            "units": [
-                _snapshot(
-                    unit,
-                    include_ratings=msg.get("includeRatings", False),
-                    include_channel=msg.get("includePumpChannel", False),
-                )
-                for unit in units.values()
-                if not unit.closed
-            ],
+            "units": [_snapshot(unit) for unit in units.values() if not unit.closed],
         },
     )
 
@@ -202,8 +180,6 @@ async def _apply(hass, unit, msg, user_id):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "hombee/air/options/update",
-        vol.Optional("includeRatings"): bool,
-        vol.Optional("includePumpChannel"): bool,
         vol.Required("entryId"): str,
         vol.Required("expectedRevision"): str,
         vol.Optional("options"): dict,
@@ -229,12 +205,6 @@ async def _update(hass, connection, msg):
         msg["id"],
         {
             "api_version": 1,
-            "units": [
-                _snapshot(
-                    updated,
-                    include_ratings=msg.get("includeRatings", False),
-                    include_channel=msg.get("includePumpChannel", False),
-                )
-            ],
+            "units": [_snapshot(updated)],
         },
     )

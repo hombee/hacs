@@ -72,12 +72,6 @@ async def async_setup_entry(
         )
         add_rooms()
         return
-    registry = er.async_get(hass)
-    old = registry.async_get_entity_id(
-        "select", DOMAIN, f"{DOMAIN}_{runtime.slug}_intelligence_air_model"
-    )
-    if old:
-        registry.async_remove(old)
     async_add_entities(AirHeaterType(runtime, entry.title, key) for key in TYPE_OPTIONS)
     async_add_entities(
         AirOptionSelect(runtime, entry.title, spec) for spec in _HAI_OPTION_SELECTS

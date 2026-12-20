@@ -13,7 +13,7 @@ from homeassistant.components.homeassistant.exposed_entities import async_expose
 from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.chat_session import ChatSession
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hombee.assist_notices import failure_notice, unavailable_notice
 from custom_components.hombee.const import DOMAIN

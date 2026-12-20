@@ -9,7 +9,7 @@ The Hombee custom integration for Home Assistant, maintained by Hombee.
 
 - **Hombee Voice** adds cloud transcription, AI conversation and
   AI-generated speech to native Home Assistant Assist pipelines. Requires
-  Home Assistant 2026.9 or later and a Hombee Pro association.
+  Home Assistant 2026.11 or later and a Hombee Pro association.
 - **Managed lighting** controls brightness for dimmable lamps and color
   temperature for lamps that support it. Both attributes are applied in the
   first physical `light.turn_on` call. Room profiles set daily targets and
@@ -48,7 +48,7 @@ Jump to [installation](#installation), [Hombee Air](#hombee-air),
 
 ## Requirements
 
-Home Assistant 2026.9 or later is required. Configuration uses Home Assistant's
+Home Assistant 2026.11 or later is required. Configuration uses Home Assistant's
 integration UI; there is no `hombee:` YAML setup.
 
 Air control runs locally and requires a reachable Hombee Air Modbus TCP
@@ -57,20 +57,11 @@ other HA integrations. Neither feature requires a Voice association.
 Voice requires internet access and a Hombee Pro association. Doorbell delivery
 requires a pairing with the Hombee gateway and internet access.
 
-## Migration from `hombee_air`
-
-The integration domain is `hombee`. This is a breaking domain change.
-Before upgrading an installation with existing `hombee_air` managed lights,
-use the old integration's `hombee_air/managed_lights/list` command to read its
-revision, then send `hombee_air/managed_lights/reconcile` with that revision
-and `lights: []`. This restores the original physical entity IDs. Removing
-the old entry alone does not restore those IDs.
-Then remove the old integration entries, update the Hombee repository, restart
-Home Assistant, and add Hombee again, including Air units. This applies only to
-the old `hombee_air` domain. Existing `hombee` installations do not need these
-steps when Home Assistant migrates from HACS to Marketplace.
-
 ## Installation
+
+If your unit still uses a saved Air model, first run 2.28.0 and verify the
+individual ratings and pump channel before upgrading. For a direct upgrade,
+enter the ratings from the unit selection sheet before enabling HAI.
 
 <!-- ha-marketplace:exclude-start -->
 
@@ -81,19 +72,6 @@ steps when Home Assistant migrates from HACS to Marketplace.
 Open the link above, or go to **Settings > Marketplace > Add from link** and
 enter `https://github.com/hombee/hacs`. Connect GitHub when prompted to add the
 custom repository. Open **Hombee** and select **Install**.
-
-### Home Assistant 2026.9 or 2026.10
-
-Use HACS 2.0 or later. In **HACS > Custom repositories**, add
-`https://github.com/hombee/hacs` as an **Integration**, install **Hombee**, and
-restart Home Assistant.
-
-### Already installed through HACS?
-
-Home Assistant automatically carries over your Hombee installation, custom
-repository, and update entity when you upgrade to 2026.11. There is no need to
-reinstall or reconfigure Hombee. See Home Assistant's
-[HACS migration guide](https://www.home-assistant.io/integrations/marketplace/#coming-from-hacs).
 
 <!-- ha-marketplace:exclude-end -->
 
@@ -226,7 +204,7 @@ The Air climate entity exposes measured and target humidity and supports
 economy, comfort, and comfort+ update both seasonal setpoints; manual updates
 the manual setpoint. Humidity changes are rejected while the unit is off.
 
-Home Assistant 2026.9 adds climate support to the tile card's
+The Home Assistant climate tile supports the
 [Target humidity feature](https://www.home-assistant.io/dashboards/features/#target-humidity).
 Add **Target humidity** in the tile card's feature editor, or use this example
 with your unit's entity ID:
@@ -736,7 +714,7 @@ inspect the device before further action and never retry automatically.
 ## Updates
 
 Install new Hombee releases under **Settings > Updates** in Home Assistant
-2026.11 or later, or through HACS on 2026.9 and 2026.10. Restart Home Assistant
+2026.11 or later. Restart Home Assistant
 after updating to load the new version.
 
 ## Development
@@ -773,23 +751,3 @@ For explicit device control, add **Household Autopilot** under **Settings > Devi
 integration > Hombee**. Use the scoped executor credential from Hombee and
 confirm the local meter, phase limits, and device mappings. Hombee Air,
 lighting, and Voice keep their existing entries.
-
-### Move an existing standalone Autopilot entry
-
-1. Back up Home Assistant. Disable the standalone **Hombee household
-   Autopilot** entry and allow it to hand control back to the equipment.
-2. Add **Household Autopilot** under **Hombee** with the same HTTPS server,
-   household installation ID, and executor ID. Confirm the existing mappings
-   when prompted. If the old journal is missing or still records equipment
-   under Autopilot control, resolve that with the standalone integration
-   before continuing.
-3. After creating the replacement, remove the disabled standalone entry and
-   the old `custom_components/hombee_autopilot` directory installed by the
-   standalone installer. Keep the Home Assistant `.storage` directory intact.
-   If more than one standalone entry exists, create each replacement before
-   removing the legacy component. Restart Home Assistant.
-4. Check the replacement entry's **Executor status** sensor. The replacement
-   starts once the standalone integration is gone and copies the existing
-   journal, including the last verified sequence. It needs a fresh cloud lease
-   before taking control again. Update any automations that used the old
-   diagnostic sensor if Home Assistant assigned the replacement a new entity ID.

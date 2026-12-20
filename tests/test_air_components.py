@@ -57,18 +57,12 @@ for _side in ("return_fan", "supply_fan"):
 
 
 @pytest.fixture
-def hass_config_dir(hass_tmp_config_dir):
-    return hass_tmp_config_dir
-
-
-@pytest.fixture
 async def direct(hass):
     with patch("custom_components.hombee.async_start_controller_time_sync"):
         client, entry = await _setup_mock_client(hass, INPUTS)
         hass.config_entries.async_update_entry(
             entry,
             options={
-                "direct_outputs": list(components.GROUPS),
                 "aux_reg_2_entity": "sensor.zone",
             },
         )
@@ -233,7 +227,6 @@ async def test_commissioned_outputs_and_season(hass, direct, heat):
         "co2_target": 900,
     }
     options = {
-        "direct_outputs": list(components.GROUPS),
         **{name + "_entity": "sensor.zone" for name in components.MAPPED},
     }
     result = components.targets(
@@ -696,14 +689,13 @@ async def test_control_without_native_pid_demand(hass, direct):
     assert all(client.raw[k] == 101 for k in OVERRIDES)
 
 
-async def test_mixed_legacy_journal_only_releases_confirmed_outputs(hass, direct):
+async def test_mixed_journal_only_releases_confirmed_outputs(hass, direct):
     client, control = direct
     preset = "comfort_heating_temperature_setpoint"
     client.raw.update({COIL: 53, SUPPLY: 42, RETURN: 73, preset: 238})
     await control.store.async_save(
         {
             "enabled": False,
-            "owned": {preset: [240, 238]},
             "outputs": {
                 COIL: [101, 53],
                 SUPPLY: [101, 54],
@@ -866,6 +858,32 @@ async def test_optional_external_co2_can_appear_and_disappear(hass, direct):
     assert client.raw[MIXER] == 101
 
 
+async def test_balance_tracks_commands_during_fan_ramp(hass, direct):
+    client, control = direct
+    hass.config_entries.async_update_entry(
+        control.entry,
+        options={
+            "nominal_air_flow_m3h": 3600,
+            "rated_wet_flow_m3h": 600,
+        },
+    )
+    client.raw.update(
+        supply_fan_request=1000, return_fan_request=800, min_return_fan_set_value=15
+    )
+    await _scan(hass, control)
+    await _switch(hass, True)
+    plan = control.last_decision
+    assert plan[SUPPLY] != plan["supply_speed"]
+    assert plan[RETURN] != plan["return_speed"]
+    assert plan["supply_flow_m3h"] == 36 * plan[SUPPLY]
+    assert plan["wet_flow_m3h"] == 6 * plan[RETURN]
+    fresh = plan["supply_flow_m3h"] * plan[MIXER] / 100
+    assert plan["air_balance_m3h"] == pytest.approx(
+        fresh - plan["wet_flow_m3h"], abs=0.05
+    )
+    assert not plan["supply_flow_measured"] and not plan["wet_flow_measured"]
+
+
 async def test_equipment_ratings_and_pump_reach_ha_dispatch(hass, direct):
     client, control = direct
     hass.config_entries.async_update_entry(
@@ -894,28 +912,11 @@ async def test_equipment_ratings_and_pump_reach_ha_dispatch(hass, direct):
     assert all(k in components.DIRECT for k, _ in client.writes)
 
 
-async def test_migrate_unit_and_edit_rating(hass, direct):
+async def test_reload_unit_and_edit_rating(hass, direct):
     client, control = direct
     entry = control.entry
     registry = er.async_get(hass)
     prefix = "hombee_test_unit_intelligence_"
-    old = registry.async_get_or_create(
-        "select", "hombee", prefix + "air_model", config_entry=entry
-    )
-    hass.config_entries.async_update_entry(
-        entry,
-        options={
-            **entry.options,
-            "air_model": "LV3600-DX",
-            "nominal_air_flow_m3h": 3700,
-            "supply_fan_w": 1234,
-        },
-    )
-    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-    assert registry.async_get(old.entity_id) is None
-    assert "air_model" not in entry.options
     expected = {
         "nominal_air_flow_m3h": 3700,
         "rated_wet_flow_m3h": 600,
@@ -927,6 +928,10 @@ async def test_migrate_unit_and_edit_rating(hass, direct):
         "steam_kg_h": 5,
         "steam_kw": 4.24,
     }
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **expected})
+    with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
     for key, value in expected.items():
         assert entry.options[key] == value
         entity = registry.async_get_entity_id("number", "hombee", prefix + key)
@@ -972,28 +977,22 @@ async def test_defrost_follows_climate_target(hass, direct):
     assert client.raw[RESISTOR] == 0
 
 
-async def test_removed_hai_options_and_numbers_cleaned_on_reload(hass, direct):
+async def test_heater_rating_reload_keeps_automatic_controls_hidden(hass, direct):
     client, control = direct
     registry = er.async_get(hass)
     entry = control.entry
-    old = {
-        "bms_min_off_s": 300,
-        "bms_min_run_s": 300,
-        "defrost_supply_target": 19,
-        "defrost_max_kw": 2,
-    }
-    obsolete = [
-        registry.async_get_or_create(
-            "number",
-            "hombee",
-            f"hombee_test_unit_intelligence_{key}",
-            config_entry=entry,
-        ).entity_id
-        for key in old
-    ]
-    hass.config_entries.async_update_entry(entry, options={**old, "heater_2_kw": 9})
+    prefix = "hombee_test_unit_intelligence_"
+    obsolete = (
+        "bms_min_off_s",
+        "bms_min_run_s",
+        "defrost_supply_target",
+        "defrost_max_kw",
+    )
+    hass.config_entries.async_update_entry(entry, options={"heater_2_kw": 9})
     with patch("custom_components.hombee.HombeeAirModbusClient", return_value=client):
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
     assert dict(entry.options) == {"heater_2_kw": 9}
-    assert all(registry.async_get(e) is None for e in obsolete)
+    assert registry.async_get_entity_id("number", "hombee", prefix + "heater_2_kw")
+    for key in obsolete:
+        assert registry.async_get_entity_id("number", "hombee", prefix + key) is None

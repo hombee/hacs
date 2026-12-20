@@ -2,7 +2,6 @@
 
 import json
 from copy import deepcopy
-from dataclasses import dataclass
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -15,7 +14,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import llm
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hombee import assist_history
 from custom_components.hombee.assist_conversation import decode_response
@@ -62,40 +61,21 @@ def _cloud_history():
     ]
 
 
-@dataclass
-class LegacyToolResultContent:
-    """HA 2026.9's public result shape, without the newer result attribute."""
-
-    agent_id: str
-    tool_call_id: str
-    tool_name: str
-    tool_result: dict
-
-
-@pytest.mark.parametrize("legacy", [True, False])
-def test_cloud_and_native_history_roundtrip_on_supported_ha_result_apis(legacy):
-    content_type = LegacyToolResultContent if legacy else conversation.ToolResultContent
-    adapter = assist_history.ToolResultAdapter(
-        content_type, None if legacy else llm.ToolResult
-    )
+def test_cloud_and_native_history_roundtrip():
     data = {"error": "permission_denied", "message": "Access changed."}
     cloud_history = _cloud_history()
     cloud_history[-1]["content"] = json.dumps(data)
-    with (
-        patch.object(assist_history, "TOOL_RESULTS", adapter),
-        patch.object(conversation, "ToolResultContent", content_type),
-    ):
-        history, completed, token = decode_response(
-            _response(content="Access changed.", messages=cloud_history),
-            "voice",
-            set(),
-            set(),
-            set(),
-        )
-        native_result = adapter.create(
-            "voice", "native-1", "HassTurnOn", {"success": []}
-        )
-        wire = _messages(SimpleNamespace(content=[*history, native_result, completed]))
+    history, completed, token = decode_response(
+        _response(content="Access changed.", messages=cloud_history),
+        "voice",
+        set(),
+        set(),
+        set(),
+    )
+    native_result = assist_history.tool_result(
+        "voice", "native-1", "HassTurnOn", {"success": []}
+    )
+    wire = _messages(SimpleNamespace(content=[*history, native_result, completed]))
     assert token is None
     assert history[0].tool_calls[0].external
     assert json.loads(wire[1]["content"]) == data
@@ -103,8 +83,7 @@ def test_cloud_and_native_history_roundtrip_on_supported_ha_result_apis(legacy):
     assert json.loads(wire[2]["content"]) == {"success": []}
     assert wire[2]["is_error"] is False
     assert wire[3] == {"role": "assistant", "content": "Access changed."}
-    if not legacy:
-        assert history[1].result.error
+    assert history[1].result.error
 
 
 @pytest.fixture

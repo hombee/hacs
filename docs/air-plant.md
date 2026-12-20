@@ -8,8 +8,8 @@ uv run --locked python -m scripts.simulate_air --minutes 10 --model LV2200-water
 uv run --locked pytest tests/test_air_plant.py
 ```
 
-The simulator uses frozen selection sheets from `legacy_ratings.py` as test
-fixtures. HAI converts older selections once and runs on [individual ratings](air-intelligence.md#equipment-ratings).
+The simulator uses design points from `scripts/air_ratings.py` as test
+fixtures. HAI runs on [individual ratings](air-intelligence.md#equipment-ratings).
 The simulator and HAI share air streams, condensation, fan
 power and coil energy balance in `intelligence/plant.py`. The two sides use
 the same nominal coil response times. The independent single-zone building

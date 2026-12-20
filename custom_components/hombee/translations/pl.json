@@ -114,13 +114,6 @@
           "add_another": "Dodaj kolejne urządzenie",
           "confirm_control": "Potwierdzam te przypisania i zezwalam na lokalne sterowanie przez Autopilot"
         }
-      },
-      "autopilot_migrate": {
-        "title": "Przenieś samodzielną integrację Autopilot",
-        "description": "Potwierdź istniejące przypisania: {devices}. Po dodaniu wpisu usuń wpis i pliki samodzielnej integracji, a następnie uruchom ponownie Home Assistant, aby aktywować nowy wpis.",
-        "data": {
-          "confirm_control": "Potwierdzam te przypisania i zezwalam na lokalne sterowanie przez Autopilot"
-        }
       }
     },
     "error": {
@@ -128,11 +121,7 @@
       "invalid_mapping": "Sprawdź adres HTTPS, uprawnienia tokenu, licznik, ograniczenia elektryczne i potwierdzone możliwości."
     },
     "abort": {
-      "already_configured": "Ta instalacja jest już skonfigurowana",
-      "autopilot_disable_legacy": "Najpierw wyłącz samodzielną integrację Autopilot, aby mogła oddać sterowanie urządzeniami.",
-      "autopilot_legacy_identity": "Użyj tego samego serwera i identyfikatora modułu wykonawczego co w samodzielnej integracji.",
-      "autopilot_legacy_handback": "Brakuje dziennika samodzielnej integracji lub nie potwierdzono oddania sterowania. Rozwiąż problem w samodzielnej integracji przed kontynuowaniem.",
-      "autopilot_legacy_mapping": "Nie można zweryfikować przypisań z samodzielnej integracji. Sprawdź je w tej integracji."
+      "already_configured": "Ta instalacja jest już skonfigurowana"
     }
   },
   "options": {

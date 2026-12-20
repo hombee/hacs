@@ -16,10 +16,6 @@ from custom_components.hombee.intelligence.inputs import (
     guard,
     make_sample,
 )
-from custom_components.hombee.intelligence.legacy_ratings import (
-    LEGACY_RATINGS,
-    rating_options,
-)
 from custom_components.hombee.intelligence.optimizer import decide, sample_fault
 from custom_components.hombee.intelligence.plant import Air, Commands, operate
 from custom_components.hombee.intelligence.pump import LAG_SECONDS
@@ -28,18 +24,14 @@ from custom_components.hombee.intelligence.ventilation import (
     ventilation_changed,
 )
 from custom_components.hombee.registers import REGISTERS_BY_KEY
+from scripts.air_ratings import (
+    DESIGN_POINTS,
+    rating_options,
+)
 
 from .air_plant import Zone
 
 STEP = int(FAST_SCAN_INTERVAL.total_seconds())
-GROUPS = (
-    "fans",
-    "mix_damper",
-    "heat_exchanger",
-    "on_off_damper",
-    "heating_cooling",
-    "humidifier",
-)
 KEYS = (
     "supply_fan",
     "return_fan",
@@ -186,15 +178,12 @@ def dispatch(options, raw, sample, plan, water):
 
 
 def simulate(name, case, minutes):
-    rating = LEGACY_RATINGS[name]
+    rating = DESIGN_POINTS[name]
     water = name.endswith("-water")
     kind = "air_to_water" if water else "air_to_air"
     options = {
         **rating_options(rating),
         "use_wet_flow": case.wet_factor != 1,
-        "direct_outputs": GROUPS,
-        "supply_fan_curve": "40,75,100",
-        "return_fan_curve": "30,75,100",
     }
     targets = {**DEFAULT_TARGETS, "fan_gear": case.gear}
     zone = Zone(Air.from_rh(case.room, case.humidity), case.ppm)
@@ -293,14 +282,14 @@ def simulate(name, case, minutes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=LEGACY_RATINGS, action="append")
+    parser.add_argument("--model", choices=DESIGN_POINTS, action="append")
     parser.add_argument("--case", choices=CASES, action="append")
     parser.add_argument("--minutes", default=30, type=int)
     args = parser.parse_args()
     if args.minutes < 1:
         parser.error("Expected positive duration")
     writer = None
-    for model in args.model or LEGACY_RATINGS:
+    for model in args.model or DESIGN_POINTS:
         for label in args.case or CASES:
             for row in simulate(model, CASES[label], args.minutes):
                 if not writer:

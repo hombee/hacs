@@ -9,14 +9,10 @@ from uuid import uuid4
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
-from homeassistant.helpers.storage import Store
 
 from ..const import CONF_ENTRY_KIND, ENTRY_KIND_AUTOPILOT
 from .adapter import climate_capabilities
 from .engine import Mapping, RejectedError, number
-
-LEGACY_DOMAIN = "hombee_autopilot"
-CONF_LEGACY_ENTRY_ID = "legacy_entry_id"
 
 
 def validate_origin(endpoint):
@@ -178,19 +174,6 @@ class CapabilitySteps:
                         f'{ENTRY_KIND_AUTOPILOT}:{user_input["installation_id"]}'
                     )
                     self._abort_if_unique_id_configured()
-                    legacy = next(
-                        (
-                            entry
-                            for entry in self.hass.config_entries.async_entries(
-                                LEGACY_DOMAIN
-                            )
-                            if entry.data.get("installation_id")
-                            == user_input["installation_id"]
-                        ),
-                        None,
-                    )
-                    if legacy is not None:
-                        return await self._async_prepare_legacy(legacy, user_input)
                 self._config = dict(user_input)
                 self._mappings = []
                 self._meter_defaults = defaults.get("meter", {})
@@ -219,65 +202,6 @@ class CapabilitySteps:
         )
         return self.async_show_form(
             step_id="autopilot", data_schema=schema, errors=errors
-        )
-
-    async def _async_prepare_legacy(self, legacy, credentials):
-        if (
-            legacy.disabled_by is None
-            or legacy.state is not config_entries.ConfigEntryState.NOT_LOADED
-        ):
-            return self.async_abort(reason="autopilot_disable_legacy")
-        store = Store(self.hass, 1, f"{LEGACY_DOMAIN}.{legacy.entry_id}")
-        journal = await store.async_load()
-        if not journal or journal.get("owned") != {}:
-            return self.async_abort(reason="autopilot_legacy_handback")
-        previous = {**legacy.data, **legacy.options}
-        if (
-            previous["executor_id"] != credentials["executor_id"]
-            or validate_origin(previous["endpoint"]) != credentials["endpoint"]
-        ):
-            return self.async_abort(reason="autopilot_legacy_identity")
-        self._legacy_entry = legacy
-        self._config = {
-            **credentials,
-            "meter_json": json.dumps(previous["meter"]),
-            "mappings_json": json.dumps(previous["mappings"]),
-        }
-        return await self.async_step_autopilot_migrate()
-
-    async def async_step_autopilot_migrate(self, user_input=None):
-        legacy = self._legacy_entry
-        if (
-            self.hass.config_entries.async_get_entry(legacy.entry_id) is not legacy
-            or legacy.disabled_by is None
-            or legacy.state is not config_entries.ConfigEntryState.NOT_LOADED
-        ):
-            return self.async_abort(reason="autopilot_disable_legacy")
-        if user_input is not None and user_input.get("confirm_control"):
-            try:
-                data = validate_settings({**self._config, "confirm_control": True})
-            except RejectedError, ValueError, TypeError, KeyError:
-                return self.async_abort(reason="autopilot_legacy_mapping")
-            return self.async_create_entry(
-                title="Hombee household Autopilot",
-                data={
-                    **data,
-                    CONF_ENTRY_KIND: ENTRY_KIND_AUTOPILOT,
-                    CONF_LEGACY_ENTRY_ID: legacy.entry_id,
-                },
-            )
-        return self.async_show_form(
-            step_id="autopilot_migrate",
-            data_schema=vol.Schema(
-                {vol.Required("confirm_control", default=False): bool}
-            ),
-            errors={"base": "invalid_mapping"} if user_input is not None else {},
-            description_placeholders={
-                "devices": ", ".join(
-                    f'{mapping["device_id"]} ({mapping["entity_id"]})'
-                    for mapping in json.loads(self._config["mappings_json"])
-                ),
-            },
         )
 
     async def async_step_autopilot_meter(self, user_input=None):

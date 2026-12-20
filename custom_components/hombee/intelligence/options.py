@@ -4,13 +4,10 @@ import voluptuous as vol
 from homeassistant.helpers import selector
 
 from ..const import CONF_PANEL_DIAGNOSTICS
-from .components import GROUPS, MAPPED
+from .components import MAPPED
 from .ratings import FIELDS
 from .ventilation import BASE_FLOW
 
-RETIRED_OPTIONS = frozenset(
-    {"bms_min_run_s", "bms_min_off_s", "defrost_supply_target", "defrost_max_kw"}
-)
 CHANGEOVER_SECONDS = 60
 BMS_TIMERS = {"bms_changeover_s": 30}
 BMS_MODES = ["auto", "heat_only", "cool_only", "off"]
@@ -32,7 +29,6 @@ SENSORS = (
     *(name + "_entity" for name in MAPPED),
 )
 BACKUP = {f"heater_{n}_kw": (0, 100) for n in range(1, 5)}
-ALL_GROUPS = tuple(GROUPS)
 
 
 def sensor_domain(key):
@@ -41,18 +37,9 @@ def sensor_domain(key):
     return "sensor"
 
 
-def selected_outputs(_options=None):
-    """HAI always takes full control over all installed component groups."""
-    return ALL_GROUPS
-
-
 def bms_policy(options):
     mode = options.get("bms_coil_mode")
     return mode if mode in BMS_MODES else "auto"
-
-
-def bms_enabled(options):
-    return bms_policy(options) in BMS_MODES
 
 
 def airflow_errors(options):

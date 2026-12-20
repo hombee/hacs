@@ -36,7 +36,7 @@ def record_cloud_outcomes(actions, pending_id, history):
     for item in history:
         if not isinstance(item, conversation.ToolResultContent):
             continue
-        data = TOOL_RESULTS.data(item)
+        data = item.result.data
         if not data.get("mutationId") and not data.get("truncated"):
             continue
         actions[item.tool_call_id] = (
@@ -46,38 +46,11 @@ def record_cloud_outcomes(actions, pending_id, history):
         )
 
 
-class ToolResultAdapter:
-    """Select the HA result API once, without using deprecated result properties."""
-
-    def __init__(self, content_type, result_type) -> None:
-        self._content_type = content_type
-        self._result_type = result_type
-
-    def create(self, agent_id, call_id, name, data):
-        """Create cloud history in the native result representation."""
-        result = (
-            {"tool_result": data}
-            if self._result_type is None
-            else {"result": self._result_type(data=data, error=bool(data.get("error")))}
-        )
-        return self._content_type(
-            agent_id=agent_id, tool_call_id=call_id, tool_name=name, **result
-        )
-
-    def data(self, content):
-        """Read both native and external results without a deprecated API call."""
-        return content.tool_result if self._result_type is None else content.result.data
-
-    def error(self, content) -> bool:
-        """Preserve native failures even when the result data has no error key."""
-        return (
-            bool(content.tool_result.get("error"))
-            if self._result_type is None
-            else bool(content.result.error)
-        )
-
-
-# HA 2026.10 introduced llm.ToolResult; 2026.9 stores the result dictionary directly.
-TOOL_RESULTS = ToolResultAdapter(
-    conversation.ToolResultContent, getattr(llm, "ToolResult", None)
-)
+def tool_result(agent_id, call_id, name, data):
+    """Create an Assist history entry using the native tool result."""
+    return conversation.ToolResultContent(
+        agent_id=agent_id,
+        tool_call_id=call_id,
+        tool_name=name,
+        result=llm.ToolResult(data=data, error=bool(data.get("error"))),
+    )

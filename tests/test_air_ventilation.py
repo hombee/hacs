@@ -28,7 +28,6 @@ from custom_components.hombee.intelligence.ventilation import (
 def zone(**changes):
     nominal = changes.get("nominal_air_flow_m3h", 1500)
     options = {
-        "direct_outputs": ["fans", "heat_exchanger", "mix_damper"],
         **({"nominal_air_flow_m3h": nominal} if nominal is not None else {}),
         **(
             {"maximum_air_flow_m3h": changes["maximum_air_flow_m3h"]}
@@ -153,9 +152,7 @@ def test_outdoor_measurement_can_tighten_the_cap():
 def test_unrated_unit_still_respects_limit(opening):
     data = zone(nominal_air_flow_m3h=None, co2=1600, temperature=22, humidity=45)
     raw = {**INPUTS, "mix_damper_request": opening}
-    result = components.targets(
-        None, {"direct_outputs": ["mix_damper"]}, raw, data, PLAN
-    )
+    result = components.targets(None, {}, raw, data, PLAN)
     assert result[MIXER] <= 16
 
 
@@ -168,7 +165,7 @@ def test_outdoor_heat_reduces_coil_command_and_recovery():
         recovery_percent=0,
     )
     raw = {**INPUTS, "ao_heat_cool_aout_val": 0, "heat_exchg_req_final": 0}
-    options = {"direct_outputs": ["mix_damper", "heating_cooling", "heat_exchanger"]}
+    options = {}
     warm = components.targets(None, options, raw, data, PLAN)
     cold = components.targets(
         None, options, raw, {**data, "outdoor_temperature": 0}, PLAN
@@ -247,7 +244,7 @@ def test_continuous_auto_fan_scales_with_presets_co2_and_pump_cop():
 @pytest.mark.parametrize("value", [None, 0, 299, -32768, 32767, 65535])
 def test_bad_native_co2_is_absent_even_without_rated_flow(value):
     raw = {**INPUTS, "ret_air_co2_lev_mdb": value}
-    options = {"direct_outputs": ["mix_damper", "heating_cooling"]}
+    options = {}
     data = make_sample(
         None, options, 10000, raw, DEFAULT_TARGETS, meters={}, hint={}, forecast=[]
     )

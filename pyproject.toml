@@ -14,6 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "aiohasupervisor==0.11.0",
   "bandit[toml]>=1.9.4",
   "black>=26.10.1",
   "gazetteer-matcher==1.2.0",
@@ -27,7 +28,7 @@ dev = [
   "PyTurboJPEG==1.8.3",
   "pytest>=9.2.0",
   "pytest-asyncio>=1.4.1.post1",
-  "pytest-homeassistant-custom-component>=0.13.375",
+  "pytest-homeassistant==2026.12.3",
   "ruff>=0.17.3",
 ]
 
@@ -36,11 +37,6 @@ packages = []
 
 [tool.uv]
 prerelease = "disallow"
-# Keep our test runners current despite the Home Assistant test plugin's pins.
-override-dependencies = [
-  "pytest>=9.2.0",
-  "pytest-asyncio>=1.4.1.post1",
-]
 
 [tool.black]
 line-length = 88
@@ -89,6 +85,16 @@ ignore = [
 "tests/**" = ["S101"]
 
 [tool.pytest.ini_options]
+# Let Home Assistant initialize its httpx alias before respx loads.
+addopts = "-p no:respx"
+# Fail on integration warnings. Remove these dependency-specific exceptions
+# when HA HTTP switches to AppKey/RequestKey and backoff uses inspect.
+filterwarnings = [
+  'error::Warning:custom_components\.hombee(\.|$)',
+  'ignore:Inheritance class HomeAssistantApplication from web.Application is discouraged:DeprecationWarning:homeassistant\.components\.http\.server$',
+  'ignore:It is recommended to use web\.(App|Request)Key instances for keys\.:UserWarning:homeassistant\.components\.http\.(server|auth|const)$',
+  "ignore:'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16:DeprecationWarning:backoff\\.(_async|_decorator)$",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]

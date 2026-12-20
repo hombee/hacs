@@ -50,8 +50,8 @@ async def _call_native(call, chat_log, agent_id, actions, native_tools):
         else:
             actions.pop(call_id, None)
         async for result in chat_log.async_add_assistant_content(content):
-            data = assist_history.TOOL_RESULTS.data(result)
-            error = assist_history.TOOL_RESULTS.error(result)
+            data = result.result.data
+            error = result.result.error
             assist_history.record_native_outcome(actions, call_id, data, error=error)
             return {"result": data, "error": error}
         raise ValueError("Missing tool result")

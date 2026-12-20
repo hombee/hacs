@@ -78,7 +78,7 @@ def _cloud_history(messages, agent_id, names, seen_ids):
             data = json.loads(raw_result)
             if not isinstance(data, dict):
                 raise ValueError("Cloud tool result must be an object")
-            content = assist_history.TOOL_RESULTS.create(
+            content = assist_history.tool_result(
                 agent_id, call_id, pending.pop(call_id), data
             )
         else:

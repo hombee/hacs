@@ -10,7 +10,7 @@ from aiohttp import WSMsgType
 from homeassistant.components import assist_pipeline, stt, tts
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import Context
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.hombee.assist_live import LiveChat, LiveTurn
 from custom_components.hombee.const import DOMAIN

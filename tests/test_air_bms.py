@@ -4,7 +4,7 @@ from itertools import product
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
-from test_air_intelligence import _air_read, _air_update, _switch, hass_config_dir, unit
+from test_air_intelligence import _air_read, _air_update, _switch, unit
 
 from custom_components.hombee.intelligence import bms, defrost
 from custom_components.hombee.intelligence.bms import (
@@ -18,7 +18,7 @@ from custom_components.hombee.intelligence.bms import (
     WINTER,
 )
 
-__all__ = ["hass_config_dir", "unit"]
+__all__ = ["unit"]
 
 OPTIONS = {
     "bms_coil_mode": "auto",
@@ -199,7 +199,8 @@ async def test_bms_admin_options(hass, unit, hass_ws_client):
     result = await _air_update(ws, 12, before, options=OPTIONS)
     assert result["success"], result
     after = result["result"]["units"][0]
-    assert after["options"] == OPTIONS and after["bms"]["requestedMode"] == "off"
+    assert after["options"] == {**before["options"], **OPTIONS}
+    assert after["bms"]["requestedMode"] == "off"
 
 
 async def test_sensor_jump_hands_back_in_neutral_order(hass, pump):
@@ -559,10 +560,8 @@ async def test_pc_admin_revision(hass, unit, hass_ws_client):
     client, control = unit
     ws = await hass_ws_client(hass)
     before = (await _air_read(ws))["result"]["units"][0]
-    assert "pump_channel" not in before["control"]
-    reply = await _air_update(
-        ws, 2, before, control={"pump_channel": "pc2"}, includePumpChannel=True
-    )
+    assert before["control"]["pump_channel"] == "coil"
+    reply = await _air_update(ws, 2, before, control={"pump_channel": "pc2"})
     after = reply["result"]["units"][0]
     assert after["control"]["pump_channel"] == "pc2"
     assert after["revision"] != before["revision"]

@@ -17,50 +17,27 @@ from homeassistant.loader import async_get_custom_components
 from ..backend import HOUSEHOLD
 from . import linked
 from .adapter import HaPort
-from .config_flow import CONF_LEGACY_ENTRY_ID, LEGACY_DOMAIN
 from .engine import Executor, Mapping, RejectedError
 from .evidence import EvidenceCollector, identity, validate_evidence_config
 from .forecast import normalized_forecast
 from .sources import build_forecast, fixed_tariff, prices, solar
 
-# Preserve the existing storage namespace.
-RUNTIME_KEY = LEGACY_DOMAIN
+RUNTIME_KEY = "hombee_autopilot"
 PLATFORMS = ["sensor"]
 
 
 async def async_setup_entry(hass, entry):
     if hass.config_entries.async_entries(
-        LEGACY_DOMAIN
-    ) or LEGACY_DOMAIN in await async_get_custom_components(hass):
+        RUNTIME_KEY
+    ) or RUNTIME_KEY in await async_get_custom_components(hass):
         raise ConfigEntryNotReady(
             "Remove the standalone Autopilot entry and component, then "
             "restart Home Assistant"
         )
     config = {**entry.data, **entry.options}
-    legacy_entry_id = entry.data.get(CONF_LEGACY_ENTRY_ID)
     store = Store(hass, 1, f"{RUNTIME_KEY}.{entry.entry_id}")
     try:
         state = await store.async_load()
-        if legacy_entry_id:
-            if state is None:
-                legacy_store = Store(hass, 1, f"{LEGACY_DOMAIN}.{legacy_entry_id}")
-                state = await legacy_store.async_load()
-                if not state or state["owned"]:
-                    raise ConfigEntryNotReady(
-                        "The standalone journal is missing or equipment handback "
-                        "is unverified"
-                    )
-                await store.async_save(state)
-            # Clearing the marker after saving also makes a crash between
-            # these writes safe. The next startup uses the saved new journal.
-            hass.config_entries.async_update_entry(
-                entry,
-                data={
-                    key: value
-                    for key, value in entry.data.items()
-                    if key != CONF_LEGACY_ENTRY_ID
-                },
-            )
         port = HaPort(hass, store, config["meter"])
         engine = Executor(
             port,

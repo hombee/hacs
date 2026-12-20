@@ -13,10 +13,17 @@ from aiohttp import ClientConnectionError, WSMsgType
 from homeassistant.setup import async_setup_component
 
 
-@pytest.fixture(autouse=True)
-async def _enable_custom_integrations(enable_custom_integrations: None, hass) -> None:
-    """Loads custom_components/ for every test."""
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir):
+    """Provide writable, isolated storage for each Home Assistant instance."""
+    return hass_tmp_config_dir
+
+
+@pytest.fixture
+async def hass(hass):
+    """Set up core HA services only for tests that need a Home Assistant instance."""
     assert await async_setup_component(hass, "homeassistant", {})
+    return hass
 
 
 class WebSocketGateway:

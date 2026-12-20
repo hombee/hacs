@@ -179,17 +179,9 @@ RAW = {
 
 
 @pytest.fixture
-def hass_config_dir(hass_tmp_config_dir):
-    return hass_tmp_config_dir
-
-
-@pytest.fixture
 async def unit(hass):
     with patch("custom_components.hombee.async_start_controller_time_sync"):
         client, entry = await _setup_mock_client(hass, RAW)
-        hass.config_entries.async_update_entry(
-            entry, options={"direct_outputs": ["heating_cooling"]}
-        )
         yield client, entry.runtime_data.intelligence
         await hass.config_entries.async_unload(entry.entry_id)
 
@@ -474,7 +466,7 @@ async def test_restart_recovery_never_overwrites_panel(hass, unit):
     await control.store.async_save(
         {
             "enabled": False,
-            "owned": {TEMP: [240, 238], FAN: [2, 3], OVERRIDES[0]: [101, 0]},
+            "outputs": {TEMP: [240, 238], FAN: [2, 3]},
         }
     )
     client.raw[TEMP] = 238
@@ -483,9 +475,8 @@ async def test_restart_recovery_never_overwrites_panel(hass, unit):
         assert await hass.config_entries.async_reload(control.entry.entry_id)
         await hass.async_block_till_done()
     assert not client.writes and client.raw[TEMP] == 238
-    assert "owned" not in await control.store.async_load()
     assert client.raw[FAN] == 1
-    assert not (await control.store.async_load())["outputs"]
+    assert not control.entry.runtime_data.intelligence.owned
     assert hass.states.get(SWITCH).state == "off"
 
 
@@ -1092,16 +1083,16 @@ async def test_hai_heat_cool_range_and_off_restores_program(hass, unit):
     assert client.raw[COIL] == 101
 
 
-async def test_air_custom_ratings_and_legacy_snapshot(hass, unit, hass_ws_client):
+async def test_air_custom_ratings_and_complete_snapshot(hass, unit, hass_ws_client):
     ws = await hass_ws_client(hass)
     before = (await _air_read(ws))["result"]["units"][0]
     values = {"coil_cool_kw": 9.9, "supply_fan_w": 1137, "recovery_efficiency_pct": 0}
-    reply = await _air_update(ws, 2, before, options=values, includeRatings=True)
+    reply = await _air_update(ws, 2, before, options=values)
     after = reply["result"]["units"][0]
     assert values.items() <= after["options"].items()
-    legacy = (await _air_read(ws, 3))["result"]["units"][0]
-    assert values.keys().isdisjoint(legacy["options"])
-    assert before["revision"] != legacy["revision"] == after["revision"]
+    snapshot = (await _air_read(ws, 3))["result"]["units"][0]
+    assert values.items() <= snapshot["options"].items()
+    assert before["revision"] != snapshot["revision"] == after["revision"]
     for number, bad in enumerate(
         (
             {"air_model": "L2700-DX"},
@@ -1110,9 +1101,7 @@ async def test_air_custom_ratings_and_legacy_snapshot(hass, unit, hass_ws_client
         ),
         4,
     ):
-        assert not (await _air_update(ws, number, legacy, options=bad))["success"]
+        assert not (await _air_update(ws, number, snapshot, options=bad))["success"]
     assert not (await _air_update(ws, 7, before, resetOptions=list(values)))["success"]
-    reply = await _air_update(
-        ws, 8, legacy, resetOptions=list(values), includeRatings=True
-    )
+    reply = await _air_update(ws, 8, snapshot, resetOptions=list(values))
     assert values.keys().isdisjoint(reply["result"]["units"][0]["options"])

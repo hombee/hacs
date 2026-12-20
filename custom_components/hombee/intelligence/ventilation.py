@@ -134,7 +134,7 @@ def fan_power_kw(sample, supply_speed, wet_speed=None, gear=2):
 
 
 def nearest_gear(speed, sample):
-    """Map a continuous supply speed percentage to the closest legacy gear (1..3)."""
+    """Map a continuous supply speed percentage to the closest fan gear (1..3)."""
     speeds = [
         (gear, sample.get(f"speed_{gear}"))
         for gear in (1, 2, 3)
