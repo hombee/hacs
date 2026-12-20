@@ -3765,7 +3765,7 @@
         "name": "Wyjście progu 3 przepustnicy mieszającej"
       },
       "panel_heat_pump_alarm": {
-        "name": "Panel: alarm pompy ciepła on/off"
+        "name": "Panel: alarm pompy ciepła"
       },
       "panel_heat_pump_high_pressure": {
         "name": "Panel: alarm wysokiego ciśnienia pompy ciepła"

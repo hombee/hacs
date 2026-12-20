@@ -44,8 +44,8 @@ PANEL_ALARMS = (
     PanelPoint(
         "heat_pump_alarm",
         "Al_BPC_Alarm.Active",
-        "Panel on/off heat pump alarm",
-        "Panel: alarm pompy ciepła on/off",
+        "Panel heat pump alarm",
+        "Panel: alarm pompy ciepła",
     ),
     PanelPoint(
         "heat_pump_high_pressure",
@@ -72,6 +72,18 @@ PANEL_ALARMS = (
         "Panel: wejście alarmu lampy UV",
     ),
 )
+
+# PC firmware reports faults per compressor. Defrost and service counters
+# are separate signals and must not stand in for faults or pressure inputs.
+_PC_ALARMS = frozenset(f"Al_PC{n}Alarm.Active" for n in range(1, 4))
+_ALARM_ALIASES = {
+    "Al_BPC_Alarm.Active": _PC_ALARMS,
+    "Al_LampUV.Active": frozenset({"Al_LampUVAlarm.Active"}),
+}
+ALARM_VARIABLES = frozenset(point.variable for point in PANEL_ALARMS).union(
+    *_ALARM_ALIASES.values()
+)
+
 
 PANEL_FLAGS = (
     *PANEL_ALARMS,
@@ -246,6 +258,7 @@ _POINT_NAMES = tuple(
 
 
 _VARIABLES = tuple(dict.fromkeys((*_POINT_NAMES, *PROBE_ENABLE.values())))
+_CAPABILITIES = frozenset(_VARIABLES) | ALARM_VARIABLES
 
 
 def input_channel(index: float | None) -> str | None:
@@ -301,6 +314,17 @@ _SLOW = tuple(key for key in _GROUPS if key not in _CRITICAL and key != "hepa")
 _STORE = "hombee.air.panel."
 
 
+def _alarm_names(known: frozenset[str]) -> frozenset[str]:
+    """Remember physical inputs. Never discard an observed safety capability."""
+    names = set(_GROUPS["alarms"])
+    for standard, aliases in _ALARM_ALIASES.items():
+        if aliases & known:
+            names.discard(standard)
+    if _PC_ALARMS & known:
+        names = {n for n in names if not n.startswith("Al_BPC_")}
+    return frozenset(names) | (known & ALARM_VARIABLES)
+
+
 async def async_remove_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Forget learned capabilities when the unit is removed."""
     await Store(hass, 1, _STORE + entry.entry_id).async_remove()
@@ -351,11 +375,16 @@ class AirPanelCoordinator:
                     isinstance(n, str) for n in stored
                 ):
                     raise ValueError("Invalid panel capabilities")
-                self._saved = frozenset(stored).intersection(_VARIABLES)
+                self._saved = frozenset(stored).intersection(_CAPABILITIES)
         except HomeAssistantError, OSError, ValueError:
             # Keep Modbus online but never erase a potentially known interlock.
             self._storage_error = True
             _LOGGER.warning("Unable to load Smart Controls capabilities")
+        names = _alarm_names(self._saved)
+        if len(names) > 12:
+            self._storage_error = True
+        else:
+            self.groups["alarms"].names = names
         for group in self.groups.values():
             group.known = group.names & self._saved
         await self._migrate_switch()
@@ -433,7 +462,7 @@ class AirPanelCoordinator:
     async def _save(self) -> None:
         # Persist only the allowlisted names, never readings or alarm states.
         async with self._persist:
-            known = self.known.intersection(_VARIABLES)
+            known = self.known.intersection(_CAPABILITIES)
             if self._storage_error or known == self._saved:
                 return
             try:
@@ -458,12 +487,41 @@ class AirPanelCoordinator:
         async with self._wire:
             await read_group(async_get_clientsession(self.hass), self._url, group)
 
+    async def _read_alarms(self) -> None:
+        """Discover missing names once, then use one bounded batch per scan."""
+        old = self.groups["alarms"]
+        group = PanelGroupStatus(old.names, old.ttl, known=old.known)
+        await self._read(group)
+        candidates = frozenset().union(
+            *(
+                aliases
+                for name, aliases in _ALARM_ALIASES.items()
+                if name in group.names and name not in group.known
+            )
+        )
+        # Mixed firmware can have BPC pressure inputs without a general BPC
+        # fault. Keep those, with PC1 in the single remaining compressor slot.
+        if any(n.startswith("Al_BPC_") for n in group.known):
+            candidates -= _PC_ALARMS - {"Al_PC1Alarm.Active"}
+        if candidates and group.fresh and not group.error:
+            probe = PanelGroupStatus(candidates, group.ttl)
+            await self._read(probe)
+            if probe.known or probe.error:
+                group.names = _alarm_names(group.known | probe.known)
+                group.update(
+                    group.attempted_at,
+                    group.readings | probe.readings,
+                    group.invalid | group.readings.keys() | probe.known,
+                    probe.error,
+                )
+        self.groups["alarms"] = group
+
     async def _critical(self, *, force: bool = False) -> None:
         async with self._safety:
             if not force and monotonic() < self._checked:
                 return
-            for key in _CRITICAL:
-                await self._read(self.groups[key])
+            await self._read_alarms()
+            await self._read(self.groups["interlocks"])
             await self._save()
             # Avoid probing a Modbus-only host for every actuator command.
             supported = any(self.groups[key].known for key in _CRITICAL)
@@ -612,6 +670,12 @@ class AirPanelCoordinator:
         if point.enabled_by and data.get(point.enabled_by) != 1:
             return None
         value = data.get(point.variable)
+        if aliases := _ALARM_ALIASES.get(point.variable):
+            supported = aliases & self.known
+            if supported:
+                value = 0 if supported <= data.keys() else None
+                if any(data.get(name) == 1 for name in supported):
+                    value = 1
         if point not in FREE_INPUTS:
             return value
         channel = input_channel(value)

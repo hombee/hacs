@@ -13,12 +13,14 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.hombee.air_panel import (
     _VARIABLES,
     FREE_INPUTS,
+    PANEL_ALARMS,
     PANEL_FLAGS,
     PANEL_OUTPUTS,
     AirPanelCoordinator,
     async_remove_panel,
 )
 from custom_components.hombee.const import DOMAIN
+from custom_components.hombee.intelligence.inputs import panel_interlock
 
 
 class Panel:
@@ -397,3 +399,81 @@ async def test_hepa_retry_never_publishes_an_intermediate_gap(panel):
     await coordinator._read_hepa(coordinator.hass.loop.time() - 1)
     assert contact not in coordinator.data
     assert coordinator.groups["hepa"].error == "timeout"
+
+
+@pytest.mark.parametrize(
+    "index,alias", [(0, "Al_PC1Alarm.Active"), (-1, "Al_LampUVAlarm.Active")]
+)
+async def test_pc1_alarm_discovery_and_restart(hass, panel, index, alias):
+    coordinator, device = panel
+    for point in PANEL_ALARMS:
+        del device.values[point.variable]
+    device.values.update({"Al_PC1Alarm.Active": 0, "Al_LampUVAlarm.Active": 0})
+    device.values[alias] = 1
+    await coordinator.async_refresh()
+    assert coordinator.health == "ok"
+    assert coordinator.value(PANEL_ALARMS[index]) == 1
+    assert (
+        panel_interlock({"panel_" + k: v for k, v in coordinator.data.items()})
+        == "panel_alarm"
+    )
+    for point in PANEL_ALARMS[1:4]:
+        assert coordinator.value(point) is None
+    device.batches.clear()
+    device.values[alias] = 0
+    await coordinator.async_refresh_critical(force=True)
+    assert len(device.batches) == 2
+    assert coordinator.value(PANEL_ALARMS[index]) == 0
+    assert alias in device.batches[0]
+    del device.values[alias]
+    restored = AirPanelCoordinator(hass, coordinator.entry)
+    await restored.async_start()
+    await hass.async_block_till_done()
+    assert alias in restored.known
+    assert restored.value(PANEL_ALARMS[index]) is None
+    assert not restored.last_update_success
+
+
+async def test_no_alias_substitution_for_lost_or_invalid_safety_capability(panel):
+    coordinator, device = panel
+    await coordinator.async_refresh()
+    device.values["Al_PC1Alarm.Active"] = 0
+    del device.values["Al_BPC_Alarm.Active"]
+    await coordinator.async_refresh_critical(force=True)
+    assert not coordinator.last_update_success
+    assert coordinator.value(PANEL_ALARMS[0]) is None
+
+
+async def test_invalid_alias_fails_closed_even_on_first_discovery(panel):
+    coordinator, device = panel
+    del device.values["Al_LampUV.Active"]
+    device.values["Al_LampUVAlarm.Active"] = 0
+    device.extra = "Al_LampUVAlarm.Active,1\n"
+    await coordinator.async_refresh()
+    assert not coordinator.last_update_success
+    assert coordinator.value(PANEL_ALARMS[-1]) is None
+    assert "Al_LampUVAlarm.Active" in coordinator.groups["alarms"].invalid
+
+
+async def test_multiple_pc_contacts_are_aggregated_without_service_counters(panel):
+    coordinator, device = panel
+    for point in PANEL_ALARMS[:-1]:
+        del device.values[point.variable]
+    faults = {f"Al_PC{n}Alarm.Active": 0 for n in range(1, 4)}
+    device.values.update(faults)
+    device.values["Al_PC2Defrost.Active"] = 1
+    device.values["Al_LampUVWorkHrs.Active"] = 1
+    await coordinator.async_refresh()
+    assert coordinator.health == "ok"
+    assert coordinator.value(PANEL_ALARMS[0]) == 0
+    device.values["Al_PC3Alarm.Active"] = 1
+    await coordinator.async_refresh_critical(force=True)
+    assert coordinator.value(PANEL_ALARMS[0]) == 1
+    assert (
+        panel_interlock({"panel_" + k: v for k, v in coordinator.data.items()})
+        == "panel_alarm"
+    )
+    del device.values["Al_PC3Alarm.Active"]
+    await coordinator.async_refresh_critical(force=True)
+    assert coordinator.value(PANEL_ALARMS[0]) is None
+    assert not coordinator.last_update_success

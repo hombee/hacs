@@ -283,6 +283,7 @@ class AirIntelligence:
                 **checkpoint,
                 "pairing_user": self.telemetry.pairing_user,
                 "model": self.model,
+                "thermal_response": self.fan_response.thermal.profiles,
             }
         )
         # Store can log and swallow a failed write. A separate reader excludes
@@ -357,6 +358,7 @@ class AirIntelligence:
         if self.runtime.fast.last_update_success:
             self.trim.remember_meter(self.runtime.fast.data or {})
         self.model = state.get("model", {})
+        self.fan_response.thermal.restore(state.get("thermal_response"))
         self._restore_saved_targets(state)
         outputs = state.get("outputs")
         for key, values in (outputs if isinstance(outputs, dict) else {}).items():
@@ -1664,7 +1666,18 @@ class AirIntelligence:
             and sample.get("hvac_mode") != "fan_only"
         ):
             state = self.bms.fan_state(raw, sample, decision)
-            fan_load = self.fan_response.load(sample, self.bms.channel, state)
+            isolated = (
+                not filter_warning(raw)
+                and raw.get("humidifier_request") == 0
+                and all(
+                    raw.get(f"{kind}{n}_req_final") == 0
+                    for kind in ("heater", "cooler")
+                    for n in range(1, 5)
+                )
+            )
+            fan_load = self.fan_response.load(
+                sample, self.bms.channel, state, isolated=isolated
+            )
         else:
             self.fan_response.reset()
         direct = components.targets(
@@ -1738,6 +1751,7 @@ class AirIntelligence:
             **direct,
             **diagnostics,
         }
+        decision["thermal_learning_weight"] = round(self.fan_response.thermal.weight, 3)
         self.last_decision = decision
         writes = await self.apply(
             raw, {**off, **release, **direct}, release=frozenset(release)

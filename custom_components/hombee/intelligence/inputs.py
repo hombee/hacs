@@ -8,7 +8,7 @@ from datetime import datetime
 
 from homeassistant.components.climate import HVACMode
 
-from ..air_panel import PANEL_ALARMS
+from ..air_panel import ALARM_VARIABLES
 from ..const import FAN_AUTO, FAN_MODE_TO_GEAR, HAI_FAN_MODES, HAI_HVAC_MODES
 from ..probes import lead_value, panel_values, probe_value
 from ..registers import REGISTERS
@@ -125,7 +125,7 @@ def water_status(raw, options):
 
 def panel_interlock(raw):
     """Reject active or incomplete protections, including value-only contacts."""
-    if any(raw.get("panel_" + point.variable, 0) != 0 for point in PANEL_ALARMS):
+    if any(raw.get("panel_" + name, 0) != 0 for name in ALARM_VARIABLES):
         return "panel_alarm"
     if raw.get("panel_UnitWorkPermit", 1) != 1:
         return "panel_inhibit"

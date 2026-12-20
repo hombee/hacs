@@ -1,10 +1,11 @@
 """Short-lived thermal evidence for live fan commands, independent of pump permits."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .airflow import SUPPLY, fan
 from .model import clamp, valid
 from .pump import AIR_KW, configured_pump
+from .thermal_response import ThermalResponse
 
 # Allow for delayed probes and the time needed to accelerate through several
 # bounded fan steps. Water circuits have a much longer transport lag.
@@ -20,12 +21,14 @@ class FanResponse:
     temperature: float = 0
     fraction: float = 0
     guard_until: float = 0
+    thermal: ThermalResponse = field(default_factory=ThermalResponse)
 
     def reset(self):
+        self.thermal.reset()
         self.basis = None
         self.guard_until = 0
 
-    def load(self, sample, channel, state):
+    def load(self, sample, channel, state, *, isolated=True):
         """Return a conservative fraction for fan sizing, never a pump command."""
         if state not in ("starting", "running"):
             self.reset()
@@ -65,6 +68,7 @@ class FanResponse:
             bank.source,
             sample.get("supply_meter_source"),
             measured,
+            sample.get("supply_fan_curve"),
         )
         dt = sample["now"] - self.stamp
         continuous = self.basis == basis and 0 < dt <= 25
@@ -73,7 +77,7 @@ class FanResponse:
         # Sensible heat only. A room probe and projected flow are less certain
         # than a dedicated inlet probe and meter. Reserve extra delivery there.
         lift = pump.direction * (supply - inlet)
-        observed = clamp(flow * AIR_KW * lift / pump.capacity, 0, 1)
+        observed = sensible = clamp(flow * AIR_KW * lift / pump.capacity, 0, 1)
         if continuous:
             # Follow increases immediately. Let old peaks decay with coil lag.
             _, residual, *_ = pump.advance(self.fraction, 0, dt)
@@ -81,6 +85,7 @@ class FanResponse:
         self.fraction = observed
         margin = pump.high - supply if pump.heating else supply - pump.low
         if not continuous:
+            self.thermal.reset()
             self.guard_until = 0
             # A fresh start has a known initial condition. An unknown
             # running coil after a telemetry gap may already be at full load.
@@ -91,11 +96,32 @@ class FanResponse:
         if margin <= pump.duct_margin + 1 + max(0, rise) * 25 / max(dt, 5):
             self.guard_until = self.stamp + min(pump.lag, 60)
         if self.stamp < self.guard_until:
+            self.thermal.reset()
             return 1.0
 
         # Project from the observed lift every scan. Do not feed the
         # projected load back into the next scan during relay lag.
         uncertainty = 0.05 if measured and bank.source == "measured" else 0.15
         initial = min(1, observed + uncertainty * max(0.25, observed))
-        _, upper, *_ = pump.advance(initial, 1, _LOOKAHEAD[pump.kind])
+        target = 1.0
+        if (
+            isolated
+            and continuous
+            and state == "running"
+            and not sample.get("window_open")
+            and lift >= 1
+            and abs(rise) <= 0.04 * dt
+            and margin >= pump.duct_margin + 3
+        ):
+            target = self.thermal.target(
+                pump,
+                list(basis),
+                sample,
+                inlet=inlet,
+                observed=sensible,
+                initial=initial,
+            )
+        else:
+            self.thermal.reset()
+        _, upper, *_ = pump.advance(initial, target, _LOOKAHEAD[pump.kind])
         return upper
