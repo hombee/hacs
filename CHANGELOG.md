@@ -1,3 +1,13 @@
+## [3.3.0](https://github.com/hombee/hacs/compare/v3.2.0...v3.3.0) (2026-12-20)
+
+### Features
+
+* **air:** soften pump starts and test PLC fan minima in 30-second steps ([facd70d](https://github.com/hombee/hacs/commit/facd70d06259e36377e477a7d95f2b361429c70d))
+
+### Bug Fixes
+
+* **air:** publish complete HEPA samples and skip unused filter slots ([09597ad](https://github.com/hombee/hacs/commit/09597adeac6d2113c38562990c96114b1fe66499))
+
 ## [3.2.0](https://github.com/hombee/hacs/compare/v3.1.0...v3.2.0) (2026-12-20)
 
 ### Features
