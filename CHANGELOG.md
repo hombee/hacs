@@ -1,3 +1,9 @@
+## [3.6.0](https://github.com/hombee/hacs/compare/v3.5.0...v3.6.0) (2026-12-27)
+
+### Features
+
+* **widgets:** stream scoped home changes and serve authenticated snapshots ([181c883](https://github.com/hombee/hacs/commit/181c88399ba263aad433dfdea798b4d70843c59a))
+
 ## [3.5.0](https://github.com/hombee/hacs/compare/v3.4.0...v3.5.0) (2026-12-20)
 
 ### Features
