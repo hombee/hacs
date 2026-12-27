@@ -35,6 +35,7 @@ class DoorbellRuntime:
         self.store = Store(hass, 1, "hombee.doorbells")
         self.data = {"revision": 0, "doorbells": [], "bindings": {}}
         self.instance_id = ""
+        self.on_pairing_changed = None
         self.lock = asyncio.Lock()
         self.delivery = DoorbellDelivery(hass, self)
         self.alert_rules = AlertRuleRuntime(hass, self)
@@ -90,6 +91,8 @@ class DoorbellRuntime:
             updated = {**self.data, "pairing": pairing}
             await self.store.async_save(updated)
             self.data = updated
+            if self.on_pairing_changed:
+                self.on_pairing_changed()
 
     async def save(self, expected_revision, request_id, doorbells):
         validated = vol.All([DOORBELL], vol.Length(max=50))(doorbells)

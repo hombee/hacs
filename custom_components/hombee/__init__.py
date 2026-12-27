@@ -53,6 +53,7 @@ from .registers import KIND_COIL, KIND_HOLDING_REGISTER, REGISTERS_BY_KEY
 from .repairs import async_start_alarm_issues, async_stop_alarm_issues
 from .shelly_api import async_setup_shelly_api
 from .voice_exposure import async_setup_voice_exposure
+from .widget_api import async_setup_widgets
 
 AIR_PLATFORMS = [
     Platform.BUTTON,
@@ -92,6 +93,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     async_register_assist_api(hass)
     await async_setup_invitations(hass)
     await async_setup_doorbells(hass)
+    await async_setup_widgets(hass, hass.data[DOMAIN]["doorbells"])
     async_setup_protect(hass)
     await async_setup_energy(hass)
     register_groups(hass)
