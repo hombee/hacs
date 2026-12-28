@@ -15,6 +15,7 @@ from ..registers import REGISTERS
 from .auxiliary import read_roles
 from .fan_pressure import FILTER_NOTICES, filter_operation_permitted
 from .model import valid
+from .rooms import room_adjustment
 from .ventilation import PLAN_SECONDS, fan_bounds, profile_inputs
 
 OVERRIDES = tuple(r.key for r in REGISTERS if r.key.endswith("_manual_override"))
@@ -234,11 +235,15 @@ def quarter_forecast(rows, plan, now):
     return [slots[start] for start in sorted(slots)]
 
 
-def zone_value(hass, options, now, raw, quantity, *, local, roles):
+def zone_value(hass, options, now, raw, quantity, *, local, roles, slug=None):
     """Use one selection policy for climate and the optimizer."""
     value = lead_value(raw, panel_values(raw), quantity, local=local)
     if value is None:
         value = roles.get("room_" + quantity)
+    if local and quantity == "temperature" and not options.get("temperature_entity"):
+        adjustment = room_adjustment(hass, slug, now, value)
+        if adjustment:
+            return round(value + adjustment, 3)
     unit = "°C" if quantity == "temperature" else "%"
     return external_value(hass, options, now, quantity, unit, default=value)
 
@@ -250,6 +255,7 @@ def make_sample(
     raw,
     targets,
     *,
+    slug=None,
     previous=None,
     coil_type=None,
     profile=None,
@@ -268,7 +274,9 @@ def make_sample(
         return external_value(hass, options, now, name, unit, default=default)
 
     def zone(quantity):
-        return zone_value(hass, options, now, raw, quantity, local=True, roles=roles)
+        return zone_value(
+            hass, options, now, raw, quantity, local=True, roles=roles, slug=slug
+        )
 
     native = read("ret_air_co2_lev_mdb")
     co2 = external("co2", "ppm", native if native is not None else roles.get("co2"))

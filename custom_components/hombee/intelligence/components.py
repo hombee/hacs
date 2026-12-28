@@ -222,7 +222,11 @@ def _air(raw, sample, plan, error, outdoor):
             )
     season = "winter" if sample["heating_season"] else "summer"
     steam = steam_fraction(
-        sample["humidity"], plan["temperature"], plan["humidity"], outdoor
+        sample["humidity"],
+        plan["temperature"],
+        plan["humidity"],
+        outdoor,
+        occupied=sample.get("occupied"),
     )
     if (
         raw.get("en_humidification")

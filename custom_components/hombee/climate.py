@@ -172,6 +172,7 @@ class HombeeAirClimate(CoordinatorEntity[HombeeAirCoordinator], ClimateEntity):
             raw,
             quantity,
             local=bool(self._local),
+            slug=self._runtime.slug,
             roles=read_roles(raw, options),
         )
 

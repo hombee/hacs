@@ -991,14 +991,18 @@ def _live_exchange(sample, plan, mix):
     )
 
 
-def steam_fraction(rh, goal, target_rh, outdoor):
+def steam_fraction(rh, goal, target_rh, outdoor, *, occupied=True):
     if target_rh <= 0:
         return 0.0
     deficit = target_rh - rh
     if outdoor and outdoor.delta_w > 0:
         deficit -= outdoor.delta_w * 100 / humidity_ratio(goal, 100)
-    # Allow small sensor fluctuations before adding steam.
-    return clamp((deficit - 0.5) / 10, 0, 1)
+    # At zero modeled occupancy, start at a two-point deficit and ramp
+    # twice as fast until the normal response takes over at 3.5 points.
+    demand = deficit - 0.5
+    if occupied is False:
+        demand = min(demand, 2 * (deficit - 2))
+    return clamp(demand / 10, 0, 1)
 
 
 def flow_diagnostics(sample, gear, opening, *, supply_speed=None, wet_speed=None):
