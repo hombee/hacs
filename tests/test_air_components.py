@@ -1071,3 +1071,54 @@ async def test_heater_rating_reload_keeps_automatic_controls_hidden(hass, direct
     assert registry.async_get_entity_id("number", "hombee", prefix + "heater_2_kw")
     for key in obsolete:
         assert registry.async_get_entity_id("number", "hombee", prefix + key) is None
+
+
+@pytest.mark.parametrize("alarm", [False, True])
+async def test_pc1_replans_after_stopping_native_resistance(hass, direct, alarm):
+    client, control = direct
+    await control.async_set_pump_channel("pc1")
+    await _select(hass, COIL_TYPE, "air_to_air")
+    await _select(hass, "intelligence_heater_2_type", "resistive")
+    await control.async_set_heater_permission(2, True)
+    key = "heater_2_manual_override"
+    client.raw.update(
+        en_heater2=True,
+        en_pc1=True,
+        heater2_req_final=669,
+        supply_temperature=338,
+        do_pc1_com_dout_val=True,
+        do_pc1_heat_dout_val=True,
+        pc1_heat_req_final=1000,
+    )
+    await _scan(hass, control)
+    write = client.async_write
+
+    def plc(point, value):
+        result = write(point, value)
+        if point.key == key and value == 0:
+            client.raw["heater2_req_final"] = 0
+            if alarm:
+                client.raw[ALARMS[0]] = True
+        if point.key == control.bms.commands[0] and value == 0:
+            client.raw.update(
+                do_pc1_com_dout_val=False,
+                do_pc1_heat_dout_val=False,
+                pc1_heat_req_final=0,
+            )
+        return result
+
+    client.async_write = plc
+    await _switch(hass, True)
+    assert client.writes[0] == (key, 0)
+    if alarm:
+        assert client.raw[key] == 101
+        assert not control.owned
+        assert not any(
+            k in (SUPPLY, RETURN, *control.bms.commands) for k, _ in client.writes
+        )
+    else:
+        assert control.status == "active", control.reason
+        assert client.raw[key] == 0
+        assert (key, 101) not in client.writes
+        assert SUPPLY in control.owned
+        assert all(client.raw[k] == 0 for k in control.bms.commands)

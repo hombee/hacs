@@ -486,3 +486,27 @@ def test_fixed_or_unrated_wet_bank_keeps_original_damper_range():
     for changes in ({"fan_mode": "low"}, {"rated_wet_flow_m3h": None}):
         mix = mixing(wet_unit(**changes), 2, supply_speed=45, wet_speed=30)
         assert mix.minimum < mix.maximum
+
+
+def test_economy_steam_uses_comfort_margin_without_changing_the_setpoint():
+    assert steam_fraction(39, 20.5, 41, None, occupied=False) == 0
+    assert steam_fraction(39, 20.5, 41, None, occupied=True) == pytest.approx(0.15)
+    assert steam_fraction(39, 20.5, 41, None, occupied=None) == pytest.approx(0.15)
+    assert steam_fraction(38, 20.5, 41, None, occupied=False) == pytest.approx(0.2)
+    assert steam_fraction(37.5, 20.5, 41, None, occupied=False) == pytest.approx(0.3)
+    assert steam_fraction(36, 20.5, 41, None, occupied=False) == pytest.approx(0.45)
+    assert steam_fraction(30, 20.5, 0, None, occupied=False) == 0
+    assert steam_fraction(60, 22.5, 50, None, occupied=False) == 0
+
+
+def test_live_steam_respects_occupancy_and_duct_limit():
+    raw = dict(
+        INPUTS, en_humidification=True, en_hum_reg_msk=True, humidifier_request=0
+    )
+    data = zone(humidity=43, occupied=False)
+    key = "humidifier_manual_override"
+    assert components.targets(None, {}, raw, data, PLAN)[key] == 0
+    data["occupied"] = True
+    assert components.targets(None, {}, raw, data, PLAN)[key] == 5
+    raw["supply_humidity"] = raw["winter_max_duct_humidity"]
+    assert key not in components.targets(None, {}, raw, data, PLAN)

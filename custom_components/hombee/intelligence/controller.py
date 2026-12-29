@@ -1289,6 +1289,7 @@ class AirIntelligence:
             now,
             self.bms.view(live) if self.bms.enabled else live,
             self.targets,
+            slug=self.runtime.slug,
             coil_type=self.heater_types.get(defrost.COIL),
             meters={},
             hint={},
@@ -1432,8 +1433,8 @@ class AirIntelligence:
                 await self.commission.restore()
                 force = True
             if await self.cycle(force):
-                # Apply the new minimum through normal planning and interlocks
-                # immediately, without spending another scan at the old speed.
+                # Re-read permits and replan after a fan minimum change or
+                # resistive takeover. Bound this to one extra scan.
                 await self.cycle(True)
         except _ERRORS:
             _LOGGER.exception("Air control unavailable, releasing control")
@@ -1576,6 +1577,55 @@ class AirIntelligence:
         )
         return sample_fault(sample), changed or floors_changed
 
+    def _planning_sample(self, raw, now, meters, linked_plan):
+        sample = make_sample(
+            self.hass,
+            self.entry.options,
+            now,
+            self.bms.view(raw) if self.bms.enabled else raw,
+            self.targets,
+            previous=self.last_decision,
+            slug=self.runtime.slug,
+            coil_type=self.heater_types.get(defrost.COIL),
+            profile=self.profile,
+            meters=meters,
+            hint={**self.hint, **linked_plan.advice()} if linked_plan else self.hint,
+            forecast=self.forecast(linked_plan, now),
+            flow_seen=self.trim.flow_seen,
+        )
+        self._calibrate_flows(sample)
+        if self.bms.enabled:
+            mono = monotonic()
+            sample["pump_min_run_remaining_s"] = self.bms.remaining_min_run(mono)
+            sample["pump_min_off_remaining_s"] = self.bms.remaining_min_off(mono)
+        return sample
+
+    async def _stop_native_resistance(self, raw, sample, meters):
+        # A zero override changes heaterN_req_final on the next PLC scan.
+        # Never verify subsequent fan/pump writes against pre-stop permits.
+        stops = {
+            key: 0
+            for key, n in components.HEATERS.items()
+            if n in self.resistive
+            and raw[key] == components.AUTO
+            and raw[f"en_heater{n}"] == 1
+            and 0 < raw[f"heater{n}_req_final"] <= 1000
+        }
+        if not stops:
+            return False
+        writes = await self.apply(raw, stops)
+        self.status, self.reason = "active", "resistive_takeover"
+        self.next_cycle = 0
+        await self.record(
+            "cycle",
+            raw,
+            sample=sample,
+            meters=meters,
+            writes=writes,
+            decision={"reason": self.reason, **stops},
+        )
+        return True
+
     async def cycle(self, force) -> bool:
         if self.targets.get("hvac_mode") == HVACMode.OFF:
             await self._apply_hvac_off()
@@ -1594,28 +1644,16 @@ class AirIntelligence:
             await self.record("sample", raw)
             return False
         meters = read_meters(self.hass, self.entry, self.runtime.slug)
-        sample = make_sample(
-            self.hass,
-            self.entry.options,
-            now,
-            self.bms.view(raw) if self.bms.enabled else raw,
-            self.targets,
-            previous=self.last_decision,
-            coil_type=self.heater_types.get(defrost.COIL),
-            profile=self.profile,
-            meters=meters,
-            hint={**self.hint, **linked_plan.advice()} if linked_plan else self.hint,
-            forecast=self.forecast(linked_plan, now),
-            flow_seen=self.trim.flow_seen,
-        )
-        self._calibrate_flows(sample)
-        if self.bms.enabled:
-            mono = monotonic()
-            sample["pump_min_run_remaining_s"] = self.bms.remaining_min_run(mono)
-            sample["pump_min_off_remaining_s"] = self.bms.remaining_min_off(mono)
+        sample = self._planning_sample(raw, now, meters, linked_plan)
         planning = planning or ventilation_changed(sample, self.last_decision)
         reason, changed = self._fan_limits(raw, sample, reason, active, linked_plan)
         planning = planning or changed
+        if (
+            not reason
+            and active is False
+            and await self._stop_native_resistance(raw, sample, meters)
+        ):
+            return True
         decision, flexibility = await self.plan_cycle(
             sample, linked_plan, reason, active, planning
         )

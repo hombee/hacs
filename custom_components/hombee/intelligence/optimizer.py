@@ -674,6 +674,7 @@ def _transition(
             action.temperature,
             action.humidity,
             outdoor_air,
+            occupied=plant.occupied,
         )
         # Bound the averaged steam rate on long steps at the target water deficit.
         deficit = max(

@@ -498,6 +498,13 @@ interface (for example PWM). The app only sets the local control policy.
 
 ### Heat sources and defrost
 
+Outside defrost, HAI first takes an active, permitted resistance bank out
+of factory control by commanding zero. That write can change the PLC's
+heater demand before the next fan command. HAI journals the change, verifies
+the override and runs a new observation and planning pass before commanding
+other outputs. The history records this step as `resistive_takeover`.
+Interlocks and readback checks still apply to every write.
+
 Classify the reversible coil and the four independent heaters in the linked
 installation or HA. The coil can be air-to-air or air-to-water. A dedicated
 heater can also be resistive. Unconfigured dedicated heaters stay with the
@@ -601,10 +608,39 @@ CO₂ (ppm), outdoor humidity (%), purchase price (currency/kWh) and measured
 fresh-air flow (m³/h) can inform planning. External readings older than
 15 minutes are treated as unknown.
 
+### Optional room feedback
+
+To use several rooms, create a Home Assistant label named
+`HAI room temperature <unit>`. Replace `<unit>` with the normalized unit
+identifier shown in `hombee/air/options/get`. Apply the label directly to
+indoor temperature sensor entities in at least two distinct HA areas. Use
+only representative rooms. Remove or rename the label to stop using this
+feedback. A dedicated temperature entity still takes precedence, including
+its normal freshness checks.
+
+With HAI active, each area contributes its median deviation from the native
+zone reading. The reference used by climate and planning includes half the
+median area deviation, limited to ±0.5 °C. Native probe readings and duct
+limits stay unchanged. HAI ignores restored, future, non-°C and non-temperature
+readings and deviations above 4 °C. For hourly wireless sensors, the
+correction fades from 60 to 90 minutes after the last report. Fewer than
+two usable areas leave the original reference unchanged. Room feedback
+cannot replace missing required measurements.
+
+### Comfort and humidity
+
 The default temperature band is ±0.5 °C and the CO₂ target is 900 ppm.
 The band bounds the local temperature plan. It cannot guarantee the
 resulting air temperature. Humidity targets stay within three percentage
 points of the local objective. A high CO₂ reading can boost ventilation.
+
+When the occupancy model reports zero occupants, the planner and the live
+humidifier allow a deficit of two humidity percentage points before adding
+steam. Demand returns to normal at a deficit of 3.5 percentage points.
+With occupants or unknown occupancy the normal half-point threshold applies.
+A zero target disables steam demand. The target, duct limit and output
+slew limit remain independent of this adjustment.
+
 Lowering speed below the local baseline requires a commissioned minimum
 gear, Economy occupancy, positive measured fresh-air delivery and low CO₂.
 Supply flow alone does not establish outdoor airflow.
