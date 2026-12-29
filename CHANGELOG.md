@@ -1,3 +1,9 @@
+## [3.6.1](https://github.com/hombee/hacs/compare/v3.6.0...v3.6.1) (2026-12-29)
+
+### Bug Fixes
+
+* **air:** replan after heater takeover and refine room and humidity control ([819fd3c](https://github.com/hombee/hacs/commit/819fd3c1347da8895e73de62afd5e7681f2ef2f7))
+
 ## [3.6.0](https://github.com/hombee/hacs/compare/v3.5.0...v3.6.0) (2026-12-27)
 
 ### Features
