@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from homeassistant.const import EVENT_STATE_CHANGED
-from homeassistant.core import Event, State
+from homeassistant.core import CoreState, Event, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -15,6 +15,7 @@ from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.hombee.alert_rule_runtime import AlertRuleRuntime
 from custom_components.hombee.doorbell_api import async_setup_doorbells
+from custom_components.hombee.doorbell_delivery import MAX_PENDING
 from custom_components.hombee.doorbell_runtime import DoorbellRuntime
 
 IDS = count(1)
@@ -214,15 +215,21 @@ async def test_alerts_from_fresh_capable_transitions(
     await hass.async_block_till_done()
     hass.states.async_set("binary_sensor.door", "on", {"device_class": "door"})
     hass.states.async_set("binary_sensor.already_wet", "unavailable", moisture)
+    await hass.async_block_till_done()
     hass.states.async_set("binary_sensor.already_wet", "on", moisture)
     hass.states.async_set("binary_sensor.restored", "on", moisture)
     hass.states.async_set("binary_sensor.kitchen", "on", {**moisture, "noise": 2})
     await hass.async_block_till_done()
 
     alerts = [call["payload"] for call in ws_gateway.calls]
-    assert [alert["kind"] for alert in alerts] == ["waterLeak", "alarmTriggered"]
+    assert [alert["kind"] for alert in alerts] == [
+        "waterLeak",
+        "alarmTriggered",
+        "deviceOffline",
+    ]
+    assert alerts[-1]["entityId"] == "binary_sensor.already_wet"
     assert all(alert["version"] == 2 for alert in alerts)
-    assert len({alert["eventId"] for alert in alerts}) == 2
+    assert len({alert["eventId"] for alert in alerts}) == 3
 
     client = await hass_ws_client(hass)
     leak = alerts[0]
@@ -389,6 +396,8 @@ async def test_personal_temperature_rule_needs_new_crossing_after_restart(
     await tick(2 * 60)
     assert not ws_gateway.calls
     await measure("unavailable")
+    assert [call["payload"]["kind"] for call in ws_gateway.calls] == ["deviceOffline"]
+    ws_gateway.calls.clear()
     await measure("40")
     for _ in range(2):
         await renew()
@@ -590,3 +599,187 @@ async def test_numeric_hysteresis_cooldown_and_duplicates(
     await set_value("71")
     [first, second] = [call["payload"]["eventId"] for call in ws_gateway.calls]
     assert first != second
+
+
+async def test_offline_transition_is_live_scoped_and_rechecked(
+    hass, doorbells, ws_gateway, hass_ws_client
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"wss://hombee.app/api/doorbells/instances/{doorbells.instance_id}/ws"
+    ws_gateway.reply(url, "events", status=202)
+    entity = "sensor.boiler"
+    hass.states.async_set(entity, "unavailable")
+    hass.states.async_set(entity, "unknown")
+    hass.states.async_set(entity, "unavailable")
+    hass.states.async_set(entity, "7", {"restored": True})
+    hass.states.async_set(entity, "unavailable")
+    with patch.object(hass, "state", CoreState.starting):
+        hass.states.async_set(entity, "7")
+        hass.states.async_set(entity, "unavailable")
+        await hass.async_block_till_done()
+    assert not ws_gateway.calls
+
+    hass.states.async_set(entity, "7", {"friendly_name": "  Boiler room  "})
+    hass.states.async_set(entity, "unavailable")
+    hass.states.async_set(entity, "unavailable", {"noise": True})
+    await hass.async_block_till_done()
+    (call,) = ws_gateway.calls
+    event = call["payload"]
+    assert call["action"] == "events"
+    assert event["kind"] == "deviceOffline"
+    assert event["deviceName"] == "Boiler room"
+    assert event["entityId"] == entity
+    client = await hass_ws_client(hass)
+    query = {key: event[key] for key in ("kind", "eventId", "entityId")}
+    assert (await request(client, "authorize_alert", **query))["result"]["active"]
+    hass.states.async_set(entity, "7")
+    assert not (await request(client, "authorize_alert", **query))["result"]["active"]
+    hass.states.async_set(entity, "unavailable")
+    await hass.async_block_till_done()
+    # The backend owns the cooldown, so a separate outage has its own ID.
+    assert len(ws_gateway.calls) == 2
+    latest = ws_gateway.calls[-1]["payload"]
+    assert latest["deviceName"] == entity
+    assert latest["eventId"] != event["eventId"]
+    assert not (await request(client, "authorize_alert", **query))["result"]["active"]
+
+
+@pytest.mark.parametrize(
+    ("other", "restored", "expected"),
+    [
+        ("not_home", False, 2),
+        ("home", False, 1),
+        ("work", False, 1),
+        ("unknown", False, 1),
+        ("unavailable", False, 1),
+        ("not_home", True, 1),
+    ],
+)
+async def test_disarm_only_publishes_aggregate_presence(
+    hass, doorbells, ws_gateway, *, other, restored, expected
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"wss://hombee.app/api/doorbells/instances/{doorbells.instance_id}/ws"
+    ws_gateway.reply(url, "events", status=202)
+    hass.states.async_set("person.alex", "not_home")
+    hass.states.async_set("person.jo", other, {"restored": restored})
+    panel = "alarm_control_panel.house"
+    hass.states.async_set(panel, "pending")
+    hass.states.async_set(panel, "disarmed")
+    hass.states.async_set(panel, "armed_night")
+    hass.states.async_set(panel, "disarmed")
+    await hass.async_block_till_done()
+    (call,) = ws_gateway.calls
+    event = call["payload"]
+    assert event == {
+        "kind": "alarmDisarmedWhileAway",
+        "eventId": event["eventId"],
+        "entityId": panel,
+        "version": 2,
+        "previousState": "armed_night",
+        "occurredAt": hass.states.get(panel).last_changed.isoformat(),
+        "personCount": 2,
+        "awayCount": expected,
+    }
+
+
+async def test_disarm_access_requires_all_people_and_same_event(
+    hass,
+    doorbells,
+    ws_gateway,
+    hass_ws_client,
+    *,
+    hass_read_only_user,
+    hass_read_only_access_token,
+    freezer,
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"wss://hombee.app/api/doorbells/instances/{doorbells.instance_id}/ws"
+    ws_gateway.reply(url, "events", status=503)
+    panel = "alarm_control_panel.house"
+    hass.states.async_set("person.alex", "not_home")
+    hass.states.async_set("person.jo", "not_home")
+    hass.states.async_set(panel, "armed_away")
+    hass.states.async_set(panel, "disarmed")
+    await hass.async_block_till_done()
+    (call,) = ws_gateway.calls
+    event = call["payload"]
+    query = {key: event[key] for key in ("kind", "eventId", "entityId")}
+    reader = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    assert (await request(reader, "authorize_alert", **query))["result"]["active"]
+    permissions = type(hass_read_only_user.permissions)
+    check = permissions.check_entity
+
+    def without_jo(self, entity_id, key):
+        return entity_id != "person.jo" and check(self, entity_id, key)
+
+    with patch.object(permissions, "check_entity", without_jo):
+        denied = await request(reader, "authorize_alert", **query)
+    assert not denied["result"]["authorized"]
+    assert not denied["result"]["active"]
+    subscription = await request(reader, "authorize_alert", kind=event["kind"])
+    assert not subscription["result"]["authorized"]
+
+    hass.states.async_set("person.jo", "home")
+    changed = await request(reader, "authorize_alert", **query)
+    assert changed["result"]["authorized"]
+    assert not changed["result"]["active"]
+    freezer.tick(5)
+    await doorbells.delivery.drain()
+    assert len(ws_gateway.calls) == 1
+    assert not doorbells.delivery.jobs
+
+
+async def test_device_outage_preserves_pending_rings_and_alarms(
+    hass, doorbells, ws_gateway, freezer
+):
+    await doorbells.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"wss://hombee.app/api/doorbells/instances/{doorbells.instance_id}/ws"
+    ws_gateway.reply(url, "events", status=503)
+    hass.states.async_set("binary_sensor.gate", "on")
+    await hass.async_block_till_done()
+    for index in range(MAX_PENDING + 1):
+        entity = f"sensor.boiler_{index}"
+        hass.states.async_set(entity, "7")
+        hass.states.async_set(entity, "unavailable")
+    await hass.async_block_till_done()
+    assert len(doorbells.delivery.jobs) == MAX_PENDING
+    hass.states.async_set("alarm_control_panel.home", "armed_away")
+    hass.states.async_set("alarm_control_panel.home", "triggered")
+    await hass.async_block_till_done()
+    assert len(doorbells.delivery.jobs) == MAX_PENDING
+
+    freezer.tick(5)
+    ws_gateway.calls.clear()
+    ws_gateway.reply(url, "events", status=202)
+    await doorbells.delivery.drain()
+    kinds = [call["payload"]["kind"] for call in ws_gateway.calls]
+    assert kinds[:2] == ["doorbell", "alarmTriggered"]
+    assert kinds[2:] == ["deviceOffline"] * (MAX_PENDING - 2)
+    assert not doorbells.delivery.jobs
+
+
+async def test_paired_home_needs_no_configured_doorbells_for_live_events(
+    hass, ws_gateway
+):
+    await async_setup_component(hass, "websocket_api", {})
+    await async_setup_doorbells(hass)
+    runtime = hass.data["hombee"]["doorbells"]
+    assert not runtime.doorbells()
+    hass.states.async_set("sensor.boiler", "7")
+    hass.states.async_set("sensor.boiler", "unavailable")
+    await hass.async_block_till_done()
+    assert not runtime.delivery.jobs
+
+    await runtime.configure({"gatewayUrl": "https://hombee.app", "token": "x" * 72})
+    url = f"wss://hombee.app/api/doorbells/instances/{runtime.instance_id}/ws"
+    ws_gateway.reply(url, "events", status=202)
+    hass.states.async_set("sensor.boiler", "7")
+    hass.states.async_set("sensor.boiler", "unavailable")
+    hass.states.async_set("alarm_control_panel.home", "armed_home")
+    hass.states.async_set("alarm_control_panel.home", "disarmed")
+    await hass.async_block_till_done()
+    alerts = {call["payload"]["kind"]: call["payload"] for call in ws_gateway.calls}
+    assert set(alerts) == {"deviceOffline", "alarmDisarmedWhileAway"}
+    assert alerts["alarmDisarmedWhileAway"]["personCount"] == 0
+    assert alerts["alarmDisarmedWhileAway"]["awayCount"] == 0

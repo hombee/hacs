@@ -15,6 +15,7 @@ from .doorbell_models import KEY, visible
 from .doorbell_runtime import DoorbellRuntime
 from .home_alerts import (
     ALERT_KINDS,
+    EVENT_KINDS,
     can_read_alert_source,
     can_subscribe_to_alert,
     is_current_alert,
@@ -75,7 +76,7 @@ async def status(hass, connection, msg):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "hombee/doorbells/authorize_alert",
-        vol.Required("kind"): vol.In(ALERT_KINDS),
+        vol.Required("kind"): vol.In(EVENT_KINDS),
         vol.Inclusive("entityId", "event"): cv.entity_id,
         vol.Inclusive("eventId", "event"): KEY,
     }
@@ -90,7 +91,7 @@ async def authorize_alert(hass, connection, msg):
                 hass, connection.user, msg["kind"], msg["entityId"]
             )
             active = authorized and is_current_alert(hass, runtime.instance_id, msg)
-        else:
+        elif msg["kind"] in ALERT_KINDS:
             authorized = can_subscribe_to_alert(hass, connection.user, msg["kind"])
     connection.send_result(
         msg["id"],
