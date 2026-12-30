@@ -615,6 +615,21 @@ that event.
 Duplicate pending event IDs are suppressed; the same source ID produces the
 same ring event ID. The status API reports the latest delivery diagnostic.
 
+### Home notifications
+
+A paired home reports live transitions to `unavailable` and disarming of an
+armed alarm panel through the same authenticated WebSocket outbox. The gateway
+limits offline alerts to one per entity and home every ten minutes. For a
+disarm, HA supplies the previous panel state, the number of people and the
+number known to be `not_home`. The gateway requires at least one person and
+everyone away. It discards the counts before saving the notification.
+
+HA verifies the event against current state and checks read access for each
+recipient, including every person entity for a disarm. Restore placeholders
+and startup states cannot generate these events. Notifications continue with
+the app closed or another home selected. Install the gateway update before
+upgrading this integration.
+
 ## Outbound connections to Hombee
 
 Air Intelligence, Energy, Household Autopilot, Voice, doorbell events and

@@ -16,9 +16,14 @@ from homeassistant.helpers.storage import Store
 
 from .alert_rule_runtime import RULE_KIND
 from .backend import DOORBELLS
-from .home_alerts import ALERT_KINDS, ALERT_LIFETIME_SECONDS, is_current_alert
+from .home_alerts import ALERT_LIFETIME_SECONDS, EVENT_KINDS, is_current_alert
 
 MAX_IMAGE_BYTES = 256_000
+MAX_PENDING = 20
+
+
+def _is_offline(job):
+    return job["event"].get("kind") == "deviceOffline"
 
 
 class DoorbellDelivery:
@@ -48,7 +53,13 @@ class DoorbellDelivery:
             if any(job["event"]["eventId"] == event["eventId"] for job in self.jobs):
                 return
             now = time.time()
-            self.jobs = [job for job in self.jobs if job["expires"] > now][-19:]
+            self.jobs = [job for job in self.jobs if job["expires"] > now]
+            if len(self.jobs) >= MAX_PENDING:
+                # A mass outage must never evict a pending ring or alarm.
+                offline = next((job for job in self.jobs if _is_offline(job)), None)
+                if offline is None and event.get("kind") == "deviceOffline":
+                    return
+                self.jobs.remove(offline or self.jobs[0])
             expires = datetime.fromisoformat(event["occurredAt"]).timestamp()
             self.jobs.append(
                 {
@@ -71,14 +82,15 @@ class DoorbellDelivery:
             if not pairing:
                 return
             remaining = []
-            for job in self.jobs:
+            # Preserve arrival order within each priority on retries.
+            for job in sorted(self.jobs, key=_is_offline):
                 now = time.time()
                 event = job["event"]
                 if (
                     job["expires"] <= now
                     or job["attempts"] >= 6
                     or (
-                        event.get("kind") in ALERT_KINDS
+                        event.get("kind") in EVENT_KINDS
                         and not is_current_alert(
                             self.hass, self.runtime.instance_id, event
                         )

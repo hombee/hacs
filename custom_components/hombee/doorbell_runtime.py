@@ -121,7 +121,7 @@ class DoorbellRuntime:
             old is None
             or new is None
             or old.state in ("unknown", "unavailable")
-            or new.state in ("unknown", "unavailable")
+            or new.state == "unknown"
         ):
             return
         occurred_at = new.last_changed
@@ -129,11 +129,13 @@ class DoorbellRuntime:
         if not (live_transition(old, new) and 0 <= age < ALERT_LIFETIME_SECONDS):
             return
         if self.data.get("pairing") and (
-            alert := alert_event(self.instance_id, old, new)
+            alert := alert_event(self.hass, self.instance_id, old, new)
         ):
             self.hass.async_create_task(
                 self.delivery.enqueue(alert, None), "hombee-home-alert"
             )
+        if new.state == "unavailable":
+            return
         for doorbell in self.doorbells():
             source = doorbell["source"]
             if not doorbell["enabled"] or source["entityId"] != new.entity_id:
