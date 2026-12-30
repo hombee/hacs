@@ -1,3 +1,9 @@
+## [3.7.0](https://github.com/hombee/hacs/compare/v3.6.1...v3.7.0) (2026-12-30)
+
+### Features
+
+* report home alert observations to the gateway ([0523795](https://github.com/hombee/hacs/commit/05237956077d5342ab7b9ef265e2d423d269d505))
+
 ## [3.6.1](https://github.com/hombee/hacs/compare/v3.6.0...v3.6.1) (2026-12-29)
 
 ### Bug Fixes
