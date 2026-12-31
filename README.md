@@ -1,7 +1,6 @@
 # Hombee for Home Assistant
 
-[![Continuous integration](https://github.com/hombee/hacs/actions/workflows/continuous-integration.yaml/badge.svg)](https://github.com/hombee/hacs/actions/workflows/continuous-integration.yaml)
-[![Continuous delivery](https://github.com/hombee/hacs/actions/workflows/continuous-delivery.yaml/badge.svg)](https://github.com/hombee/hacs/actions/workflows/continuous-delivery.yaml)
+[Latest release](https://github.com/hombee/hacs/releases/latest)
 
 The Hombee custom integration for Home Assistant, maintained by Hombee.
 

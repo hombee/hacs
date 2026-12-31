@@ -19,7 +19,7 @@ concurrency:
 jobs:
   media:
     name: Media gateway
-    runs-on: ubuntu-24.04
+    runs-on: depot-ubuntu-24.04
     timeout-minutes: 12
     defaults:
       run:
@@ -40,7 +40,7 @@ jobs:
       - run: docker build -t hombee-media .
   python:
     name: Python quality and tests
-    runs-on: ubuntu-24.04
+    runs-on: depot-ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -71,7 +71,7 @@ jobs:
         run: uv run --locked pytest
   home-assistant:
     name: Home Assistant compatibility
-    runs-on: ubuntu-24.04
+    runs-on: depot-ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -86,7 +86,7 @@ jobs:
         uses: home-assistant/actions/hassfest@master
   docker:
     name: Home Assistant Docker smoke
-    runs-on: ubuntu-24.04
+    runs-on: depot-ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -98,7 +98,7 @@ jobs:
   release:
     name: Release dry run
     if: github.event_name != 'push'
-    runs-on: ubuntu-24.04
+    runs-on: depot-ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -137,7 +137,7 @@ jobs:
           JS
   security:
     name: Security audit
-    runs-on: ubuntu-24.04
+    runs-on: depot-ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
