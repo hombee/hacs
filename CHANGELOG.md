@@ -1,3 +1,9 @@
+## [3.8.0](https://github.com/hombee/hacs/compare/v3.7.0...v3.8.0) (2027-01-01)
+
+### Features
+
+* **tv:** expose exact Music Assistant player links to Hombee ([3d1baf0](https://github.com/hombee/hacs/commit/3d1baf094afbd120e846c9084f7d8615f924ff3f))
+
 ## [3.7.0](https://github.com/hombee/hacs/compare/v3.6.1...v3.7.0) (2026-12-30)
 
 ### Features
