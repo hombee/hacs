@@ -10,7 +10,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from voluptuous import Coerce, Required, Schema
 
-from . import autopilot
+from . import autopilot, television
 from .air_panel import async_remove_panel
 from .assist import ASSIST_ENTRY_KIND, HombeeAssistClient, async_setup_assist_pipeline
 from .assist_api import async_register_assist_api
@@ -95,6 +95,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     await async_setup_doorbells(hass)
     await async_setup_widgets(hass, hass.data[DOMAIN]["doorbells"])
     async_setup_protect(hass)
+    television.register(hass)
     await async_setup_energy(hass)
     register_groups(hass)
     await linked.async_setup(hass)
