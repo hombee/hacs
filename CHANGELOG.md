@@ -1,3 +1,9 @@
+## [3.9.1](https://github.com/hombee/hacs/compare/v3.9.0...v3.9.1) (2027-01-02)
+
+### Bug Fixes
+
+* **matter:** recover UniFi sharing and report commissioning failures ([94c2701](https://github.com/hombee/hacs/commit/94c27016ac509042f6959f7a9c22ba249ea6b16e))
+
 ## [3.9.0](https://github.com/hombee/hacs/compare/v3.8.0...v3.9.0) (2027-01-02)
 
 ### Features
