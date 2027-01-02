@@ -518,18 +518,32 @@ without the temporary codes. If the console does not confirm a request, check
 the result under **Settings > Matter** in UniFi Network. Hombee does not
 automatically repeat an ambiguous request or restore a manually removed pairing.
 
-In Home Assistant, download diagnostics from a Hombee integration entry and
-look for `unifi_matter`. The snapshot includes the last error stage and reason,
-the affected HA node ID, retry status and a count for each outcome. A queued
-request still needs confirmation. A `confirmed` node reported a UniFi fabric.
-A `previous_unconfirmed` node has a stored attempt without a visible fabric,
-including attempts from version 3.9.0. Check these nodes in UniFi before
-pairing manually.
+Search for **UniFi Matter** in Home Assistant under **Settings > Devices &
+services > Entities**. Hombee exposes four diagnostic sensors per installation.
+The counts cover enabled Matter devices and update as each device is checked.
 
-A failure on one device leaves the rest of the queue running. For temporary
-controller failures, Hombee schedules up to three recovery attempts after
-310, 900 and 3,600 seconds. A rejected request can be retried with a fresh
-code. A lost reply triggers a fabric check without resubmitting the request.
+- **Paired devices** have a UniFi fabric or a confirmed commissioning response.
+- **Pending devices** include offline devices and requests awaiting confirmation.
+- **Device errors** count devices with a failed read, pairing window, storage
+  write or rejected request. A successful check clears the device error.
+- **Last sync** shows when the worker last finished processing a batch. Some
+  devices may still be pending or in error.
+
+For individual devices, download diagnostics from any Hombee integration entry
+and look for `unifi_matter`. The snapshot includes the last error stage and
+reason, HA node IDs, outcomes and the nodes scheduled for another check.
+A `previous_unconfirmed` node has a stored attempt without a visible UniFi
+fabric, including attempts from version 3.9.0.
+
+Hombee retries temporary device failures and checks unconfirmed pairings after
+310 seconds, then 15 minutes, then hourly. Each device has its own schedule.
+After a restart, Hombee checks stored attempts again. These checks only read
+the device's Matter fabrics. They never resend a pairing request. Offline
+devices wait until they reconnect.
+
+For temporary controller failures, Hombee schedules up to three recovery
+attempts after 310, 900 and 3,600 seconds. A rejected request can be retried
+with a fresh code.
 For a permission error, check the UniFi Network account and reload the
 integration after correcting its access.
 

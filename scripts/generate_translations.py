@@ -166,6 +166,15 @@ def _entity_translations(language: str) -> dict[str, dict[str, dict[str, Any]]]:
             )
         },
     }
+    for key, english, polish in (
+        ("paired", "Paired devices", "Sparowane urządzenia"),
+        ("pending", "Pending devices", "Oczekujące urządzenia"),
+        ("errors", "Device errors", "Urządzenia z błędami"),
+        ("last_sync", "Last sync", "Ostatnia synchronizacja"),
+    ):
+        entities["sensor"][f"unifi_matter_{key}"] = {
+            "name": f"UniFi Matter: {polish if pl else english}"
+        }
     entities["sensor"]["intelligence_minimum_result"] = {
         "name": "HAI: Wynik testu minimum" if pl else "HAI: Minimum speed test result",
         "state": {

@@ -696,6 +696,18 @@
       "panel_free_input_3": {
         "name": "Panel: czujnik dodatkowy 3"
       },
+      "unifi_matter_paired": {
+        "name": "UniFi Matter: Sparowane urządzenia"
+      },
+      "unifi_matter_pending": {
+        "name": "UniFi Matter: Oczekujące urządzenia"
+      },
+      "unifi_matter_errors": {
+        "name": "UniFi Matter: Urządzenia z błędami"
+      },
+      "unifi_matter_last_sync": {
+        "name": "UniFi Matter: Ostatnia synchronizacja"
+      },
       "intelligence_minimum_result": {
         "name": "HAI: Wynik testu minimum",
         "state": {

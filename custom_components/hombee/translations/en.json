@@ -696,6 +696,18 @@
       "panel_free_input_3": {
         "name": "Panel additional sensor 3"
       },
+      "unifi_matter_paired": {
+        "name": "UniFi Matter: Paired devices"
+      },
+      "unifi_matter_pending": {
+        "name": "UniFi Matter: Pending devices"
+      },
+      "unifi_matter_errors": {
+        "name": "UniFi Matter: Device errors"
+      },
+      "unifi_matter_last_sync": {
+        "name": "UniFi Matter: Last sync"
+      },
       "intelligence_minimum_result": {
         "name": "HAI: Minimum speed test result",
         "state": {

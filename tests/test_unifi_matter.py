@@ -16,9 +16,11 @@ from aiounifi.errors import (
 from homeassistant.components.matter.helpers import get_node_device_identifier
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
+from homeassistant.setup import async_setup_component
 from matter_server.common.errors import NodeNotReady
 from matter_server.common.models import EventType
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -55,6 +57,7 @@ async def home(hass, caplog):
             return_value=SimpleNamespace(setup_manual_code=_CODE)
         ),
         subscribe_events=subscribe,
+        disconnect=AsyncMock(),
     )
 
     async def request(req):
@@ -69,9 +72,17 @@ async def home(hass, caplog):
 
     api = SimpleNamespace(request=AsyncMock(side_effect=request))
     hub = SimpleNamespace(
-        api=api, available=True, is_admin=True, signal_reachable="unifi-test"
+        api=api,
+        available=True,
+        is_admin=True,
+        signal_reachable="unifi-test",
+        async_reset=AsyncMock(return_value=True),
     )
-    matter.runtime_data = SimpleNamespace(adapter=SimpleNamespace(matter_client=client))
+    matter.runtime_data = SimpleNamespace(
+        adapter=SimpleNamespace(matter_client=client),
+        ble_proxy=None,
+        listen_task=asyncio.Future(),
+    )
     site.runtime_data = hub
     matter.add_to_hass(hass)
     site.add_to_hass(hass)
@@ -572,3 +583,172 @@ async def test_queued_node_gets_one_fabric_check_and_shutdown_cancels_retry(hass
     assert (await report(hass))["retry_scheduled"]
     sync.stop(None)
     assert not (await report(hass))["retry_scheduled"]
+
+
+async def advance(hass, sync, seconds):
+    async_fire_time_changed(hass, datetime.now(UTC) + timedelta(seconds=seconds))
+    await drain(hass, sync)
+
+
+async def test_per_node_backoff_survives_three_failures_without_blocking_new_nodes(
+    hass, home
+):
+    home.add(1)
+    reads = home.client.get_matter_fabrics
+    paired = [_HA, SimpleNamespace(vendor_id=0x15D3)]
+    reads.side_effect = [
+        TimeoutError(),
+        NodeNotReady(),
+        TimeoutError(),
+        paired,
+        TimeoutError(),
+        TimeoutError(),
+        paired,
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    await advance(hass, sync, 320)
+    home.add(2)
+    await drain(hass, sync)
+    assert reads.await_args_list == [call(1), call(1), call(2)]
+    await advance(hass, sync, 320)
+    assert reads.await_args_list[-1] == call(2)
+    assert (await report(hass))["retry_nodes"] == [1]
+    await advance(hass, sync, 920)
+    await advance(hass, sync, 3620)
+    await advance(hass, sync, 3620)
+    assert reads.await_args_list[4:] == [call(1)] * 3
+    assert (await report(hass))["counts"] == {"confirmed": 2}
+    assert not (await report(hass))["retry_scheduled"]
+    home.window.assert_not_awaited()
+
+
+async def test_lost_reply_is_verified_after_restart_and_late_fabric(hass, home):
+    home.add(1)
+    home.request.side_effect = [{"data": []}, TimeoutError(_CODE)]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert (await report(hass))["nodes"] == {1: "uncertain"}
+    await advance(hass, sync, 320)
+    assert (await report(hass))["retry_nodes"] == [1]
+    sync.stop(None)
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert (await report(hass))["nodes"] == {1: "previous_unconfirmed"}
+    await advance(hass, sync, 320)
+    home.client.get_matter_fabrics.return_value = [
+        _HA,
+        SimpleNamespace(vendor_id=0x15D3),
+    ]
+    await advance(hass, sync, 920)
+    assert (await report(hass))["nodes"] == {1: "confirmed"}
+    assert (await report(hass))["retry_nodes"] == []
+    home.window.assert_awaited_once()
+    assert home.request.await_count == 2
+
+
+async def test_sensor_platform_tracks_outcomes_and_rebind(hass, home):
+    home.add(1)
+    home.add(2)
+    home.add(3)
+    home.add(4, available=False)
+    home.add(5, disabled=True)
+    paired = [_HA, SimpleNamespace(vendor_id=0x15D3)]
+    home.client.get_matter_fabrics.side_effect = [
+        paired,
+        TimeoutError(),
+        [_HA],
+        paired,
+        paired,
+    ]
+    assert await async_setup_component(hass, "hombee", {})
+    sync = hass.data["hombee"]["unifi_matter"]
+    await drain(hass, sync)
+
+    def state(key):
+        entity_id = er.async_get(hass).async_get_entity_id(
+            "sensor", "hombee", f"hombee_unifi_matter_{key}"
+        )
+        assert entity_id
+        return hass.states.get(entity_id).state
+
+    assert state("paired") == "1"
+    assert state("pending") == "2"
+    assert state("errors") == "1"
+    assert datetime.fromisoformat(state("last_sync")) == sync.last_completed.replace(
+        microsecond=0
+    )
+    await advance(hass, sync, 320)
+    assert state("paired") == "3"
+    assert state("errors") == "0"
+    assert state("pending") == "1"
+    home.site.mock_state(hass, ConfigEntryState.NOT_LOADED)
+    await drain(hass, sync)
+    assert state("paired") == "unavailable"
+    home.client.get_matter_fabrics.side_effect = None
+    home.client.get_matter_fabrics.return_value = paired
+    home.site.mock_state(hass, ConfigEntryState.LOADED)
+    await drain(hass, sync)
+    assert state("paired") == "3"
+    assert len(hass.states.async_entity_ids("sensor")) == 4
+
+
+async def test_cancel_retries_on_disable_removal_and_offline(hass, home):
+    device = home.add(1)
+    home.add(2)
+    home.add(3)
+    home.client.get_matter_fabrics.side_effect = TimeoutError()
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert (await report(hass))["retry_nodes"] == [1, 2, 3]
+    dr.async_get(hass).async_update_device(
+        device.id, disabled_by=dr.DeviceEntryDisabler.USER
+    )
+    home.callbacks[EventType.NODE_REMOVED](EventType.NODE_REMOVED, 2)
+    del home.nodes[2]
+    home.nodes[3].available = False
+    home.callbacks[EventType.NODE_UPDATED](EventType.NODE_UPDATED, home.nodes[3])
+    await drain(hass, sync)
+    assert (await report(hass))["nodes"] == {3: "offline"}
+    assert (await report(hass))["retry_nodes"] == []
+    await advance(hass, sync, 320)
+    assert home.client.get_matter_fabrics.await_count == 3
+
+
+async def test_node_timer_does_not_repeat_an_unrelated_rejection(hass, home):
+    home.add(1)
+    home.add(2)
+    home.request.side_effect = [
+        {"data": []},
+        {"data": [{"status": "FAILED", "error_code": "COMMISSIONING_REJECTED"}]},
+        {"data": [{"status": "QUEUED"}]},
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    home.client.get_matter_fabrics.return_value = [
+        _HA,
+        SimpleNamespace(vendor_id=0x15D3),
+    ]
+    await advance(hass, sync, 320)
+    assert (await report(hass))["nodes"] == {1: "rejected", 2: "confirmed"}
+    assert home.request.await_count == 3
+    assert home.client.get_matter_fabrics.await_args_list == [call(1), call(2), call(2)]
+
+
+async def test_existing_attempt_verified_even_when_inventory_fails(hass, home):
+    home.add(1)
+    home.add(2)
+    identifier = get_node_device_identifier(home.client.server_info, 2)[1]
+    await Store(hass, 1, "hombee.unifi_matter").async_save({"site-a": [identifier]})
+    home.request.side_effect = Forbidden()
+    home.client.get_matter_fabrics.return_value = [
+        _HA,
+        SimpleNamespace(vendor_id=0x15D3),
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    home.client.get_matter_fabrics.assert_awaited_once_with(2)
+    home.window.assert_not_awaited()
+    snapshot = await report(hass)
+    assert snapshot["nodes"] == {1: "waiting", 2: "confirmed"}
+    assert snapshot["last_completed"] is None
