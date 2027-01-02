@@ -1,3 +1,9 @@
+## [3.9.0](https://github.com/hombee/hacs/compare/v3.8.0...v3.9.0) (2027-01-02)
+
+### Features
+
+* **matter:** share Home Assistant devices with UniFi Network automatically ([ec6065e](https://github.com/hombee/hacs/commit/ec6065ed4b262301cbae9a5be90c8e611caaa740))
+
 ## [3.8.0](https://github.com/hombee/hacs/compare/v3.7.0...v3.8.0) (2027-01-01)
 
 ### Features
