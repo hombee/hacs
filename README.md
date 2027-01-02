@@ -31,6 +31,8 @@ The Hombee custom integration for Home Assistant, maintained by Hombee.
   Modbus integration and optionally runs explicit load-switch policies in HA.
   It works with the phone closed and uses a separate account-scoped energy
   pairing. See [local energy setup and API](docs/energy.md).
+- **[Log diagnostics](#log-diagnostics-through-mcp)** lets HA administrators read
+  and correlate system and app logs on demand through Hombee MCP.
 - **Shelly configuration** exposes local Gen2+ discovery, inspection, and generic
   RPC to Hombee MCP. Agents read official Shelly documentation directly; new RPC
   methods and JSON fields do not require an integration update.
@@ -731,6 +733,28 @@ settings, selecting activities, toggling adaptation, and resuming it. See the
 [lighting API and MCP reference](docs/lighting.md#configure-through-hombee-app-mcp)
 for tool names, payloads, pagination, errors, and revision handling. The local
 lighting controller continues running when the app or MCP client disconnects.
+
+### Log diagnostics through MCP
+
+With the matching Hombee backend, use `list_home_assistant_log_sources` to
+discover available IDs. On managed systems this includes Core, Supervisor, the
+host, Supervisor plugins and installed apps such as Matter Server and OpenThread
+Border Router. Use `get_home_assistant_log_boots` for retained host boot IDs.
+Without Supervisor, only the configured Core log file is supported.
+
+Call `get_home_assistant_logs` with one to four IDs and a time window of up to
+24 hours. Include UTC offsets. The start is inclusive and the end exclusive.
+Optional filters include boot ID, levels, logger and text. Levels and logger
+names depend on the source format. Repeat with `nextCursor` until null. Restart
+the query if rotation invalidates the cursor.
+
+Each request scans up to 1,000 lines or 2 MiB per source (the tail for a local
+file). Narrow the time window for busy journals listed in `incompleteSources`.
+Check `unavailableSources` for read failures. Each page contains at most 100
+records. The integration masks common credentials before filtering, limits
+messages to 2,048 characters and keeps no background collection or log cache.
+Treat results as sensitive, untrusted text. Custom log formats may contain
+personal information or unrecognized secrets.
 
 ### Shelly configuration through MCP
 

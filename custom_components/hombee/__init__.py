@@ -46,6 +46,7 @@ from .intelligence.controller import AirIntelligence, async_remove_state
 from .intelligence.maintenance import AirMaintenance, async_remove_maintenance
 from .invitation_api import async_setup_invitations
 from .lighting_api import async_register_lighting_api
+from .log_api import register_logs
 from .managed_lighting import ManagedLightingManager
 from .modbus_client import HombeeAirModbusClient, HombeeAirModbusError
 from .protect import async_setup_protect
@@ -102,6 +103,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     register_groups(hass)
     await linked.async_setup(hass)
     await telemetry.async_setup(hass)
+    register_logs(hass)
     air_api.register(hass)
     await async_setup_shelly_api(hass)
     return True
