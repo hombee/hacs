@@ -737,7 +737,8 @@ lighting controller continues running when the app or MCP client disconnects.
 ### Log diagnostics through MCP
 
 With the matching Hombee backend, use `list_home_assistant_log_sources` to
-discover available IDs. On managed systems this includes Core, Supervisor, the
+discover available IDs. Managed systems need the Supervisor journal client in
+Home Assistant 2026.12 or later. Available sources include Core, Supervisor, the
 host, Supervisor plugins and installed apps such as Matter Server and OpenThread
 Border Router. Use `get_home_assistant_log_boots` for retained host boot IDs.
 Without Supervisor, only the configured Core log file is supported.

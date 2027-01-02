@@ -65,13 +65,13 @@ async def _handle(hass, connection, msg):
     try:
         async with asyncio.timeout(10):
             data = await _query(hass, msg)
-    except NotImplementedError:
+    except NotImplementedError, ImportError:
         connection.send_error(msg["id"], "unknown_command", "Logs unsupported here")
     except ValueError, OverflowError, vol.Invalid:
         connection.send_error(
             msg["id"], "invalid_format", "Invalid log query or stale cursor"
         )
-    except OSError, ImportError, KeyError:
+    except OSError, KeyError:
         connection.send_error(msg["id"], "logs_unavailable", "Log service unavailable")
     else:
         connection.send_result(msg["id"], data)

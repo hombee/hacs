@@ -228,3 +228,13 @@ async def test_supervisor_failure_hides_details(admin, supervisor):
     response = await request(admin, "sources")
     assert response["error"]["code"] == "logs_unavailable"
     assert "hidden" not in str(response)
+
+
+async def test_older_supervisor_client_is_unsupported(hass, admin):
+    hass.config.components.add("hassio")
+    with patch(
+        "custom_components.hombee.log_api.import_module",
+        side_effect=ImportError("LogsOptions"),
+    ):
+        result = await request(admin, "sources")
+    assert result["error"]["code"] == "unknown_command"
