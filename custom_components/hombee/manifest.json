@@ -2,6 +2,8 @@
   "domain": "hombee",
   "name": "Hombee",
   "after_dependencies": [
+    "matter",
+    "unifi",
     "zeroconf"
   ],
   "categories": [
