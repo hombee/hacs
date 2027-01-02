@@ -53,6 +53,7 @@ from .protect import async_setup_protect
 from .registers import KIND_COIL, KIND_HOLDING_REGISTER, REGISTERS_BY_KEY
 from .repairs import async_start_alarm_issues, async_stop_alarm_issues
 from .shelly_api import async_setup_shelly_api
+from .thread_api import register_thread_topology
 from .unifi_matter import async_setup_unifi_matter
 from .voice_exposure import async_setup_voice_exposure
 from .widget_api import async_setup_widgets
@@ -104,6 +105,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     await linked.async_setup(hass)
     await telemetry.async_setup(hass)
     register_logs(hass)
+    register_thread_topology(hass)
     air_api.register(hass)
     await async_setup_shelly_api(hass)
     return True

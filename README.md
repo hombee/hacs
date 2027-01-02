@@ -734,6 +734,20 @@ settings, selecting activities, toggling adaptation, and resuming it. See the
 for tool names, payloads, pagination, errors, and revision handling. The local
 lighting controller continues running when the app or MCP client disconnects.
 
+### Thread topology through MCP
+
+Home Assistant administrators can call `get_home_assistant_thread_topology`
+with a loaded OpenThread Border Router (OTBR) integration. With multiple
+routers, pass a returned `borderRouterEntryId`. Each call sends one diagnostic
+request to the local node or the decimal `routerId` selected from its routes.
+The command uses the OTBR JSON:API and leaves configuration and counters intact.
+
+Compare the channel, partition, routes, direct neighbors, children, RSSI in dBm,
+link quality and MAC and MLE counters. RLOC16 values are temporary. Follow
+routes one at a time and correlate the readings with the journal. Missing tables
+and absent nodes do not establish that a device is offline. Older OTBR versions
+may only provide border router information.
+
 ### Log diagnostics through MCP
 
 With the matching Hombee backend, use `list_home_assistant_log_sources` to
