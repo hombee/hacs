@@ -1,3 +1,9 @@
+## [3.12.0](https://github.com/hombee/hacs/compare/v3.11.0...v3.12.0) (2027-01-02)
+
+### Features
+
+* **thread:** expose on-demand router diagnostics to Hombee MCP ([385d0ab](https://github.com/hombee/hacs/commit/385d0abd2ddf52c6260d2c9b4bfd6ff59e944ae5))
+
 ## [3.11.0](https://github.com/hombee/hacs/compare/v3.10.0...v3.11.0) (2027-01-02)
 
 ### Features
