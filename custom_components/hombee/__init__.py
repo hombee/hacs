@@ -96,7 +96,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     await async_setup_doorbells(hass)
     await async_setup_widgets(hass, hass.data[DOMAIN]["doorbells"])
     async_setup_protect(hass)
-    async_setup_unifi_matter(hass)
+    async_setup_unifi_matter(hass, config)
     television.register(hass)
     await async_setup_energy(hass)
     register_groups(hass)

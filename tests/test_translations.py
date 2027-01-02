@@ -71,8 +71,12 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
         + 2  # manual service buttons
         + len(observation_translations("en"))
     )
+    matter_sensors = {
+        f"unifi_matter_{key}" for key in ("paired", "pending", "errors", "last_sync")
+    }
     expected = (
-        len(REGISTERS)
+        len(matter_sensors)
+        + len(REGISTERS)
         + len(PANEL_SENSORS)
         + len(PANEL_FLAGS)
         + 4  # climate + 3 lighting entities
@@ -80,6 +84,14 @@ def test_native_entity_translation_files_cover_register_catalog() -> None:
     )
     for translation in (strings, english, polish):
         assert _entity_count(translation) == expected
+        for key in matter_sensors:
+            name = translation["entity"]["sensor"][key]["name"]
+            assert name.startswith("UniFi Matter: ")
+            english_name = english["entity"]["sensor"][key]["name"]
+            if translation is polish:
+                assert name != english_name
+            else:
+                assert name == english_name
         assert translation["entity"]["switch"]["intelligence_filter_test_enabled"][
             "name"
         ].startswith("HAI: ")

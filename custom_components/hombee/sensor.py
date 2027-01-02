@@ -1,4 +1,4 @@
-"""Sensor entities for every read-only numeric Hombee Air register."""
+"""Sensors for Hombee features and installation diagnostics."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from .entity import AirPanelEntity, HombeeAirRegisterEntity, device_info, is_wri
 from .observations import observation_sensors
 from .probes import PROBE_KEYS, probe_value
 from .registers import REGISTERS, HombeeAirRegister
+from .unifi_matter import SIGNAL_SYNC
 
 _MINIMUM_RESULTS = [
     "idle",
@@ -64,6 +65,47 @@ _HAI_BMS_PHASE_OPTIONS = [
     "restoring",
     "external",
 ]
+
+
+async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
+    """Expose the single installation worker once both integrations are loaded."""
+    if discovery_info is not None:
+        sync = hass.data[DOMAIN]["unifi_matter"]
+        async_add_entities(
+            UnifiMatterSensor(sync, key)
+            for key in ("paired", "pending", "errors", "last_sync")
+        )
+
+
+class UnifiMatterSensor(SensorEntity):
+    """A local snapshot updated by the sharing worker."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, sync, key):
+        self.sync = sync
+        self.key = key
+        self._attr_unique_id = f"{DOMAIN}_unifi_matter_{key}"
+        self._attr_translation_key = f"unifi_matter_{key}"
+        if key == "last_sync":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    async def async_added_to_hass(self):
+        self.async_on_remove(
+            async_dispatcher_connect(self.hass, SIGNAL_SYNC, self.async_write_ha_state)
+        )
+
+    @property
+    def available(self):
+        return self.sync.binding is not None
+
+    @property
+    def native_value(self):
+        if self.key == "last_sync":
+            return self.sync.last_completed
+        return self.sync.totals()[self.key]
 
 
 async def async_setup_entry(
