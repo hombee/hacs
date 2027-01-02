@@ -14,15 +14,15 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "aiohasupervisor==0.11.0",
-  "aiounifi==102",
+  "aiohasupervisor==0.12.0",
+  "aiounifi==105",
   "bandit[toml]>=1.9.4",
   "black>=26.10.1",
   "gazetteer-matcher==1.2.0",
   "ha-ffmpeg==3.2.2",
   "hassil==3.13.1",
-  "home-assistant-intents==2026.12.1",
-  "matter-python-client==1.6.1",
+  "home-assistant-intents==2026.12.28",
+  "matter-python-client==1.6.2",
   "mutagen==1.48.1",
   "pip-audit>=2.10.1",
   "pymicro-vad==1.0.1",
@@ -30,7 +30,7 @@ dev = [
   "PyTurboJPEG==1.8.3",
   "pytest>=9.2.0",
   "pytest-asyncio>=1.4.1.post1",
-  "pytest-homeassistant==2026.12.3",
+  "pytest-homeassistant==2026.12.4",
   "ruff>=0.17.3",
 ]
 
