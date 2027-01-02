@@ -52,6 +52,7 @@ from .protect import async_setup_protect
 from .registers import KIND_COIL, KIND_HOLDING_REGISTER, REGISTERS_BY_KEY
 from .repairs import async_start_alarm_issues, async_stop_alarm_issues
 from .shelly_api import async_setup_shelly_api
+from .unifi_matter import async_setup_unifi_matter
 from .voice_exposure import async_setup_voice_exposure
 from .widget_api import async_setup_widgets
 
@@ -95,6 +96,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     await async_setup_doorbells(hass)
     await async_setup_widgets(hass, hass.data[DOMAIN]["doorbells"])
     async_setup_protect(hass)
+    async_setup_unifi_matter(hass)
     television.register(hass)
     await async_setup_energy(hass)
     register_groups(hass)

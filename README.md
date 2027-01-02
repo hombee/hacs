@@ -18,6 +18,8 @@ The Hombee custom integration for Home Assistant, maintained by Hombee.
 - **Hombee Air** controls ventilation programs, temperature, humidity, and fan
   gears over Modbus TCP. It also exposes controller readings, configuration,
   alarms, and automatic clock synchronization.
+- **[UniFi Matter](#unifi-matter)** automatically shares existing and new Matter
+  devices with the local UniFi Network site.
 - **UniFi Protect** adds camera controls, recording history, event filters,
   matched people and plates, and recorder health through the existing Home
   Assistant connection.
@@ -495,6 +497,26 @@ Use one adaptation controller per attribute and lamp to avoid competing writes.
 
 See [the lighting setup guide](docs/lighting.md) for sensor placement, room
 configuration, automation examples, manual-control edge cases, and troubleshooting.
+
+## UniFi Matter
+
+When Home Assistant has exactly one Matter integration and one UniFi Network
+site, Hombee automatically shares enabled Matter devices with that site.
+**UniFi gains control of the devices as an additional Matter administrator.**
+Home Assistant keeps its access. Removing a device from Home Assistant does
+not revoke access in UniFi. Remove it in UniFi Network to revoke access.
+
+This requires a UniFi Network administrator account and a console with Matter
+support. UniFi Protect alone does not provide it. Hombee uses the existing
+local connections, even when the Hombee app is closed. It checks devices
+at startup and after integration reloads, reconnections and device additions.
+With multiple configured sites, it pauses even if only one is online.
+UniFi traffic debug logging also pauses sharing to protect pairing codes.
+
+The Network v2 commissioning API is experimental. Hombee stores attempt IDs
+without the temporary codes. If the console does not confirm a request, check
+the result under **Settings > Matter** in UniFi Network. Hombee does not
+automatically repeat an ambiguous request or restore a manually removed pairing.
 
 ## UniFi Protect
 
