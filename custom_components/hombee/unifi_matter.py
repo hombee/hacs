@@ -3,16 +3,23 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
+from datetime import UTC, datetime
 from importlib import import_module
 
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 
+from .const import DOMAIN
+
 _LOGGER = logging.getLogger(__name__)
+# Schedule recovery after the default 300-second Matter window expires.
+_RETRY_DELAYS = (310, 900, 3600)
 
 
 def _single_loaded(hass, domain):
@@ -36,6 +43,55 @@ class UnifiMatterSync:
         self.binding = None
         self.worker = None
         self.pending = False
+        self.retry_cancel = None
+        self.retries = 0
+        self.needs_retry = False
+        self.blocked = False
+        self.last_run = None
+        self.outcomes = {}
+        self.last_error = None
+
+    def diagnostics(self):
+        return {
+            "bound": self.binding is not None,
+            "running": self.worker is not None and not self.worker.done(),
+            "last_run": self.last_run,
+            "retry_scheduled": self.retry_cancel is not None,
+            "last_error": self.last_error,
+            "counts": dict(Counter(self.outcomes.values())),
+            "nodes": dict(self.outcomes),
+        }
+
+    def problem(self, stage, reason, node_id=None):
+        self.last_error = {"stage": stage, "reason": reason, "node_id": node_id}
+        _LOGGER.warning(
+            "UniFi Matter sync stage=%s node=%s reason=%s",
+            stage,
+            node_id if node_id is not None else "site",
+            reason,
+        )
+
+    @callback
+    def update_retry(self):
+        if not self.needs_retry:
+            if self.retry_cancel:
+                self.retry_cancel()
+                self.retry_cancel = None
+            self.retries = 0
+            return
+        if self.retry_cancel or self.retries >= len(_RETRY_DELAYS):
+            return
+
+        @callback
+        def retry(_now):
+            self.retry_cancel = None
+            self.blocked = False
+            self.retries += 1
+            self.schedule()
+
+        self.retry_cancel = async_call_later(
+            self.hass, _RETRY_DELAYS[self.retries], retry
+        )
 
     @callback
     def start(self, _hass):
@@ -77,6 +133,14 @@ class UnifiMatterSync:
 
     @callback
     def detach(self):
+        if self.retry_cancel:
+            self.retry_cancel()
+            self.retry_cancel = None
+        self.retries = 0
+        self.blocked = False
+        self.outcomes.clear()
+        self.last_error = None
+        self.last_run = None
         while self.subscriptions:
             self.subscriptions.pop()()
         self.binding = None
@@ -91,6 +155,8 @@ class UnifiMatterSync:
 
     @callback
     def schedule(self):
+        if self.blocked and self.retry_cancel:
+            return
         self.pending = True
         if not self.worker or self.worker.done():
             self.worker = self.hass.async_create_background_task(
@@ -112,12 +178,20 @@ class UnifiMatterSync:
             self.pending = False
             if not self.subscriptions:
                 self.subscriptions.extend(adapter.subscribe(self, binding))
+            self.last_run = datetime.now(UTC).isoformat()
+            self.needs_retry = False
+            self.blocked = False
             await adapter.reconcile(self, binding)
+            if self.binding is binding:
+                self.update_retry()
+                if self.blocked:
+                    self.pending = False
 
 
 @callback
 def async_setup_unifi_matter(hass: HomeAssistant):
     """Start after all configured sites have had an opportunity to load."""
     sync = UnifiMatterSync(hass)
+    hass.data.setdefault(DOMAIN, {})["unifi_matter"] = sync
     async_at_started(hass, sync.start)
     return sync

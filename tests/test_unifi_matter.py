@@ -2,20 +2,28 @@
 
 import asyncio
 import logging
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, call
 
 import pytest
-from aiounifi.errors import EndpointNotFound
+from aiounifi.errors import (
+    AiounifiException,
+    EndpointNotFound,
+    Forbidden,
+    ResponseError,
+)
 from homeassistant.components.matter.helpers import get_node_device_identifier
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from matter_server.common.errors import NodeNotReady
 from matter_server.common.models import EventType
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
+from custom_components.hombee.diagnostics import async_get_config_entry_diagnostics
 from custom_components.hombee.unifi_matter import async_setup_unifi_matter
 
 _CODE = "01234567890"
@@ -285,3 +293,282 @@ async def test_site_loss_while_checking_inventory(hass, home):
     await drain(hass, async_setup_unifi_matter(hass))
     home.window.assert_not_awaited()
     home.client.get_matter_fabrics.assert_not_awaited()
+
+
+async def report(hass):
+    result = await async_get_config_entry_diagnostics(hass, None)
+    return result["unifi_matter"]
+
+
+async def test_empty_success_reads_queue_by_code_without_claiming_other_node(
+    hass, home, caplog
+):
+    home.add(1)
+    home.add(2)
+    home.request.side_effect = [
+        {"data": []},
+        {},
+        {
+            "data": [
+                {"node_id": 1, "setup_code": "*****", "status": "COMMISSIONED"},
+                {"node_id": 123, "setup_code": _CODE, "status": "UNVERIFIED"},
+            ]
+        },
+        {"data": [{"status": "QUEUED"}]},
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert [c.args[0].method for c in home.request.await_args_list] == [
+        "get",
+        "post",
+        "get",
+        "post",
+    ]
+    snapshot = await report(hass)
+    assert snapshot["nodes"] == {1: "unverified", 2: "queued"}
+    assert _CODE not in str(snapshot) + caplog.text + str(await sync.store.async_load())
+
+
+@pytest.mark.parametrize(
+    "reply,expected",
+    [
+        ({}, "unconfirmed"),
+        ({"data": [{"node_id": 777}]}, "commissioned"),
+    ],
+)
+async def test_readback_requires_a_unique_unifi_identity(hass, home, reply, expected):
+    home.add(1)
+    home.request.side_effect = [
+        {"data": []},
+        reply,
+        {"data": [{"node_id": 777, "status": "COMMISSIONED", "setup_code": "****"}]},
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert (await report(hass))["nodes"] == {1: expected}
+    async_dispatcher_send(hass, home.hub.signal_reachable)
+    await drain(hass, sync)
+    home.window.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "error,reason",
+    [
+        (
+            AiounifiException(
+                {
+                    "errorCode": 400,
+                    "message": "api.err.MatterSetupCodeInvalid",
+                    "detail": _CODE,
+                }
+            ),
+            "api.err.MatterSetupCodeInvalid",
+        ),
+        (
+            ResponseError(f"Call https://private.test/network received 422: {_CODE}"),
+            "ResponseError HTTP 422",
+        ),
+        (
+            {"data": [{"status": "FAILED", "error_code": "COMMISSIONING_REJECTED"}]},
+            "COMMISSIONING_REJECTED",
+        ),
+    ],
+)
+async def test_rejection_does_not_block_other_nodes_or_poison_the_ledger(
+    hass, home, caplog, error, reason
+):
+    home.add(1)
+    home.add(2)
+    home.request.side_effect = [
+        {"data": []},
+        error,
+        {"data": [{"status": "QUEUED"}]},
+        {"data": []},
+        {"data": [{"status": "COMMISSIONED"}]},
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    snapshot = await report(hass)
+    assert snapshot["nodes"] == {1: "rejected", 2: "queued"}
+    assert snapshot["last_error"] == {"stage": "submit", "node_id": 1, "reason": reason}
+    assert reason in caplog.text
+    assert _CODE not in caplog.text + str(snapshot)
+    assert "private.test" not in caplog.text
+    sync.stop(None)
+    await drain(hass, async_setup_unifi_matter(hass))
+    assert home.window.await_args_list == [
+        call(node_id=1),
+        call(node_id=2),
+        call(node_id=1),
+    ]
+
+
+async def test_permission_denial_stops_windows_but_can_recover(hass, home, caplog):
+    home.add(1)
+    home.add(2)
+    home.request.side_effect = [
+        {"data": []},
+        Forbidden(f"Call https://private.test received 403 {_CODE}"),
+        {"data": []},
+        {"data": [{"status": "QUEUED"}]},
+        {"data": [{"status": "QUEUED"}]},
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    home.window.assert_awaited_once()
+    assert "stage=submit node=1 reason=Forbidden HTTP 403" in caplog.text
+    assert _CODE not in caplog.text
+    async_dispatcher_send(hass, home.hub.signal_reachable)
+    await drain(hass, sync)
+    assert (await report(hass))["counts"] == {"queued": 2}
+
+
+async def test_ambiguous_after_post_is_verified_without_replaying(hass, home, caplog):
+    home.add(105)
+    home.add(106)
+    home.add(107)
+    home.client.get_matter_fabrics.side_effect = [
+        NodeNotReady(_CODE),
+        [_HA],
+        [_HA],
+        [_HA, SimpleNamespace(vendor_id=0x15D3)],
+        [_HA],
+    ]
+    home.request.side_effect = [
+        {"data": []},
+        TimeoutError(_CODE),
+        {"data": []},
+        {"data": [{"status": "QUEUED"}]},
+        {"data": [{"status": "QUEUED"}]},
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert "stage=read_fabrics node=105 reason=NodeNotReady" in caplog.text
+    assert "stage=submit node=106 reason=TimeoutError" in caplog.text
+    assert _CODE not in caplog.text
+    assert (await report(hass))["retry_scheduled"]
+    async_fire_time_changed(hass, datetime.now(UTC) + timedelta(seconds=320))
+    await drain(hass, sync)
+    assert (await report(hass))["nodes"] == {
+        105: "queued",
+        106: "confirmed",
+        107: "queued",
+    }
+    assert home.window.await_args_list == [
+        call(node_id=106),
+        call(node_id=105),
+        call(node_id=107),
+    ]
+
+
+async def test_unavailable_controller_backoff_stops_after_three_retries(hass, home):
+    home.add(1)
+    home.request.side_effect = AiounifiException(
+        {"message": "api.err.MatterControllerUnavailable"}
+    )
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    for seconds in (320, 920, 3620, 7200):
+        async_fire_time_changed(hass, datetime.now(UTC) + timedelta(seconds=seconds))
+        await drain(hass, sync)
+    assert home.request.await_count == 4
+    home.window.assert_not_awaited()
+    snapshot = await report(hass)
+    assert not snapshot["retry_scheduled"]
+    assert snapshot["last_error"]["stage"] == "inventory"
+
+
+async def test_duplicate_queue_reply_and_unknown_error_are_not_replayed(
+    hass, home, caplog
+):
+    home.add(1)
+    home.add(2)
+    home.request.side_effect = [
+        {"data": []},
+        AiounifiException({"message": "api.err.MatterNodeAlreadyQueued"}),
+        AiounifiException({"message": f"api.err.Matter{_CODE}", "setup_code": _CODE}),
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert (await report(hass))["nodes"] == {1: "already_submitted", 2: "uncertain"}
+    assert _CODE not in caplog.text + str(await report(hass))
+    sync.stop(None)
+    await drain(hass, async_setup_unifi_matter(hass))
+    assert home.window.await_count == 2
+
+
+async def test_legacy_attempt_is_checked_without_resubmitting(hass, home):
+    home.add(1)
+    home.add(2)
+    identifiers = [
+        get_node_device_identifier(home.client.server_info, n)[1] for n in (1, 2)
+    ]
+    await Store(hass, 1, "hombee.unifi_matter").async_save({"site-a": identifiers})
+    sync = async_setup_unifi_matter(hass)
+    home.client.get_matter_fabrics.side_effect = [
+        [_HA],
+        [_HA, SimpleNamespace(vendor_id=0x15D3)],
+    ]
+    await drain(hass, sync)
+    home.request.assert_not_awaited()
+    home.window.assert_not_awaited()
+    assert (await report(hass))["nodes"] == {1: "previous_unconfirmed", 2: "confirmed"}
+
+
+async def test_readback_access_failure_is_not_a_post_rejection(hass, home, caplog):
+    home.add(1)
+    home.request.side_effect = [{"data": []}, {}, Forbidden(_CODE)]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert (await report(hass))["last_error"]["reason"] == "readback Forbidden"
+    sync.stop(None)
+    await drain(hass, async_setup_unifi_matter(hass))
+    home.window.assert_awaited_once()
+    assert _CODE not in caplog.text
+
+
+async def test_rate_limit_defers_burst_then_uses_fresh_window(hass, home):
+    home.add(1)
+    home.request.side_effect = [
+        {"data": []},
+        AiounifiException({"statusCode": 429, "message": _CODE}),
+        {"data": []},
+        {"data": [{"status": "COMMISSIONED"}]},
+        {"data": [{"status": "QUEUED"}]},
+    ]
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    home.add(2)
+    async_dispatcher_send(hass, home.hub.signal_reachable)
+    await drain(hass, sync)
+    home.window.assert_awaited_once()
+    assert (await report(hass))["last_error"]["reason"] == "AiounifiException HTTP 429"
+    async_fire_time_changed(hass, datetime.now(UTC) + timedelta(seconds=320))
+    await drain(hass, sync)
+    assert home.window.await_args_list == [
+        call(node_id=1),
+        call(node_id=1),
+        call(node_id=2),
+    ]
+
+
+async def test_queued_node_gets_one_fabric_check_and_shutdown_cancels_retry(hass, home):
+    home.add(1)
+    sync = async_setup_unifi_matter(hass)
+    await drain(hass, sync)
+    assert (await report(hass))["retry_scheduled"]
+    home.client.get_matter_fabrics.return_value = [
+        _HA,
+        SimpleNamespace(vendor_id=0x15D3),
+    ]
+    async_fire_time_changed(hass, datetime.now(UTC) + timedelta(seconds=320))
+    await drain(hass, sync)
+    assert (await report(hass))["nodes"] == {1: "confirmed"}
+    assert not (await report(hass))["retry_scheduled"]
+    home.window.assert_awaited_once()
+    home.client.get_matter_fabrics.return_value = [_HA]
+    home.add(2)
+    await drain(hass, sync)
+    assert (await report(hass))["retry_scheduled"]
+    sync.stop(None)
+    assert not (await report(hass))["retry_scheduled"]
