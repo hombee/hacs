@@ -6,8 +6,6 @@ import asyncio
 import logging
 import re
 
-from aiounifi.errors import AiounifiException
-from aiounifi.models.api import ApiRequestV2
 from homeassistant.components.matter.helpers import get_node_device_identifier
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
@@ -16,12 +14,11 @@ from matter_server.client.exceptions import MatterClientException
 from matter_server.common.errors import MatterError
 from matter_server.common.models import EventType
 
+from .unifi_matter_api import Result, inventory, submit, traffic_logging
+
 _LOGGER = logging.getLogger(__name__)
-_TRAFFIC = logging.getLogger("aiounifi.interfaces.connectivity")
 # Ubiquiti's CSA vendor ID also works when the vendor directory is offline.
 _UBIQUITI = 0x15D3
-_NODES = "/matter/nodes"
-_ACCEPTED = {"QUEUED", "COMMISSIONING", "PROVISIONING", "COMMISSIONED"}
 _MATTER_ERRORS = (MatterError, MatterClientException, OSError, KeyError, ValueError)
 
 
@@ -66,8 +63,9 @@ def _eligible(sync, binding, node, identifier):
         device is not None
         and not device.disabled_by
         and hub.is_admin
-        and not _TRAFFIC.isEnabledFor(logging.DEBUG)
+        and not traffic_logging()
         and node.available
+        and client.server_info is not None
         and client.get_node(node.node_id) is node
         and identifier == get_node_device_identifier(client.server_info, node.node_id)
     )
@@ -85,108 +83,135 @@ def _has_unifi(fabrics):
     )
 
 
-async def _supported(hub):
-    """Require a recognizable inventory before opening any windows."""
-    async with asyncio.timeout(15):
-        result = await hub.api.request(ApiRequestV2(method="get", path=_NODES))
-    nodes = result.get("data")
-    return isinstance(nodes, list) and all(
-        isinstance(row, dict) and isinstance(row.get("status"), str) for row in nodes
-    )
-
-
-async def _submit(hub, code):
-    async with asyncio.timeout(30):
-        result = await hub.api.request(
-            ApiRequestV2(method="post", path=_NODES, data={"setup_code": code})
-        )
-    rows = result.get("data")
-    return (
-        isinstance(rows, list)
-        and len(rows) == 1
-        and isinstance(rows[0], dict)
-        and isinstance(rows[0].get("status"), str)
-        and rows[0]["status"] in _ACCEPTED
-    )
-
-
-async def _share(sync, binding, node, identifier, ledger):
-    _, client, _, _ = binding
+async def _window(sync, binding, node, identifier, ledger):
+    _, client, site, _ = binding
+    node_id = node.node_id
+    previous = identifier[1] in ledger.get(site, ())
+    stage = "read_fabrics"
     try:
         async with asyncio.timeout(30):
-            fabrics = await client.get_matter_fabrics(node.node_id)
-            if not fabrics or _has_unifi(fabrics):
-                return True
+            fabrics = await client.get_matter_fabrics(node_id)
             if not _eligible(sync, binding, node, identifier):
-                return True
-            window = await client.open_commissioning_window(node_id=node.node_id)
-    except _MATTER_ERRORS:
-        _LOGGER.warning("Matter node %s is unavailable for sharing", node.node_id)
-        return True
-
-    code = window.setup_manual_code
-    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{11}(?:[0-9]{10})?", code):
-        _LOGGER.warning("Matter returned an invalid sharing code")
-        return True
-
-    return await _dispatch(sync, binding, node, identifier, ledger, code=code)
+                return None
+            if _has_unifi(fabrics):
+                sync.outcomes[node_id] = "confirmed"
+            elif previous:
+                # The v3.9.0 store mixes accepted and ambiguous submissions.
+                # A missing fabric alone never authorizes replaying either.
+                if sync.outcomes.get(node_id) in (None, "offline", "unavailable"):
+                    sync.outcomes[node_id] = "previous_unconfirmed"
+            elif not fabrics:
+                sync.outcomes[node_id] = "no_fabric"
+            else:
+                stage = "open_window"
+                window = await client.open_commissioning_window(node_id=node_id)
+                return window.setup_manual_code
+    except _MATTER_ERRORS as error:
+        if sync.binding is binding:
+            sync.outcomes[node_id] = "unavailable"
+            sync.problem(stage, type(error).__name__, node_id)
+            sync.needs_retry = True
+    return None
 
 
 async def _dispatch(sync, binding, node, identifier, ledger, *, code):
     _, _, site, hub = binding
     if not _eligible(sync, binding, node, identifier):
-        return False
-    # A timeout can mean the console queued the request. Record the attempt
-    # before dispatch so a restart never replays an ambiguous write.
-    ledger.setdefault(site, []).append(identifier[1])
+        return None
+    # Persist the intent before the write, including across cancellation.
+    attempts = ledger.setdefault(site, [])
+    attempts.append(identifier[1])
     await sync.store.async_save(ledger)
     if await sync.store.async_load() != ledger:
-        _LOGGER.warning("Could not save UniFi Matter sync state")
-        return False
+        return Result("storage_error", "attempt_not_saved", stop=True)
     if not _eligible(sync, binding, node, identifier):
-        ledger[site].remove(identifier[1])
+        attempts.remove(identifier[1])
         await sync.store.async_save(ledger)
-        return False
-    if not await _submit(hub, code):
-        _LOGGER.warning("Check the commissioning result in UniFi Network")
-        return False
-    _LOGGER.info("UniFi accepted the pairing request for Matter node %s", node.node_id)
+        return None
+    result = await submit(hub, code)
+    if result.status == "rejected":
+        attempts.remove(identifier[1])
+        await sync.store.async_save(ledger)
+    return result
+
+
+def _record(sync, stage, result, node_id=None):
+    if node_id is not None:
+        sync.outcomes[node_id] = result.status
+    if result.reason and result.status != "already_submitted":
+        sync.problem(stage, result.reason, node_id)
+    else:
+        _LOGGER.info("UniFi Matter node=%s status=%s", node_id, result.status)
+    if result.retry:
+        sync.needs_retry = True
+        sync.blocked = result.stop and result.status == "rejected"
+
+
+async def _process(sync, binding, node, identifier, ledger):
+    try:
+        if not _eligible(sync, binding, node, identifier):
+            return True
+        code = await _window(sync, binding, node, identifier, ledger)
+        if code is None or sync.binding is not binding:
+            return True
+        if not isinstance(code, str) or not re.fullmatch(
+            r"[0-9]{11}(?:[0-9]{10})?", code
+        ):
+            sync.outcomes[node.node_id] = "invalid_code"
+            sync.problem("open_window", "invalid_manual_code", node.node_id)
+            return True
+        result = await _dispatch(sync, binding, node, identifier, ledger, code=code)
+    except _MATTER_ERRORS as error:
+        sync.problem("lookup", type(error).__name__, node.node_id)
+        return True
+    if result and sync.binding is binding:
+        stage = "store" if result.status == "storage_error" else "submit"
+        _record(sync, stage, result, node.node_id)
+        return not result.stop
     return True
 
 
+def _candidates(sync, binding):
+    _, client, _, _ = binding
+    nodes = client.get_nodes()
+    live = {node.node_id for node in nodes}
+    for stale in sync.outcomes.keys() - live:
+        del sync.outcomes[stale]
+    for node in nodes:
+        if not node.available:
+            sync.outcomes[node.node_id] = "offline"
+            continue
+        if sync.outcomes.get(node.node_id) in {"confirmed", "commissioned"}:
+            continue
+        identifier = get_node_device_identifier(client.server_info, node.node_id)
+        if _eligible(sync, binding, node, identifier):
+            yield node, identifier
+
+
 async def reconcile(sync, binding):
-    """Consider only registered root nodes, once per site and Matter fabric."""
+    """Check controller support before opening any new windows."""
     _, client, site, hub = binding
-    if not hub.available or not hub.is_admin or not client.server_info:
+    if not hub.available or not client.server_info:
         return
-    # aiounifi's debug payload redaction does not cover setup_code.
-    if _TRAFFIC.isEnabledFor(logging.DEBUG):
-        _LOGGER.warning("UniFi Matter sync paused while UniFi traffic logging is on")
+    if not hub.is_admin:
+        sync.problem("preflight", "admin_required")
+        return
+    if traffic_logging():
+        sync.problem("preflight", "traffic_logging")
         return
     ledger = await sync.store.async_load() or {}
-    seen = set(ledger.get(site, []))
-    checked = False
-    for node in client.get_nodes():
-        if sync.binding is not binding or not client.server_info:
+    if sync.binding is not binding or not client.server_info:
+        return
+    candidates = list(_candidates(sync, binding))
+    attempts = set(ledger.get(site, ()))
+    if any(identifier[1] not in attempts for _, identifier in candidates):
+        reply = await inventory(hub)
+        if isinstance(reply, Result):
+            if sync.binding is binding:
+                _record(sync, "inventory", reply)
             return
-        identifier = get_node_device_identifier(client.server_info, node.node_id)
-        if identifier[1] in seen:
-            continue
-        try:
-            if not _eligible(sync, binding, node, identifier):
-                continue
-            if not checked:
-                if not await _supported(hub):
-                    _LOGGER.warning("Unsupported UniFi Matter inventory")
-                    return
-                checked = True
-                if not _eligible(sync, binding, node, identifier):
-                    continue
-            if not await _share(sync, binding, node, identifier, ledger):
-                return
-        except AiounifiException, TimeoutError:
-            # Never log client exceptions: a console can echo its pairing code.
-            _LOGGER.warning("UniFi Matter sync interrupted. Check controller access")
-            return
-        except _MATTER_ERRORS:
-            _LOGGER.warning("Matter node %s is unavailable for sharing", node.node_id)
+    for node, identifier in candidates:
+        if sync.binding is not binding or not await _process(
+            sync, binding, node, identifier, ledger
+        ):
+            break

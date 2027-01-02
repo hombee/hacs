@@ -518,6 +518,21 @@ without the temporary codes. If the console does not confirm a request, check
 the result under **Settings > Matter** in UniFi Network. Hombee does not
 automatically repeat an ambiguous request or restore a manually removed pairing.
 
+In Home Assistant, download diagnostics from a Hombee integration entry and
+look for `unifi_matter`. The snapshot includes the last error stage and reason,
+the affected HA node ID, retry status and a count for each outcome. A queued
+request still needs confirmation. A `confirmed` node reported a UniFi fabric.
+A `previous_unconfirmed` node has a stored attempt without a visible fabric,
+including attempts from version 3.9.0. Check these nodes in UniFi before
+pairing manually.
+
+A failure on one device leaves the rest of the queue running. For temporary
+controller failures, Hombee schedules up to three recovery attempts after
+310, 900 and 3,600 seconds. A rejected request can be retried with a fresh
+code. A lost reply triggers a fabric check without resubmitting the request.
+For a permission error, check the UniFi Network account and reload the
+integration after correcting its access.
+
 ## UniFi Protect
 
 Set up the [official UniFi Protect integration](https://www.home-assistant.io/integrations/unifiprotect/)
