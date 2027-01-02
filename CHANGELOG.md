@@ -1,3 +1,9 @@
+## [3.10.0](https://github.com/hombee/hacs/compare/v3.9.1...v3.10.0) (2027-01-02)
+
+### Features
+
+* **matter:** retry UniFi verification per device and expose sync sensors ([ec71732](https://github.com/hombee/hacs/commit/ec7173272b8a9740fb176591f20083a3a2d175d8))
+
 ## [3.9.1](https://github.com/hombee/hacs/compare/v3.9.0...v3.9.1) (2027-01-02)
 
 ### Bug Fixes
