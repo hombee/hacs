@@ -1,3 +1,9 @@
+## [3.11.0](https://github.com/hombee/hacs/compare/v3.10.0...v3.11.0) (2027-01-02)
+
+### Features
+
+* **logs:** expose on-demand Home Assistant journals to Hombee MCP ([1e1909e](https://github.com/hombee/hacs/commit/1e1909ed2b4476f123af6db5a2e53dd45a356caf))
+
 ## [3.10.0](https://github.com/hombee/hacs/compare/v3.9.1...v3.10.0) (2027-01-02)
 
 ### Features
